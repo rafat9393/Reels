@@ -14,8 +14,8 @@ Script rows are read as in tools/script_check.py:   | L01-03 | السطر {ال�
            in two at the most balanced word boundary, never leaving one word alone
 
 Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
-sha256, lines, words, reading hold, box) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
-area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a card wider than the safe width, more than two lines, a keyword that
+sha256, lines, words, reading hold, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
+area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider than the safe width, more than two lines, a keyword that
 cannot be isolated, a font whose sha256 differs from rules/ARABIC-TEXT.md §2, ink or accent under contrast 4.5:1 on
 the surface, Pillow without raqm. The output stays outside the repository.
 """
@@ -29,7 +29,7 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 REPO = Path(__file__).resolve().parent.parent
 FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"),
@@ -41,8 +41,10 @@ TOKENS = {"t-display": ("cairo", 900, 96, 1.30, 5), "t-quote": ("cairo", 700, 72
 SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 80, 940, 288, 1480        # rules/REELS-FORMAT.md §2
 SAFE_W = SAFE_X1 - SAFE_X0
 LTR = re.compile(r"[A-Za-z0-9]")
-SS = 4  # supersampling: glyphs drawn one by one leave thin seams at Arabic joins at 1x (alpha ~130 measured on
-        # Cairo 900, 2026-12-19); drawn at 4x and reduced with LANCZOS the seams are gone and the width is unchanged
+SS = 8  # Pillow with raqm already draws a line as one mask, yet at 1x it leaves thin semi-transparent seams where
+        # Arabic letters join (Cairo 900 at 96 px: 45 seam columns, alpha down to 132; Cairo 700 at 72: 40, down to 59;
+        # measured 2026-12-19). Drawing at 4x alone left faint ones (Cairo 700: 11, alpha 225). Drawing at 8x, closing
+        # the mask with a 3 px max filter and reducing leaves none in any token, and widths move by 2 px at most.
 
 
 def die(msg):
@@ -118,35 +120,55 @@ def split_lines(font, text):
 
 
 def draw_line(font, text, ink, accent, px):
-    """One shaped line, drawn at SS times its size and reduced; the {keyword} is the same shaped line in the accent
-    colour, clipped to its word box."""
-    im, note = _draw_line(font, text, ink, accent, px * SS)
-    return im.resize((max(1, round(im.width / SS)), max(1, round(im.height / SS))), Image.LANCZOS), note
-
-
-def _draw_line(font, text, ink, accent, px):
+    """One shaped line, drawn as one coverage mask at SS times its size, closed at the joins and reduced; the {keyword}
+    takes the accent colour inside its word box. Returns (RGBA image, note or None)."""
     plain = text.replace("{", "").replace("}", "")
+    big = px * SS
     l, t, r, b = font.getbbox(plain, direction="rtl", language="ar")
-    pad = math.ceil(px * 0.25)                              # margin for marks and descending tails
+    pad = math.ceil(big * 0.25)                             # margin for marks and descending tails
     W, H = r - l + 2 * pad, b - t + 2 * pad
-    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(im).text((pad - l, pad - t), plain, font=font, fill=ink, direction="rtl", language="ar")
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).text((pad - l, pad - t), plain, font=font, fill=255, direction="rtl", language="ar")
+    mask = mask.filter(ImageFilter.MaxFilter(3))            # closes the join seams; grows each edge by 1/SS px
+    colour = Image.new("RGB", (W, H), ink)
+    note = None
     m = re.search(r"\{([^}]+)\}", text)
-    if not m:
-        return im, None
-    if LTR.search(plain):
-        return im, "keyword not coloured: the line mixes Latin letters or digits, so word positions move (colour it by hand)"
-    before = text[: m.start()].replace("{", "").replace("}", "")
-    kw = m.group(1)
-    # Arabic letters never join across a space, so the words before the keyword sit at the right edge of the line
-    x_right = (r - l) - width(font, before.rstrip() + " ") * SS if before.strip() else (r - l)
-    x_left = x_right - width(font, kw) * SS
-    acc = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(acc).text((pad - l, pad - t), plain, font=font, fill=accent, direction="rtl", language="ar")
-    gap = max(2, px // 10)
-    box = (max(0, int(pad + x_left - gap)), 0, min(W, int(pad + x_right + gap)), H)
-    im.paste(acc.crop(box), box[:2], acc.crop(box))
-    return im, None
+    if m and LTR.search(plain):
+        note = "keyword not coloured: the line mixes Latin letters or digits, so word positions move (colour it by hand)"
+    elif m:
+        before = text[: m.start()].replace("{", "").replace("}", "")
+        # Arabic letters never join across a space, so the words before the keyword sit at the right edge of the line
+        x_right = (r - l) - width(font, before.rstrip() + " ") * SS if before.strip() else (r - l)
+        x_left = x_right - width(font, m.group(1)) * SS
+        gap = max(2, big // 10)
+        colour.paste(accent, (max(0, int(pad + x_left - gap)), 0, min(W, int(pad + x_right + gap)), H))
+    w, h = max(1, round(W / SS)), max(1, round(H / SS))
+    out = colour.resize((w, h), Image.BOX).convert("RGBA")
+    out.putalpha(mask.resize((w, h), Image.LANCZOS))
+    return out, note
+
+
+def seam_columns(alpha, run=3, thr=235):
+    """Join seams: columns where a pixel under thr sits between two opaque ones for run rows or more in a row.
+    Two dots touching at a corner make one such row, a seam at a letter join makes a vertical line of them."""
+    w, h = alpha.size
+    px = alpha.load()
+    cols, worst = 0, 255
+    for x in range(1, w - 1):
+        cur = best = 0
+        low = 255
+        for y in range(h):
+            v = px[x, y]
+            if v < thr and px[x - 1, y] >= 250 and px[x + 1, y] >= 250:
+                cur += 1
+                best = max(best, cur)
+                low = min(low, v)
+            else:
+                cur = 0
+        if best >= run:
+            cols += 1
+            worst = min(worst, low)
+    return cols, worst
 
 
 def main():
@@ -205,6 +227,9 @@ def main():
         for k, im in enumerate(imgs):
             x = (W - im.width) // 2 if a.align == "center" else W - im.width
             card.alpha_composite(im, (x, k * step))
+        sc, low = seam_columns(card.getchannel("A"))
+        if sc:
+            fails.append(f"FAIL {row['id']}: {sc} seam column(s) at letter joins, alpha down to {low} (rules/ARABIC-TEXT.md §1)")
         bbox = card.getchannel("A").getbbox()
         ink_w = (bbox[2] - bbox[0]) if bbox else 0
         if ink_w > SAFE_W:
@@ -212,7 +237,7 @@ def main():
         card.save(out / f"{row['id']}.png")
         cards.append({"id": row["id"], "text": row["text"], "token": row["token"], "font": fname, "font_sha256": sha,
                       "weight": wgt, "px": px, "lines": lines, "words": n, "hold_s": hold(n), "size": [W, H],
-                      "ink_width": ink_w, "file": f"{row['id']}.png"})
+                      "ink_width": ink_w, "seam_columns": sc, "file": f"{row['id']}.png"})
     (out / "cards.json").write_text(json.dumps({"surface": a.surface, "ink": a.ink, "accent": a.accent, "cards": cards},
                                                ensure_ascii=False, indent=2), encoding="utf-8")
     # preview sheet: each card on the frame at 1/3, centred in the safe area
