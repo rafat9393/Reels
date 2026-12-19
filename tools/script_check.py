@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check the script and the scene descriptions of stage 01 before gate 1: WORKFLOW.md §3 and
-skills/script-and-scenes/SKILL.md §2. Adapted from book-summary-motion's tool for a vertical reel of 60–90 seconds.
+skills/script-and-scenes/SKILL.md §2.
 The summary, the script and the report stay outside the repository (in the video folder). Standard library only, so it
 also runs in a plain Python sandbox (Gemini web code execution) from this one file.
 
