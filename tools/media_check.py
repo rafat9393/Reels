@@ -3,14 +3,22 @@
 
   python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
   python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--out <qa folder>]
+  python3 tools/media_check.py pair <video>/scenes/S02/frames <video>/scenes/S03/frames
 
 seq   (stage 04, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
       real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
-      hold is never frozen). Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
+      hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §5), each a FAIL:
+      dark (mean luma under 35), flat (one colour covers over 45% of the frame), empty (content in under 20% of
+      the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change).
+      --allow dark|flat|empty|static with --why "<the scene card's reason>" turns one of them into a WARN.
+      Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
 video (stage 05, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       AAC audio, integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP when there is sound. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
-FAIL exits 1. Needs Pillow; video also needs ffprobe and ffmpeg.
+pair  (stage 04, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
+      frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
+      their small greyscale copies at least 0.85).
+FAIL exits 1. Needs Pillow (and numpy for the look checks and pair); video also needs ffprobe and ffmpeg.
 """
 from __future__ import annotations
 
@@ -23,9 +31,51 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
+# rules/DESIGN.md §5: failure thresholds, not targets. A scene that measures past one of them reads as dark, flat,
+# empty or still on a phone. Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
+# change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
+LOOK = {"luma": 35.0, "flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
+
+
+def look_metrics(files: list[Path]) -> dict:
+    """Mean luma, largest single-colour share, content share and motion, measured on small copies of the frames."""
+    import numpy as np
+    w = np.array([0.299, 0.587, 0.114], np.float32)
+    lum, prev, diffs = [], None, []
+    for p in files:
+        with Image.open(p) as im:
+            small = np.asarray(im.convert("RGB").resize((270, 480), Image.BILINEAR), np.float32)
+        y = small @ w
+        lum.append(float(y.mean()))
+        if prev is not None:
+            diffs.append(float(np.abs(y - prev).mean()))
+        prev = y
+    run = worst = 0
+    for v in diffs:
+        run = run + 1 if v < LOOK["still_diff"] else 0
+        worst = max(worst, run)
+    with Image.open(files[len(files) // 2]) as im:
+        mid = im.convert("RGB")
+    q = np.asarray(mid.resize((270, 480), Image.BILINEAR), np.int32) >> 3
+    _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
+    # content: 30 px cells (on a half-size copy) with real detail, plus the cells they enclose
+    a = np.asarray(mid.convert("L").resize((540, 960), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), np.float32)
+    occ = a.reshape(32, 30, 18, 30).std(axis=(1, 3)) > 6
+    outside = np.zeros_like(occ)
+    stack = [(r, c) for r in range(32) for c in range(18) if (r in (0, 31) or c in (0, 17)) and not occ[r, c]]
+    for rc in stack:
+        outside[rc] = True
+    while stack:
+        r, c = stack.pop()
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= nr < 32 and 0 <= nc < 18 and not occ[nr, nc] and not outside[nr, nc]:
+                outside[nr, nc] = True
+                stack.append((nr, nc))
+    return {"luma": float(np.median(lum)), "flat": float(counts.max() / q[..., 0].size), "content": float((~outside).mean()),
+            "motion": float(np.mean(diffs)) if diffs else 0.0, "still_run": worst}
 
 
 def out_dir(a, default: Path) -> Path:
@@ -71,22 +121,78 @@ def cmd_seq(a):
     if worst[0] > a.freeze:
         warns.append(f"WARN frozen: {worst[0]} identical frames from frame index {worst[1]} (allowed {a.freeze}); "
                      "a still element keeps a moving hold unless the scene card names this hold")
+    look = None
+    if not a.alpha and len(files) > 1:
+        look = look_metrics(files)
+        allowed = set(a.allow or [])
+        if allowed and not (a.why and len(a.why.split()) >= 3):
+            fails.append("FAIL allow: --allow needs --why with the scene card's reason")
+        found = []
+        if look["luma"] < LOOK["luma"]:
+            found.append(("dark", f"mean luma {look['luma']:.1f}, under {LOOK['luma']:.0f}: the scene reads as unlit (rules/DESIGN.md §1)"))
+        if look["flat"] > LOOK["flat"]:
+            found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
+                                  "(rules/DESIGN.md §1)"))
+        if look["content"] < LOOK["content"]:
+            found.append(("empty", f"content covers {look['content']:.0%} of the frame, under {LOOK['content']:.0%}: "
+                                   "the frame is mostly empty (rules/DESIGN.md §3)"))
+        if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
+            found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
+                                    f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
+                                    "the scene looks still (rules/DESIGN.md §4)"))
+        for key, msg in found:
+            if key in allowed:
+                warns.append(f"WARN {key} (allowed: {a.why}): {msg}")
+            else:
+                fails.append(f"FAIL {key}: {msg}")
     o = out_dir(a, d.parent / "qa")
     picks = [files[round(i * (len(files) - 1) / 7)] for i in range(8)] if len(files) >= 8 else files
     tw, th = want[0] // 6, want[1] // 6
     sheet = Image.new("RGB", (len(picks) * (tw + 10) + 10, 2 * (th + 10) + 10), "#1A1225")
     for i, p in enumerate(picks):
         im = Image.open(p).convert("RGBA").resize((tw, th), Image.LANCZOS)
-        for row, col in enumerate(("#0F071C", "#F2DEC8")):
+        for row, col in enumerate(("#241A3A", "#EFE6D8")):  # a dark and a light check surface
             bg = Image.new("RGBA", (tw, th), col)
             bg.alpha_composite(im)
             sheet.paste(bg.convert("RGB"), (10 + i * (tw + 10), 10 + row * (th + 10)))
     sheet.save(o / "contact.png")
-    rep = [f"frames: {len(files)} in {d}", f"modes: {sorted(modes)}  alpha range: {lo}–{hi}", *fails, *warns,
+    rep = [f"frames: {len(files)} in {d}", f"modes: {sorted(modes)}  alpha range: {lo}–{hi}"]
+    if look:
+        rep.append(f"look: luma {look['luma']:.1f}, largest colour {look['flat']:.0%}, content {look['content']:.0%}, "
+                   f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}")
+    rep += [*fails, *warns,
            f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
     print("\n".join(rep))
     (o / "seq-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
     sys.exit(1 if fails else 0)
+
+
+def look_signature(files: list[Path]):
+    import numpy as np
+    with Image.open(files[len(files) // 2]) as im:
+        mid = im.convert("RGB")
+    hsv = np.asarray(mid.resize((135, 240), Image.BILINEAR).convert("HSV"), np.int32)
+    key = (hsv[..., 0] * 12 // 256) * 9 + (hsv[..., 1] * 3 // 256) * 3 + hsv[..., 2] * 3 // 256
+    hist = np.bincount(key.ravel(), minlength=108).astype(np.float64)
+    grey = np.asarray(mid.convert("L").resize((18, 32), Image.BILINEAR), np.float64).ravel()
+    return hist / hist.sum(), (grey - grey.mean()) / (grey.std() + 1e-6)
+
+
+def cmd_pair(a):
+    import numpy as np
+    sig = []
+    for d in (a.a, a.b):
+        files = sorted(p for p in Path(d).expanduser().iterdir() if p.suffix.lower() == ".png")
+        if not files:
+            sys.exit(f"media_check: no PNG in {d}")
+        sig.append(look_signature(files))
+    palette = float(np.minimum(sig[0][0], sig[1][0]).sum())
+    layout = float((sig[0][1] * sig[1][1]).mean())
+    same = palette >= 0.85 and layout >= 0.85
+    print(f"palette overlap {palette:.2f}, layout correlation {layout:.2f}")
+    print("FAIL same look: the two scenes share palette and layout; change one (rules/REELS-FORMAT.md §3)" if same
+          else "Result: PASS")
+    sys.exit(1 if same else 0)
 
 
 def probe(path: Path) -> dict:
@@ -177,7 +283,13 @@ def main():
     p = sub.add_parser("seq")
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
-    p.add_argument("--freeze", type=int, default=15); p.add_argument("--out"); p.set_defaults(fn=cmd_seq)
+    p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
+    p.add_argument("--allow", action="append", choices=["dark", "flat", "empty", "static"],
+                   help="turn one look check into a warning; needs --why")
+    p.add_argument("--why", help="the scene card's reason for --allow")
+    p.set_defaults(fn=cmd_seq)
+    p = sub.add_parser("pair")
+    p.add_argument("a"); p.add_argument("b"); p.set_defaults(fn=cmd_pair)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out"); p.set_defaults(fn=cmd_video)
     a = ap.parse_args()

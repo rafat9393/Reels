@@ -20,7 +20,7 @@
 | الاسكربت وتقسيم المشاهد والمراجع المصورة | `skills/script-and-scenes/SKILL.md`، و`tools/script_check.py` |
 | مقاس الريلز، والمنطقة الآمنة، والخطاف، والإيقاع، والمدة | `rules/REELS-FORMAT.md` |
 | أي نص عربي على الشاشة | `rules/ARABIC-TEXT.md`، و`tools/text_cards.py` |
-| الألوان والأسطح وقيم الحركة | `rules/DESIGN.md` |
+| التصميم: أسئلته وحدود فشله (الألوان والحركة حرة) | `rules/DESIGN.md` |
 | البحث عن رسم ومعاينته واختياره، والصور الحقيقية | `skills/vector-sourcing/SKILL.md`، و`tools/vectors.py`، و`tools/image_candidates.py` |
 | ما يُسمح به من رخص، والإسناد، والموسيقى | `rules/LICENSES.md` |
 | تحريك المشهد في AniCraft وتصديره | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` |

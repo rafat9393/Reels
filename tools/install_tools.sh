@@ -12,7 +12,7 @@
 #   SHA256SUMS.txt. Licence MIT or Apache-2.0 (LICENSE-MIT, LICENSE-APACHE in each repository).
 #   Cairo and Readex Pro: google/fonts at the pinned commit, checked against the hashes in rules/ARABIC-TEXT.md §2,
 #   with OFL.txt beside them.
-#   Pillow and cairosvg (PyPI) in a venv; ffmpeg/ffprobe from the system package manager.
+#   Pillow, cairosvg and numpy (PyPI) in a venv; ffmpeg/ffprobe from the system package manager.
 #   Vector libraries: tools/vectors.py fetch-libs (git, sparse, the commits pinned in tools/libraries.json).
 # A step that fails is reported as missing, and the stages that need that tool stop (WORKFLOW.md §3.1).
 set -u
@@ -28,6 +28,7 @@ ANICRAFT_VERSION="${ANICRAFT_VERSION:-0.3.0}"
 FILMCRAFT_VERSION="${FILMCRAFT_VERSION:-0.21.1}"
 PILLOW_VERSION="13.0.0"
 CAIROSVG_VERSION="2.9.1"
+NUMPY_VERSION="2.5.3"
 FONTS_COMMIT="ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9"
 CAIRO_SHA="667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"
 READEX_SHA="268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"
@@ -98,14 +99,14 @@ install_craft filmcraft "$FILMCRAFT_VERSION"
 install_font "ofl/cairo/Cairo[slnt,wght].ttf" "Cairo[slnt,wght].ttf" "$CAIRO_SHA"
 install_font "ofl/readexpro/ReadexPro[HEXP,wght].ttf" "ReadexPro[HEXP,wght].ttf" "$READEX_SHA"
 
-# Pillow with libraqm and cairosvg, in a venv
+# Pillow with libraqm, cairosvg and numpy, in a venv
 PY="$T/venv/bin/python"
-if [ -x "$PY" ] && "$PY" -c "import PIL, cairosvg" 2>/dev/null; then
-  say "ok      Pillow and cairosvg in $T/venv"
+if [ -x "$PY" ] && "$PY" -c "import PIL, cairosvg, numpy" 2>/dev/null; then
+  say "ok      Pillow, cairosvg and numpy in $T/venv"
 elif [ "$CHECK_ONLY" = 1 ]; then
-  say "missing venv with Pillow and cairosvg"
-elif python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "Pillow==$PILLOW_VERSION" "cairosvg==$CAIROSVG_VERSION"; then
-  say "ok      Pillow $PILLOW_VERSION and cairosvg $CAIROSVG_VERSION installed in $T/venv"
+  say "missing venv with Pillow, cairosvg and numpy"
+elif python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "Pillow==$PILLOW_VERSION" "cairosvg==$CAIROSVG_VERSION" "numpy==$NUMPY_VERSION"; then
+  say "ok      Pillow $PILLOW_VERSION, cairosvg $CAIROSVG_VERSION and numpy $NUMPY_VERSION installed in $T/venv"
 else
   say "FAILED  venv or pip install failed"
 fi

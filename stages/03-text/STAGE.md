@@ -4,14 +4,16 @@
 
 - **اقرأ قبل البدء:** `rules/ARABIC-TEXT.md` كله، و`rules/DESIGN.md` §2، و`rules/REELS-FORMAT.md` §2.
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 03`): Pillow مع libraqm، والخطان ببصمتيهما.
-- **الأمر**، لكل سطح في الريل مرة (بألوان النص والتمييز لذلك السطح، و`--only` لأسطر مشاهده):
+- **الأمر**، مرة لكل مجموعة أسطر تشترك في ألوان النص (من «ألوان النص» في بطاقات المشاهد: لون النص، ولون الكلمة المفتاحية، ولون
+  الخلفية المتوقع تحتهما؛ `rules/DESIGN.md` §2)، و`--only` لأسطرها. الألوان أدناه مثال فقط:
 
 ```bash
-python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts --out <video>/text/v1/dark \
-    --surface "#0F071C" --ink "#FFFDF9" --accent "#F6C927" --only L00-01,L01-01
-python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts --out <video>/text/v1/cream \
-    --surface "#F2DEC8" --ink "#1C1421" --accent "#6E35AE" --only L01-02,L99-01,L99-02
+python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts --out <video>/text/v1/g1 \
+    --surface "<لون الخلفية تحت النص>" --ink "<لون النص>" --accent "<لون الكلمة المفتاحية>" --only L00-01,L01-01
 ```
+
+- التباين يُقاس هنا على اللون المتوقع، ثم يُقاس من جديد على الخلفية الفعلية في المرحلة 04 (`tools/text_contrast.py`). إن فشل هناك،
+  تُعاد بطاقات تلك الأسطر بألوان أخرى أو يتغير الضوء أو الموضع.
 
 - **معيار الإنجاز:** الأداة بلا فشل، وكل تنبيه كسر آلي نُظر فيه (حد عبارة، أو `//` في الاسكربت)، و`sheet.png` منظور: الوصل سليم، والكلمة
   المفتاحية ملونة كلها وحدها، والأرقام و% في مواضعها.

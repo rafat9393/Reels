@@ -41,6 +41,7 @@
   vectors/                       المرحلة 02: مجلد لكل حاجة N01، N02…: candidates/، candidates.json، sheet.png، pick.json، chosen.svg
                                  ولوحة الاعتماد board-v<k>.png، وcredits.md
   text/v<k>/                     المرحلة 03: بطاقة PNG لكل سطر، وcards.json، وsheet.png، وreport.txt
+  style/                         المرحلة 04: لوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلة 04: scene.anicraft، frames/ (تسلسل PNG)، renders/ (لقطات المراجعة)، qa/، anicraft-calls.jsonl
   edit/                          المرحلة 05: reel.fcproj، music/ ورخصته، filmcraft-calls.jsonl
   renders/                       المرحلة 05: reel-v<k>.mp4، وqa/ (تقرير media_check ولوحة اللقطات)
@@ -80,7 +81,7 @@
 | 01 | الاسكربت وتقسيم المشاهد والمراجع المصورة | `stages/01-script/STAGE.md`، و`skills/script-and-scenes/SKILL.md` | `source/summary.txt` | `script/script-v<k>.md`، و`script/scenes-v<k>.md`، و`script/check-v<k>.md`، و`script/references/` | `script_check.py` بلا فشل، وقائمة فحص المشاهد، وجولتان | **البوابة 1: اعتماد الاسكربت والمشاهد** |
 | 02 | الرسوم من المكتبات المفتوحة | `stages/02-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | قوائم الحاجات في المشاهد المعتمدة | `vectors/N<nn>/` لكل حاجة، و`vectors/board-v<k>.png`، و`vectors/credits.md` | لكل حاجة ورقة معاينة واختيار مكتوب برخصة مسموحة | **البوابة 2: اعتماد الرسوم** |
 | 03 | بطاقات النص | `stages/03-text/STAGE.md` | الاسكربت المعتمد | `text/v<k>/` | `text_cards.py` بلا فشل، والورقة منظورة | لا. تتصل بالمرحلة 04 |
-| 04 | تحريك المشاهد في AniCraft | `stages/04-anicraft/STAGE.md`، و`skills/anicraft-reels/SKILL.md` | بطاقة المشهد، والرسوم المعتمدة، وبطاقات النص | `scenes/S<nn>/` لكل مشهد: المشروع، والإطارات، ولقطات المراجعة | `media_check.py seq` لكل مشهد بلا فشل، وجولتان لكل مشهد | لا. يُرى كل مشهد في البوابة 3 |
+| 04 | لوحة الأنماط ثم تحريك المشاهد في AniCraft | `stages/04-anicraft/STAGE.md`، و`skills/anicraft-reels/SKILL.md` | بطاقة المشهد، والرسوم المعتمدة، وبطاقات النص | `style/` (لوحة الأنماط والمختار)، و`scenes/S<nn>/` لكل مشهد: المشروع، والإطارات، ولقطات المراجعة | `style_board.py` بلا فشل وباختيار مكتوب، و`media_check.py seq` لكل مشهد بلا فشل، وجولتان لكل مشهد | لا. يُرى كل مشهد في البوابة 3 |
 | 05 | التجميع والموسيقى والتصدير في FilmCraft | `stages/05-filmcraft/STAGE.md`، و`skills/filmcraft-assembly/SKILL.md` | تسلسلات المشاهد، والموسيقى المرخصة | `edit/reel.fcproj`، و`renders/reel-v<k>.mp4`، و`renders/qa/` | `media_check.py video` بلا فشل، وجولتان | **البوابة 3: اعتماد الريل** |
 | 06 | حزمة النشر | `stages/06-publish/STAGE.md` | الريل المعتمد والاسكربت و`credits.md` | `publish/package-v<k>.md` | حدود البطاقة §1 | **النشر نفسه لرافت وحده** |
 
@@ -114,8 +115,9 @@
 - كل قيمة في النداء يكتبها النموذج بنفسه في ذلك النداء، بعد أن **ينظر** إلى آخر لقطة (`anicraft_render` في AniCraft، و`render_frame`
   في FilmCraft)، ثم يقرر النداء التالي. الأوامر المتتالية في نداء واحد (`anicraft_run_script`، `command_batch`) مسموحة إن كتبها النموذج بيده.
 - إن لم يستطع المنفذ ربط خادم MCP بنفسه فطريقه `tools/mcp_call.py`: جلسة واحدة مفتوحة، ونداء واحد في كل أمر، وسجل نداءات هو ملف إثبات.
-- **الأدوات المساعدة ليست مخالفة**: `vectors.py` يبحث ويعرض ولا يختار، و`text_cards.py` يرسم النص الذي كتبه الاسكربت، و`media_check.py`
-  يقيس. لا واحدة منها تصنع حركة أو تكوين مشهد.
+- **الأدوات المساعدة ليست مخالفة**: `vectors.py` يبحث ويعرض ولا يختار، و`text_cards.py` يرسم النص الذي كتبه الاسكربت،
+  و`backgrounds.py` يرسم طبقات خلفية ساكنة بألوان يعطيها المنفذ وتُحرَّك في AniCraft، و`style_board.py` يرسم لوحة أنماط ساكنة
+  بمواضع كتبها المنفذ ليختار منها، و`media_check.py` و`text_contrast.py` يقيسان. لا واحدة منها تصنع حركة أو تكوين مشهد.
 - **إن لم ينجح MCP يتوقف المنفذ**، ولا يستعمل سطر أوامر الأداة (`exec`، `run`) أو أداة أخرى بديلًا.
 
 ## 4. نهاية كل مرحلة: خياران [ملزم]
@@ -160,7 +162,7 @@
 أي وكيل يشغّل أوامر shell على Linux ويصل إلى خوادم MCP: Claude Code، أو Gemini في وضع Task على حاسوبه البعيد، أو غيرهما.
 
 - **التثبيت مرة واحدة** في المرحلة 00: `bash tools/install_tools.sh` يثبّت AniCraft وFilmCraft من إصداراتهما الرسمية على GitHub بعد
-  مطابقة `SHA256SUMS.txt`، والخطين ببصمتيهما، وPillow وcairosvg في venv، وينسخ المكتبات المفتوحة ويفهرسها، ثم يشغّل `tools_check.py`.
+  مطابقة `SHA256SUMS.txt`، والخطين ببصمتيهما، وPillow وcairosvg وnumpy في venv، وينسخ المكتبات المفتوحة ويفهرسها، ثم يشغّل `tools_check.py`.
 - **MCP**: إن سمح العميل بتسجيل خادم يعمل بأمر (stdio) فهو أولى؛ وإلا `tools/mcp_call.py` (§3.2).
 - **بلا كرت رسوميات**: AniCraft وFilmCraft يعملان بلا واجهة على المعالج (موثّق في مستودعيهما). مشهد من 3–15 ثانية بـ1080×1920 يُصدَّر
   إطارًا إطارًا، وقد يبطؤ؛ تُكتب المدة في السجل.
