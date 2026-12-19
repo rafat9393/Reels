@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare candidate raster images (a reference photo cut out, a scanned book cover) side by side.
 
-Used when a scene needs a real subject that no vector library holds (skills/vector-sourcing/SKILL.md §7, rules/LICENSES.md §3). Needs Pillow.
+Used when a scene needs a real subject that no vector library holds (skills/vector-sourcing/SKILL.md §7). Needs Pillow.
 Candidate files and the output stay outside the repository.
 
   python3 tools/image_candidates.py --size 420 --scale 1.5 --out /path/to/previews/einstein \

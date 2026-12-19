@@ -16,7 +16,7 @@ The spec (JSON), paths relative to the spec's folder or absolute:
       "background": {"top": "#..", "bottom": "#..", "angle": 0, "glow": "#..", "glow_at": [540, 900],
                      "glow_radius": 780, "glow_strength": 0.6, "floor": 1470, "vignette": 0.2, "grain": 2.4,
                      "particles": 30, "particle_colour": "#.."}            (tools/backgrounds.py layers)
-                  or {"image": "path.png"}  (any open-licence picture or AniCraft render, filled to 1080×1920)
+                  or {"image": "path.png"}  (any picture or AniCraft render, filled to 1080×1920)
                   or {"colour": "#.."},
       "elements": [{"svg": "../vectors/N01/chosen.svg", "x": 540, "y": 900, "size": 760, "rotate": 0,
                     "ink": "#.."  (colour for currentColor icons), "opacity": 1,

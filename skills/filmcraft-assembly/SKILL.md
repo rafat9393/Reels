@@ -1,6 +1,6 @@
 ---
 name: filmcraft-assembly
-description: Assemble the reel in FilmCraft over MCP: a 1080×1920 30 fps sequence, every scene's PNG sequence back to back, cuts or short dissolves, licensed music under the picture, then export with FilmCraft's "YouTube Shorts 1080×1920" preset and check the file. Stage 05 of WORKFLOW.md, before gate 3.
+description: Assemble the reel in FilmCraft over MCP: a 1080×1920 30 fps sequence, every scene's PNG sequence back to back, cuts or short dissolves, music under the picture, then export with FilmCraft's "YouTube Shorts 1080×1920" preset and check the file. Stage 05 of WORKFLOW.md, before gate 3.
 ---
 
 # التجميع والموسيقى والتصدير في FilmCraft (المرحلة 05)
@@ -16,7 +16,7 @@ FilmCraft محرر فيديو غير خطي مفتوح المصدر من عائ�
 ## 0. اقرأ قبل البدء (إلزامي)
 
 - بطاقة المرحلة `stages/05-filmcraft/STAGE.md`، و`WORKFLOW.md` §3.1 و§3.2.
-- `rules/REELS-FORMAT.md` كله، و`rules/LICENSES.md` §4 (الموسيقى).
+- `rules/REELS-FORMAT.md` كله.
 - جدول المشاهد المعتمد (مدة كل مشهد وانتقاله)، وتقارير `media_check.py seq` لكل مشهد.
 
 ## 1. الخادم
@@ -52,7 +52,7 @@ filmcraft-cli mcp --headless
 
 ## 4. الموسيقى
 
-- اختيارية. مقطع واحد للريل غالبًا، من مكتبة مرخصة، غير مولّد، بلا كلمات (`rules/LICENSES.md` §4). يُحفظ ملفه وصفحة رخصته في `edit/music/`.
+- اختيارية. مقطع واحد للريل غالبًا، بلا كلمات، من مكتبة موسيقى ليوتيوب (مكتبة يوتيوب الصوتية أو Pixabay Music مثلًا). يُحفظ ملفه في `edit/music/`.
 - `media_import {"paths": ["<video>/edit/music/<file>"]}` ثم `timeline.place` على `A1` من الثانية 0، ويُقص عند نهاية الريل.
 - خفوت في آخر ثانية إلى ثانيتين (الأمر من `command_list {"filter": "fade"}`)، ولا يبدأ الصوت بقفزة عالية.
 - العلوّ النهائي يضبطه إعداد التصدير (§5)، فلا يُرفع مستوى المقطع يدويًا حتى يقصّ.

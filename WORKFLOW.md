@@ -39,11 +39,11 @@
   source/summary.txt             الملخص كما وضعه رافت، لا يُعدَّل
   script/                        المرحلة 01: script-v<k>.md، scenes-v<k>.md، check-v<k>.md، references/
   vectors/                       المرحلة 02: مجلد لكل حاجة N01، N02…: candidates/، candidates.json، sheet.png، pick.json، chosen.svg
-                                 ولوحة الاعتماد board-v<k>.png، وcredits.md
+                                 ولوحة الاعتماد board-v<k>.png
   text/v<k>/                     المرحلة 03: بطاقة PNG لكل سطر، وcards.json، وsheet.png، وreport.txt
   style/                         المرحلة 04: لوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلة 04: scene.anicraft، frames/ (تسلسل PNG)، renders/ (لقطات المراجعة)، qa/، anicraft-calls.jsonl
-  edit/                          المرحلة 05: reel.fcproj، music/ ورخصته، filmcraft-calls.jsonl
+  edit/                          المرحلة 05: reel.fcproj، music/، filmcraft-calls.jsonl
   renders/                       المرحلة 05: reel-v<k>.mp4، وqa/ (تقرير media_check ولوحة اللقطات)
   publish/                       المرحلة 06: package-v<k>.md
 ```
@@ -79,11 +79,11 @@
 |---|---|---|---|---|---|---|
 | 00 | التهيئة | `stages/00-setup/STAGE.md` | ملف txt | `00-state.md`، و`source/summary.txt`، والأدوات مثبتة ومفحوصة | الملخص مقروء كاملًا، و`tools_check.py` بنتيجته، والحفظ مجرّب | لا. تتصل بالمرحلة 01 |
 | 01 | الاسكربت وتقسيم المشاهد والمراجع المصورة | `stages/01-script/STAGE.md`، و`skills/script-and-scenes/SKILL.md` | `source/summary.txt` | `script/script-v<k>.md`، و`script/scenes-v<k>.md`، و`script/check-v<k>.md`، و`script/references/` | `script_check.py` بلا فشل، وقائمة فحص المشاهد، وجولتان | **البوابة 1: اعتماد الاسكربت والمشاهد** |
-| 02 | الرسوم من المكتبات المفتوحة | `stages/02-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | قوائم الحاجات في المشاهد المعتمدة | `vectors/N<nn>/` لكل حاجة، و`vectors/board-v<k>.png`، و`vectors/credits.md` | لكل حاجة ورقة معاينة واختيار مكتوب برخصة مسموحة | **البوابة 2: اعتماد الرسوم** |
+| 02 | الرسوم من المكتبات المفتوحة | `stages/02-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | قوائم الحاجات في المشاهد المعتمدة | `vectors/N<nn>/` لكل حاجة، و`vectors/board-v<k>.png` | لكل حاجة ورقة معاينة واختيار مكتوب | **البوابة 2: اعتماد الرسوم** |
 | 03 | بطاقات النص | `stages/03-text/STAGE.md` | الاسكربت المعتمد | `text/v<k>/` | `text_cards.py` بلا فشل، والورقة منظورة | لا. تتصل بالمرحلة 04 |
 | 04 | لوحة الأنماط ثم تحريك المشاهد في AniCraft | `stages/04-anicraft/STAGE.md`، و`skills/anicraft-reels/SKILL.md` | بطاقة المشهد، والرسوم المعتمدة، وبطاقات النص | `style/` (لوحة الأنماط والمختار)، و`scenes/S<nn>/` لكل مشهد: المشروع، والإطارات، ولقطات المراجعة | `style_board.py` بلا فشل وباختيار مكتوب، و`media_check.py seq` لكل مشهد بلا فشل، وجولتان لكل مشهد | لا. يُرى كل مشهد في البوابة 3 |
-| 05 | التجميع والموسيقى والتصدير في FilmCraft | `stages/05-filmcraft/STAGE.md`، و`skills/filmcraft-assembly/SKILL.md` | تسلسلات المشاهد، والموسيقى المرخصة | `edit/reel.fcproj`، و`renders/reel-v<k>.mp4`، و`renders/qa/` | `media_check.py video` بلا فشل، وجولتان | **البوابة 3: اعتماد الريل** |
-| 06 | حزمة النشر | `stages/06-publish/STAGE.md` | الريل المعتمد والاسكربت و`credits.md` | `publish/package-v<k>.md` | حدود البطاقة §1 | **النشر نفسه لرافت وحده** |
+| 05 | التجميع والموسيقى والتصدير في FilmCraft | `stages/05-filmcraft/STAGE.md`، و`skills/filmcraft-assembly/SKILL.md` | تسلسلات المشاهد، والموسيقى | `edit/reel.fcproj`، و`renders/reel-v<k>.mp4`، و`renders/qa/` | `media_check.py video` بلا فشل، وجولتان | **البوابة 3: اعتماد الريل** |
+| 06 | حزمة النشر | `stages/06-publish/STAGE.md` | الريل المعتمد والاسكربت | `publish/package-v<k>.md` | حدود البطاقة §1 | **النشر نفسه لرافت وحده** |
 
 - **لا مرحلة قبل بوابتها** [ملزم]: لا بحث عن رسوم قبل البوابة 1، ولا تحريك قبل البوابة 2، ولا حزمة نشر قبل البوابة 3.
 - **تغيير بعد الاعتماد** [ملزم] (سطر في الاسكربت، أو مدة مشهد، أو رسم) يرجع إلى مرحلته ويُعاد اعتماده. تعديل سطر بعد البوابة 1 يعيد
@@ -94,7 +94,7 @@
 1. **فحص الأدوات قبل المرحلة**: كل بطاقة مرحلة فيها «الأدوات المطلوبة». قبل أي عمل يُفحص الوصول إلى كل منها **بنداء فعلي**
    (`tools/tools_check.py --stage <NN>`)، وتُكتب الأسطر في ملف الحالة، قسم «فحص الأدوات».
 2. **التوقف بدل الاستبدال**: إن غابت أداة مطلوبة يتوقف المنفذ قبل أي عمل في المرحلة، ويقول أي أداة غابت وما جرّبه. **استعمال أداة أبسط مكان
-   أداة مطلوبة عيب معروف يمنع التسليم، ولو بدا الناتج مقبولًا**: رسم بأشكال Pillow بدل رسم من مكتبة، أو صورة مولّدة بدل رسم مفتوح الرخصة،
+   أداة مطلوبة عيب معروف يمنع التسليم، ولو بدا الناتج مقبولًا**: رسم بأشكال Pillow بدل رسم من مكتبة، أو صورة مولّدة بدل رسم من المكتبات،
    أو تحريك بـffmpeg أو Pillow بدل AniCraft، أو تجميع بـffmpeg بدل FilmCraft، أو نص عربي بأداة نص FilmCraft.
 3. **الإثبات بالملفات**: كل مخرج يُسلَّم مع ملف أداته في مجلد الفيديو: `candidates.json` و`sheet.png` و`pick.json` للرسوم، و`cards.json`
    وتقرير `text_cards.py` للنص، و`scene.anicraft` وسجل نداءات AniCraft وتقرير `media_check.py seq` للمشهد، و`reel.fcproj` وسجل نداءات

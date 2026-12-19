@@ -22,7 +22,6 @@
 | أي نص عربي على الشاشة | `rules/ARABIC-TEXT.md`، و`tools/text_cards.py` |
 | التصميم: أسئلته وحدود فشله (الألوان والحركة حرة) | `rules/DESIGN.md` |
 | البحث عن رسم ومعاينته واختياره، والصور الحقيقية | `skills/vector-sourcing/SKILL.md`، و`tools/vectors.py`، و`tools/image_candidates.py` |
-| ما يُسمح به من رخص، والإسناد، والموسيقى | `rules/LICENSES.md` |
 | تحريك المشهد في AniCraft وتصديره | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` |
 | التجميع والموسيقى والتصدير في FilmCraft | `skills/filmcraft-assembly/SKILL.md`، و`tools/media_check.py video` |
 | الجولات ومعيار التوقف وما يقوله التسليم | `rules/ROUNDS.md` |
@@ -44,7 +43,7 @@
 - **المقاس والمدة**: 1080×1920 بـ30 إطارًا في الثانية، ومدة الريل من 60 إلى 90 ثانية (`rules/REELS-FORMAT.md`).
 - **الفيديو يُفهم والصوت مغلق**: لا تعليق صوتي الآن. النص على الشاشة يحمل المعنى، والموسيقى اختيارية وغير مولّدة بالذكاء الاصطناعي.
 - **مصدر واحد للمعلومة**: كل معلومة ورقم واسم واقتباس في الاسكربت من ملف الملخص وحده (`skills/script-and-scenes/SKILL.md` S3).
-- **الرسوم من مكتبات مفتوحة برخصة مسموحة**، تُختار بالمعاينة على الإطار العمودي لا من اسمها، ويُسجَّل مصدر كل رسم ورخصته (`rules/LICENSES.md`).
+- **الرسوم من المكتبات المفتوحة** (`tools/libraries.json`)، تُختار بالمعاينة على الإطار العمودي لا من اسمها (`skills/vector-sourcing/SKILL.md`).
   لا شعار تجاري ولا علامة مائية.
 - **النص العربي يُشكَّل في Pillow مع libraqm** (`tools/text_cards.py`). لا يُكتب العربي بأداة نص FilmCraft ولا AniCraft حتى ينجح اختباره فيها
   (`rules/ARABIC-TEXT.md` §1). لا تشكيل إلا شدة انتقائية، وأرقام غربية، وترقيم عربي.

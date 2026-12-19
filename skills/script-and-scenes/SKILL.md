@@ -14,7 +14,7 @@ description: Write a new Arabic on-screen script for a silent vertical reel (60�
 
 - `WORKFLOW.md` §1 و§4 و§5، وبطاقة المرحلة `stages/01-script/STAGE.md`.
 - `rules/REELS-FORMAT.md` كله، و`rules/ARABIC-TEXT.md` §3–§6.
-- `rules/DESIGN.md` كله (أسئلة التصميم وحدود الفشل)، و`rules/LICENSES.md` §3 (المراجع المصورة).
+- `rules/DESIGN.md` كله (أسئلة التصميم وحدود الفشل).
 - القالبان `stages/01-script/script-template.md` و`stages/01-script/scenes-template.md`.
 
 ## 1. المخرجات
@@ -88,7 +88,7 @@ description: Write a new Arabic on-screen script for a silent vertical reel (60�
 
 - يُكتب كل مرجع في `script/references/references.md`: رابطه أو اسم ملفه، ونوعه (حركة أو شكل)، وما يؤخذ منه بسطر (مثل: «قطع كل 2.5 ثانية»،
   «سطح كريمي ورسوم ملونة مسطحة»)، وما لا يؤخذ.
-- المرجع **لا يظهر في الريل ولا يُنسخ منه شكل بعينه** (`rules/LICENSES.md` §3). الصورة التي تظهر في الريل حاجةُ رسم (§7) بمصدر برخصة مسموحة.
+- المرجع **لا يظهر في الريل ولا يُنسخ منه شكل بعينه**: يؤخذ منه الإيقاع أو الشكل أو الفكرة، ويُسجَّل رابطه في `script/references/`. الصورة التي تظهر في الريل حاجةُ رسم (§7).
 - لكل مشهد سطر «المرجع» في وصفه: أي مرجع يخدمه وماذا يأخذ منه.
 
 ## 7. حاجات الرسوم
