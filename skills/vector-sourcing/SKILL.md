@@ -27,13 +27,14 @@ python3 tools/vectors.py lookup "ساعة, الوقت ينفد, hourglass"
 
 ## 2. سطر الحاجة
 
-من قائمة الحاجات في المشاهد: المعنى بالعربية، والدور، والحجم على الإطار، والسطح، والحركة المقصودة. الدور يحسم نوع المصدر:
+من قائمة الحاجات في المشاهد: المعنى بالعربية، والدور، والحجم على الإطار، والخلفية، والحركة المقصودة. الدور يقترح نوع المصدر،
+اقتراحًا للبداية لا قاعدة، والتصميم يقرر:
 
 | الدور | المصدر الأول |
 |---|---|
 | بطل المشهد، أو استعارة | رسم ملون (Fluent Emoji، Noto Emoji، Twemoji، OpenMoji)، أو رسم من Openverse وWikimedia |
 | شخص يفعل شيئًا (يقرأ، يفكر، يمشي) | Open Doodles (مشهد كامل) أو Open Peeps (شخص واقف أو جالس أو نصفي)، على سطح فاتح |
-| داعم، أو رمز لفكرة | أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، أو رمز معبأ من game-icons.net أو OpenMoji، بأسلوب الريل الواحد (`rules/DESIGN.md` §3) |
+| داعم، أو رمز لفكرة | أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، أو رمز معبأ من game-icons.net أو OpenMoji، بأسلوب لا يتنافر مع ما في الإطار (`rules/DESIGN.md` §3) |
 | موضوع محدد (الكتاب، المؤلف، مكان حقيقي) | صورة برخصة مسموحة تُقارن بـ`tools/image_candidates.py` (§7)، أو بطاقة نص إن لم توجد |
 
 ## 3. جمع المرشحين
@@ -68,9 +69,11 @@ python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need 
 لا يُختار رسم من اسمه أو من صورة مصغرة في موقع.
 
 ```bash
-python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#4E2D8B" --alt "#EDDDC8" \
+python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
     [--with <video>/vectors/N01/chosen.svg]
 ```
+
+`--surface` و`--alt` لونا خلفية المشهد كما تصفهما بطاقته (الألوان في الأمر مثال)، و`--size` الحجم الذي يقرره التكوين.
 
 `sheet.png` فيه لكل مرشح خمسة صفوف:
 
@@ -120,7 +123,7 @@ python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 3 \
 ونزّل 3 مرشحات إلى `vectors/N<nn>/candidates/`، ثم قارنها:
 
 ```bash
-python3 tools/image_candidates.py --size 800 --surface "#4E2D8B,#EDDDC8" --out <video>/vectors/N05 a.jpg b.png c.jpg
+python3 tools/image_candidates.py --size 800 --surface "#241A3A,#EFE6D8" --out <video>/vectors/N05 a.jpg b.png c.jpg
 ```
 
 واكتب `pick.json` بالحقول نفسها يدويًا (المصدر، والصفحة، والرخصة، والمؤلف، وسبب الاختيار والرفض). إن لم توجد صورة برخصة مسموحة، يصير
@@ -131,7 +134,7 @@ python3 tools/image_candidates.py --size 800 --surface "#4E2D8B,#EDDDC8" --out <
 بعد آخر حاجة: لوحة واحدة فيها كل رسم مختار على سطحه، ليرى رافت الريل كله بأسلوب واحد:
 
 ```bash
-python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png --surfaces '{"N02": "#EDDDC8"}'
+python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png --surfaces '{"N02": "#EFE6D8"}'
 ```
 
 `--surfaces` يعطي كل حاجة سطح مشهدها؛ ما لم يُذكر يُرسم على `--surface`.

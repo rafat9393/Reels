@@ -9,7 +9,7 @@ Candidate files and the output stay outside the repository.
 
   --size     largest on-screen side in px on the 1080×1920 frame
   --scale    largest scale the element reaches (camera push-in, far z); default 1.0
-  --surface  surfaces to preview on, design-system tokens or #RRGGBB (default hub,daylight)
+  --surface  surfaces to preview on, design-system tokens or #RRGGBB (default dark,light)
 
 For each file it measures what the eye misses, and draws every candidate at its real size on the
 real surfaces, plus a 3x zoom of an edge. The measures only flag problems: the choice is made on the
@@ -22,8 +22,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-SURFACES = {"hub": "#4E2D8B", "metaphor": "#20578B", "alert": "#852938", "daylight": "#EDDDC8",
-            "card_white": "#FFFFFF"}  # rules/DESIGN.md §1: each set's text surface
+SURFACES = {"dark": "#241A3A", "light": "#EFE6D8", "white": "#FFFFFF"}  # check surfaces; pass the scene's own as #RRGGBB
 LABEL = "#FFFDF9"
 SHEET_BG = "#1A1225"
 
@@ -132,7 +131,7 @@ def main():
     ap.add_argument("files", nargs="+")
     ap.add_argument("--size", type=int, required=True)
     ap.add_argument("--scale", type=float, default=1.0)
-    ap.add_argument("--surface", default="hub,daylight")
+    ap.add_argument("--surface", default="dark,light")
     ap.add_argument("--out", required=True)
     o = ap.parse_args()
     out = Path(o.out)

@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Make the background layers of one reel scene (stage 04): a lit surface instead of a flat colour.
+"""An optional helper that draws background layers for a scene, from colours and choices the scene's design makes.
 
-rules/DESIGN.md §1 holds the surface sets; this tool draws them. AniCraft imports the layers as bitmaps on the bottom
-layers of the scene (skills/anicraft-reels/SKILL.md §2) and moves them with the camera (§3).
+Nothing here is a preset: the executor designs each scene's background from its meaning (rules/DESIGN.md §1) and may
+build it any other way (in AniCraft itself, from an open-licence illustration or photo, from shapes). This tool is
+for when a lit gradient with depth is the idea; every colour and amount comes from the command line.
 
-  python3 tools/backgrounds.py --set hub --out <video>/scenes/S01/bg [--glow 540,980] [--glow-radius 760] \
-      [--floor 1330] [--margin 0.14] [--seed 1]
+  python3 tools/backgrounds.py --out <video>/scenes/S01/bg --top "#2B1A55" --bottom "#0E0A24" \
+      [--angle 0] [--glow "#9A6BFF" --glow-at 540,900 --glow-radius 780 --glow-strength 0.6] \
+      [--floor 1470] [--vignette 0.25] [--grain 2.4] [--particles 40 --particle-colour "#FFD27A"] \
+      [--margin 0.14] [--ink "#FFFDF9" --accent "#F6C927" --text-box 80,288,940,700] [--seed 1]
 
-Writes, each (1 + margin) times the 1080×1920 frame so a push-in or a drift never shows an edge:
-  base.png       the surface: a vertical two-colour gradient, a vignette and fine grain (the grain dithers the
-                 gradient, so H.264 does not band it)
-  glow.png       a soft light behind the hero (RGBA), with an optional floor ellipse under it: its own layer, so it
-                 can pulse
-  particles.png  soft dots in the glow colour (RGBA), taller than the frame, to drift slowly upward
-  bg.json        the set, the sizes, and the darkest and lightest colour under the text area of
-                 rules/REELS-FORMAT.md §2 with the glow at full strength; text_cards.py takes the worst of the two
-                 as --surface
-  preview.png    the three layers stacked, at 1/3, with the safe area drawn
+Writes, each (1 + margin) times the 1080×1920 frame so a camera move never shows an edge:
+  base.png       a two-colour gradient at --angle (0 = top to bottom), an optional vignette and grain (the grain
+                 dithers the gradient, so H.264 does not band it)
+  glow.png       optional: a soft light at --glow-at (RGBA), with an optional floor shadow at --floor
+  particles.png  optional: soft dots, taller than the frame, to drift
+  bg.json        what was asked, and the worst text contrast found
+  preview.png    the layers stacked at 1/3 with the safe area drawn
 
-FAIL (exit 1): ink or accent under contrast 4.5:1 anywhere in the text area (y 288–700 by default, --text-band);
-move the glow down or make it smaller. Needs Pillow and numpy. Output stays outside the repository.
+With --ink and --accent, FAIL (exit 1) if either is under 4.5:1 anywhere in --text-box, as tools/text_contrast.py
+measures it. Needs Pillow and numpy. Output stays outside the repository.
 """
 from __future__ import annotations
 
@@ -31,125 +31,105 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from text_contrast import hexc, rgb, worst  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 W, H = 1080, 1920
-# rules/DESIGN.md §1: set -> top, bottom, glow, glow strength, vignette, ink, accent
-SETS = {
-    "hub":      ("#43207E", "#1A0B38", "#9A6BFF", 0.60, 0.28, "#FFFDF9", "#F6C927"),
-    "metaphor": ("#123F78", "#0B2550", "#56C8FA", 0.55, 0.28, "#FFFDF9", "#F6C927"),
-    "alert":    ("#86203F", "#2E0816", "#FF6B5A", 0.50, 0.28, "#FFFDF9", "#F6C927"),
-    "daylight": ("#FFF3E2", "#EFCDA2", "#FFFFFF", 0.70, 0.10, "#1C1421", "#6E35AE"),
-}
-
-
-def rgb(h: str) -> np.ndarray:
-    h = h.lstrip("#")
-    return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], dtype=np.float32)
-
-
-def lum(c) -> float:
-    def ch(v):
-        v = v / 255
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    r, g, b = (ch(float(x)) for x in c)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def contrast(a, b) -> float:
-    la, lb = sorted((lum(a), lum(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-
-def radial(w, h, cx, cy, r) -> np.ndarray:
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    d = np.sqrt((x - cx) ** 2 + (y - cy) ** 2) / r
-    return np.clip(1 - d, 0, 1) ** 1.8  # soft falloff, no visible edge
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--set", required=True, choices=sorted(SETS))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--glow", default="540,980", help="glow centre on the 1080×1920 frame (the hero's centre)")
+    ap.add_argument("--top", required=True, help="gradient start colour")
+    ap.add_argument("--bottom", required=True, help="gradient end colour")
+    ap.add_argument("--angle", type=float, default=0.0, help="gradient direction in degrees, 0 = top to bottom")
+    ap.add_argument("--glow", help="colour of a soft light; leave out for none")
+    ap.add_argument("--glow-at", default="540,960", help="its centre on the 1080×1920 frame")
     ap.add_argument("--glow-radius", type=int, default=760)
-    ap.add_argument("--floor", type=int, help="y of a soft floor ellipse under the hero (its feet or base)")
+    ap.add_argument("--glow-strength", type=float, default=0.5)
+    ap.add_argument("--floor", type=int, help="y of a soft floor shadow under the light; leave out for none")
+    ap.add_argument("--vignette", type=float, default=0.0)
+    ap.add_argument("--grain", type=float, default=2.4, help="grain strength; keep some on any gradient")
+    ap.add_argument("--particles", type=int, default=0)
+    ap.add_argument("--particle-colour", help="defaults to the glow colour, else white")
     ap.add_argument("--margin", type=float, default=0.14)
-    ap.add_argument("--text-band", default="288,700", help="y range of the text area to check contrast in")
+    ap.add_argument("--ink"); ap.add_argument("--accent")
+    ap.add_argument("--text-box", default="80,288,940,700")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     out = Path(a.out).expanduser()
     if out.resolve().is_relative_to(REPO.resolve()):
         sys.exit("backgrounds: the output stays outside the repository (WORKFLOW.md §2)")
     out.mkdir(parents=True, exist_ok=True)
-    top, bot, glow_c, strength, vignette, ink, accent = SETS[a.set]
     bw, bh = round(W * (1 + a.margin)), round(H * (1 + a.margin))
     ox, oy = (bw - W) / 2, (bh - H) / 2
     rng = np.random.default_rng(a.seed)
-
-    # base: gradient + vignette + grain
-    t = np.linspace(0, 1, bh, dtype=np.float32)[:, None, None]
-    base = rgb(top) * (1 - t) + rgb(bot) * t
-    base = np.broadcast_to(base, (bh, bw, 3)).copy()
     y, x = np.mgrid[0:bh, 0:bw].astype(np.float32)
-    vig = ((x - bw / 2) / (bw / 2)) ** 2 + ((y - bh / 2) / (bh / 2)) ** 2
-    base *= (1 - vignette * np.clip(vig - 0.35, 0, 1))[..., None]
-    base += rng.normal(0, 2.4, (bh, bw, 1)).astype(np.float32)
-    Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGB").save(out / "base.png")
 
-    # glow: radial light behind the hero, optional floor ellipse
-    gx, gy = (float(v) for v in a.glow.split(","))
-    g = radial(bw, bh, gx + ox, gy + oy, a.glow_radius) * strength
-    glow = np.zeros((bh, bw, 4), np.float32)
-    glow[..., :3] = rgb(glow_c)
-    glow[..., 3] = g * 255
-    gim = Image.fromarray(np.clip(glow, 0, 255).astype(np.uint8), "RGBA")
-    if a.floor:
-        fl = Image.new("L", (bw, bh), 0)
-        ImageDraw.Draw(fl).ellipse([gx + ox - 380, a.floor + oy - 60, gx + ox + 380, a.floor + oy + 60], fill=150)
-        fl = fl.filter(ImageFilter.GaussianBlur(40))
-        shade = Image.new("RGBA", (bw, bh), tuple(int(v * 0.35) for v in rgb(bot)) + (0,))
-        shade.putalpha(fl)
-        gim = Image.alpha_composite(gim, shade)
-    gim.save(out / "glow.png")
+    # base: gradient along --angle, optional vignette, grain
+    ang = np.deg2rad(a.angle)
+    proj = (x - bw / 2) * np.sin(ang) + (y - bh / 2) * np.cos(ang)
+    t = ((proj - proj.min()) / max(1e-6, proj.max() - proj.min()))[..., None]
+    base = np.array(rgb(a.top), np.float32) * (1 - t) + np.array(rgb(a.bottom), np.float32) * t
+    if a.vignette:
+        vig = ((x - bw / 2) / (bw / 2)) ** 2 + ((y - bh / 2) / (bh / 2)) ** 2
+        base *= (1 - a.vignette * np.clip(vig - 0.35, 0, 1))[..., None]
+    if a.grain:
+        base += rng.normal(0, a.grain, (bh, bw, 1)).astype(np.float32)
+    stack = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    stack.convert("RGB").save(out / "base.png")
+    made = ["base"]
 
-    # particles: soft dots, 1.3× taller than the base so they can drift up for a whole scene
-    ph = round(bh * 1.3)
-    pim = Image.new("RGBA", (bw, ph), (0, 0, 0, 0))
-    pd = ImageDraw.Draw(pim)
-    for _ in range(46):
-        r = float(rng.uniform(4, 16))
-        px, py = float(rng.uniform(0, bw)), float(rng.uniform(0, ph))
-        al = int(rng.uniform(40, 130))
-        pd.ellipse([px - r, py - r, px + r, py + r], fill=tuple(int(v) for v in rgb(glow_c)) + (al,))
-    pim = pim.filter(ImageFilter.GaussianBlur(3))
-    pim.save(out / "particles.png")
+    if a.glow:
+        gx, gy = (float(v) for v in a.glow_at.split(","))
+        d = np.sqrt((x - gx - ox) ** 2 + (y - gy - oy) ** 2) / a.glow_radius
+        g = np.zeros((bh, bw, 4), np.float32)
+        g[..., :3] = rgb(a.glow)
+        g[..., 3] = np.clip(1 - d, 0, 1) ** 1.8 * a.glow_strength * 255
+        gim = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8), "RGBA")
+        if a.floor:
+            fl = Image.new("L", (bw, bh), 0)
+            ImageDraw.Draw(fl).ellipse([gx + ox - 380, a.floor + oy - 60, gx + ox + 380, a.floor + oy + 60], fill=130)
+            shade = Image.new("RGBA", (bw, bh), tuple(int(v * 0.35) for v in rgb(a.bottom)) + (0,))
+            shade.putalpha(fl.filter(ImageFilter.GaussianBlur(40)))
+            gim = Image.alpha_composite(gim, shade)
+        gim.save(out / "glow.png")
+        stack = Image.alpha_composite(stack, gim)
+        made.append("glow")
 
-    # contrast in the text area, glow at full strength
-    stack = Image.alpha_composite(Image.open(out / "base.png").convert("RGBA"), gim)
-    t0, t1 = (int(v) for v in a.text_band.split(","))
-    crop = np.asarray(stack.crop((int(ox + 80), int(oy + t0), int(ox + 940), int(oy + t1))).convert("RGB")
-                      .filter(ImageFilter.GaussianBlur(6)), dtype=np.float32).reshape(-1, 3)
-    ls = np.array([lum(c) for c in crop[:: 97]])
-    darkest, lightest = crop[:: 97][ls.argmin()], crop[:: 97][ls.argmax()]
-    worst = lightest if lum(rgb(ink)) > lum(lightest) else darkest
+    if a.particles:
+        ph = round(bh * 1.3)
+        pc = rgb(a.particle_colour or a.glow or "#FFFFFF")
+        pim = Image.new("RGBA", (bw, ph), (0, 0, 0, 0))
+        pd = ImageDraw.Draw(pim)
+        for _ in range(a.particles):
+            r = float(rng.uniform(4, 16))
+            px, py = float(rng.uniform(0, bw)), float(rng.uniform(0, ph))
+            pd.ellipse([px - r, py - r, px + r, py + r], fill=pc + (int(rng.uniform(40, 130)),))
+        pim = pim.filter(ImageFilter.GaussianBlur(3))
+        pim.save(out / "particles.png")
+        made.append("particles")
+        stack_p = Image.alpha_composite(stack, pim.crop((0, 0, bw, bh)))
+    else:
+        stack_p = stack
+
+    frame = stack.crop((int(ox), int(oy), int(ox) + W, int(oy) + H))
+    meta = {k: v for k, v in vars(a).items() if k != "out"}
+    meta.update({"frame": [W, H], "layer_size": [bw, bh], "layers": made})
     fails = []
-    for label, col in (("ink", ink), ("accent", accent)):
-        c = contrast(rgb(col), worst)
-        if c < 4.5:
-            fails.append(f"FAIL contrast: {label} {col} on {'#%02X%02X%02X' % tuple(int(v) for v in worst)} in the text area "
-                         f"is {c:.2f}:1; move --glow down or make --glow-radius smaller")
-    hexc = lambda c: "#%02X%02X%02X" % tuple(int(round(v)) for v in c)
-    meta = {"set": a.set, "frame": [W, H], "layer_size": [bw, bh], "particles_size": [bw, ph], "margin": a.margin,
-            "glow": [gx, gy], "glow_radius": a.glow_radius, "floor": a.floor, "ink": ink, "accent": accent,
-            "text_area_darkest": hexc(darkest), "text_area_lightest": hexc(lightest), "text_surface": hexc(worst)}
+    if a.ink and a.accent:
+        box = tuple(int(v) for v in a.text_box.split(","))
+        for label, col in (("ink", a.ink), ("accent", a.accent)):
+            c, px = worst(frame, box, rgb(col))
+            meta[f"{label}_worst_contrast"] = [round(c, 2), hexc(px)]
+            if c < 4.5:
+                fails.append(f"FAIL contrast: {label} {col} is {c:.2f}:1 against {hexc(px)} in the text box")
     (out / "bg.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-
-    # preview: frame crop at 1/3 with the safe area
-    pv = Image.alpha_composite(stack, pim.crop((0, 0, bw, bh))).crop((int(ox), int(oy), int(ox) + W, int(oy) + H))
-    pv = pv.convert("RGB").resize((W // 3, H // 3), Image.LANCZOS)
+    pv = stack_p.crop((int(ox), int(oy), int(ox) + W, int(oy) + H)).convert("RGB").resize((W // 3, H // 3), Image.LANCZOS)
     ImageDraw.Draw(pv).rectangle([80 // 3, 288 // 3, 940 // 3, 1480 // 3], outline="#FFFFFF")
     pv.save(out / "preview.png")
-    print(f"layers: {out} (base, glow, particles at {bw}×{bh}); text surface {meta['text_surface']}")
+    print(f"layers: {', '.join(made)} in {out} at {bw}×{bh}")
     print("\n".join(fails) or "Result: PASS")
     sys.exit(1 if fails else 0)
 

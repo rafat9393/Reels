@@ -3,6 +3,7 @@
 
   python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
   python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--out <qa folder>]
+  python3 tools/media_check.py pair <video>/scenes/S02/frames <video>/scenes/S03/frames
 
 seq   (stage 04, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
       real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
@@ -14,7 +15,10 @@ seq   (stage 04, skills/anicraft-reels/SKILL.md §6): the frame count, numbering
 video (stage 05, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       AAC audio, integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP when there is sound. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
-FAIL exits 1. Needs Pillow; video also needs ffprobe and ffmpeg.
+pair  (stage 04, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
+      frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
+      their small greyscale copies at least 0.85).
+FAIL exits 1. Needs Pillow (and numpy for the look checks and pair); video also needs ffprobe and ffmpeg.
 """
 from __future__ import annotations
 
@@ -30,9 +34,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
-# rules/DESIGN.md §5: what a lively scene measures at least. Calibrated 2026-12-19 on the dull S01 preview
-# (luma 18.6, one colour 91%, content 17.5%, change 0.12 per frame, 104 still frames) and on its relit mock
-# (53.8, 11%, 27%, 0.68, 1).
+# rules/DESIGN.md §5: failure thresholds, not targets. A scene that measures past one of them reads as dark, flat,
+# empty or still on a phone. Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
+# change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
 LOOK = {"luma": 35.0, "flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
 
 
@@ -125,17 +129,17 @@ def cmd_seq(a):
             fails.append("FAIL allow: --allow needs --why with the scene card's reason")
         found = []
         if look["luma"] < LOOK["luma"]:
-            found.append(("dark", f"mean luma {look['luma']:.1f}, under {LOOK['luma']:.0f}: light the surface (rules/DESIGN.md §1)"))
+            found.append(("dark", f"mean luma {look['luma']:.1f}, under {LOOK['luma']:.0f}: the scene reads as unlit (rules/DESIGN.md §1)"))
         if look["flat"] > LOOK["flat"]:
-            found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill; "
-                                  "use tools/backgrounds.py layers (rules/DESIGN.md §1)"))
+            found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
+                                  "(rules/DESIGN.md §1)"))
         if look["content"] < LOOK["content"]:
             found.append(("empty", f"content covers {look['content']:.0%} of the frame, under {LOOK['content']:.0%}: "
-                                   "the hero is too small or a band is empty (rules/DESIGN.md §3)"))
+                                   "the frame is mostly empty (rules/DESIGN.md §3)"))
         if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
             found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
                                     f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
-                                    "add the camera move, idle motion and beats (rules/DESIGN.md §4)"))
+                                    "the scene looks still (rules/DESIGN.md §4)"))
         for key, msg in found:
             if key in allowed:
                 warns.append(f"WARN {key} (allowed: {a.why}): {msg}")
@@ -147,7 +151,7 @@ def cmd_seq(a):
     sheet = Image.new("RGB", (len(picks) * (tw + 10) + 10, 2 * (th + 10) + 10), "#1A1225")
     for i, p in enumerate(picks):
         im = Image.open(p).convert("RGBA").resize((tw, th), Image.LANCZOS)
-        for row, col in enumerate(("#4E2D8B", "#EDDDC8")):  # rules/DESIGN.md §1: hub, daylight
+        for row, col in enumerate(("#241A3A", "#EFE6D8")):  # a dark and a light check surface
             bg = Image.new("RGBA", (tw, th), col)
             bg.alpha_composite(im)
             sheet.paste(bg.convert("RGB"), (10 + i * (tw + 10), 10 + row * (th + 10)))
@@ -161,6 +165,34 @@ def cmd_seq(a):
     print("\n".join(rep))
     (o / "seq-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
     sys.exit(1 if fails else 0)
+
+
+def look_signature(files: list[Path]):
+    import numpy as np
+    with Image.open(files[len(files) // 2]) as im:
+        mid = im.convert("RGB")
+    hsv = np.asarray(mid.resize((135, 240), Image.BILINEAR).convert("HSV"), np.int32)
+    key = (hsv[..., 0] * 12 // 256) * 9 + (hsv[..., 1] * 3 // 256) * 3 + hsv[..., 2] * 3 // 256
+    hist = np.bincount(key.ravel(), minlength=108).astype(np.float64)
+    grey = np.asarray(mid.convert("L").resize((18, 32), Image.BILINEAR), np.float64).ravel()
+    return hist / hist.sum(), (grey - grey.mean()) / (grey.std() + 1e-6)
+
+
+def cmd_pair(a):
+    import numpy as np
+    sig = []
+    for d in (a.a, a.b):
+        files = sorted(p for p in Path(d).expanduser().iterdir() if p.suffix.lower() == ".png")
+        if not files:
+            sys.exit(f"media_check: no PNG in {d}")
+        sig.append(look_signature(files))
+    palette = float(np.minimum(sig[0][0], sig[1][0]).sum())
+    layout = float((sig[0][1] * sig[1][1]).mean())
+    same = palette >= 0.85 and layout >= 0.85
+    print(f"palette overlap {palette:.2f}, layout correlation {layout:.2f}")
+    print("FAIL same look: the two scenes share palette and layout; change one (rules/REELS-FORMAT.md §3)" if same
+          else "Result: PASS")
+    sys.exit(1 if same else 0)
 
 
 def probe(path: Path) -> dict:
@@ -256,6 +288,8 @@ def main():
                    help="turn one look check into a warning; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
     p.set_defaults(fn=cmd_seq)
+    p = sub.add_parser("pair")
+    p.add_argument("a"); p.add_argument("b"); p.set_defaults(fn=cmd_pair)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out"); p.set_defaults(fn=cmd_video)
     a = ap.parse_args()

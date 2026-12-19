@@ -14,14 +14,14 @@ draws and records: the choice is made by looking at the preview sheet.
   # one need = one folder in the video folder
   python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
       --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--online] [--per-lib 4] [--max 24]
-  python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#4E2D8B" --alt "#EDDDC8" \
+  python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
       [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg]
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." \
       --rejected "1: line weight too thin at 520 px; 2: ..." [--registry assets/registry.jsonl]
   python3 tools/vectors.py credits --video <video>        # writes <video>/vectors/credits.md
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
-      [--surfaces '{"N02": "#EDDDC8"}']                    # every pick on one sheet for gate 2
+      [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gate 2
 
 Local libraries and their licences: tools/libraries.json. Online sources (Iconify, Openverse, Wikimedia Commons)
 are tried only with --online and only when the network reaches them; a source that fails is reported, never
@@ -737,7 +737,7 @@ def main():
     p.add_argument("--max", type=int, default=24); p.set_defaults(fn=cmd_search)
     p = sub.add_parser("preview")
     p.add_argument("--dir", required=True); p.add_argument("--size", type=int, default=480)
-    p.add_argument("--surface", default="#4E2D8B"); p.add_argument("--alt"); p.add_argument("--ink", default="#FFFDF9")
+    p.add_argument("--surface", default="#241A3A"); p.add_argument("--alt"); p.add_argument("--ink", default="#FFFDF9")
     p.add_argument("--alt-ink", default="#1C1421")
     p.add_argument("--with", dest="with_", action="append"); p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("pick")
@@ -746,9 +746,9 @@ def main():
     p.set_defaults(fn=cmd_pick)
     p = sub.add_parser("credits"); p.add_argument("--video", required=True); p.set_defaults(fn=cmd_credits)
     p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
-    p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#4E2D8B")
+    p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
     p.add_argument("--ink", default="#FFFDF9")
-    p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EDDDC8", ...} a surface per need')
+    p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EFE6D8", ...} a surface per need')
     p.set_defaults(fn=cmd_board)
     p = sub.add_parser("lookup"); p.add_argument("terms"); p.add_argument("--registry", default=str(REPO / "assets" / "registry.jsonl"))
     p.set_defaults(fn=cmd_lookup)
