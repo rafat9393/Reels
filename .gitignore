@@ -1,0 +1,21 @@
+# Rendered output, frames, audio and regenerable files stay out of Git (WORKFLOW.md §2)
+*.mp4
+*.mov
+*.webm
+*.gif
+*.png
+*.jpg
+*.jpeg
+*.wav
+*.mp3
+*.aac
+*.m4a
+*.flac
+*.anicraft
+*.fcproj
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
