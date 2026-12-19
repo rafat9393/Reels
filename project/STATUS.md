@@ -18,7 +18,7 @@
 | AniCraft | 0.3.0 | `storytold/anicraft`، إصدار GitHub، `SHA256SUMS.txt` |
 | FilmCraft | 0.21.1 | `storytold/filmcraft`، إصدار GitHub، `SHA256SUMS.txt` |
 | Cairo وReadex Pro | `google/fonts` عند `ba5b6e5` | `rules/ARABIC-TEXT.md` §2 |
-| Pillow، cairosvg | 13.0.0، 2.9.1 | PyPI |
+| Pillow، cairosvg، numpy | 13.0.0، 2.9.1، 2.5.3 | PyPI |
 | المكتبات المحلية الإحدى عشرة | الالتزامات في `tools/libraries.json` | GitHub |
 
 ## 3. ما لم يُجرَّب بعد
@@ -28,6 +28,9 @@
 - [ ] AniCraft: `file.import_to_library` لـSVG من Fluent Emoji وأيقونة خطية، و`library.place`، والتحريك بالمفاتيح والتخفيف، و`doc.set_stage`
   للسطح، وPNG بطاقة النص كـbitmap، و`file.export_png_sequence` بـ1080×1920 وزمنه على المعالج.
 - [ ] AniCraft: تجزئة رسم إلى أجزاء متحركة (`skills/anicraft-reels/SKILL.md` §5).
+- [ ] AniCraft: طبقات `backgrounds.py` صورًا أكبر من المسرح، والكاميرا بمفاتيح على كل طبقة، ورمز داخل رمز لجمع الكاميرا والحركة الدائمة
+  (`skills/anicraft-reels/SKILL.md` §2–§3).
+- [ ] حدود فحوص المظهر في `media_check.py seq` (`rules/DESIGN.md` §5) على أول ريل كامل؛ عُوّرت على مشهدين فقط.
 - [ ] FilmCraft: `media_import` بـ`image_sequence`، و`timeline.place`، والذوبان، وخفوت الموسيقى، و`file.exportMedia` بإعداد YouTube Shorts،
   وأن الإعداد يضبط العلوّ عند −14 LUFS ويوسم bt709.
 - [ ] `vectors.py search --online` على شبكة تصل إلى Iconify وOpenverse وWikimedia Commons.
@@ -35,7 +38,15 @@
 - [ ] اختبار نص AniCraft العربي (`rules/ARABIC-TEXT.md` §7).
 - [ ] السلسلة كاملة على كتاب حقيقي.
 
-## 4. خطوط الوصل في النص العربي
+## 4. المشهد الباهت (2026-12-19)
+
+جرّب رافت مشهد الخطاف S01 (3.5 ثانية) فخرج «باهتًا جدًا». القياس من ملفه: متوسط السطوع 18.6 من 255، ولون واحد (`#0E051B`) يغطي 91%
+من الإطار، والمحتوى 18% منه والنصف السفلي شبه فارغ، والتغيّر بين إطار وآخر 0.12 فقط. السبب في القواعد لا في المنفذ: `rules/DESIGN.md`
+كانت تفرض سطحًا مصمتًا شبه أسود وتمنع التدرج، وبطلًا من 420 إلى 640 بكسل، وحركة ساكنة من 6–10 بكسل. الإصلاح: خلفية مضاءة بطبقات
+من `tools/backgrounds.py` (§1)، وأحجام تملأ الإطار وثلاثة أشرطة (§3)، وكاميرا وحركة دائمة وأحداث أكثف (§4)، وفحص يفشل المشهد
+الداكن والمسطح والفارغ والثابت (§5).
+
+## 5. خطوط الوصل في النص العربي
 
 Pillow مع raqm يرسم السطر العربي قناعًا واحدًا (رسمه بـ`ImageDraw.text` وبـ`font.getmask` أعطى النتيجة نفسها)، ومع ذلك يترك عند المقاس
 الفعلي خطوطًا رأسية رفيعة شبه شفافة حيث تتصل الحروف. القياس (2026-12-19، ثمانية أسطر بكل الرموز، عمود فيه بكسل أقل من 235 بين بكسلين

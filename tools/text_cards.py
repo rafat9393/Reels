@@ -6,7 +6,7 @@ issue #395) and AniCraft's Arabic text is untested in this project (rules/ARABIC
 AniCraft (stage 04) or onto FilmCraft's text track (stage 05) as pictures.
 
   python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts \
-      --out <video>/text/v1 [--surface "#0F071C"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]
+      --out <video>/text/v1 [--surface "#4E2D8B"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]
 
 Script rows are read as in tools/script_check.py:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
   {word}   the keyword: drawn in the accent colour, same weight (rules/ARABIC-TEXT.md §6)
@@ -176,7 +176,7 @@ def main():
     ap.add_argument("--script", required=True)
     ap.add_argument("--fonts", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--surface", default="#0F071C")
+    ap.add_argument("--surface", default="#4E2D8B")  # rules/DESIGN.md §1, hub
     ap.add_argument("--ink", default="#FFFDF9")
     ap.add_argument("--accent", default="#F6C927")
     ap.add_argument("--align", choices=["center", "right"], default="center")

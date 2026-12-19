@@ -38,7 +38,7 @@ reel_length_s: <مجموع مدد المشاهد المعتمدة>
 | AniCraft | 0.3.0 | ~/reels/tools/bin/anicraft-cli | SHA256SUMS | |
 | FilmCraft | 0.21.1 | ~/reels/tools/bin/filmcraft-cli | SHA256SUMS | |
 | Cairo وReadex Pro | google/fonts ba5b6e5 | ~/reels/tools/fonts/ | بصمة الخط | |
-| Pillow (مع raqm) وcairosvg | 13.0.0، 2.9.1 | ~/reels/tools/venv/ | | |
+| Pillow (مع raqm) وcairosvg وnumpy | 13.0.0، 2.9.1، 2.5.3 | ~/reels/tools/venv/ | | |
 | المكتبات المفتوحة | الالتزامات في tools/libraries.json | ~/reels/library-src/ | عدد المدخلات في الفهرس | |
 | ffmpeg وffprobe | | النظام | | |
 
