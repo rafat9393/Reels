@@ -1,6 +1,6 @@
 ---
 name: vector-sourcing
-description: Find, preview and pick an open-licence vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the local open libraries (Fluent Emoji, Lucide, Tabler, Phosphor, Heroicons) and, when the network reaches them, Iconify, Openverse and Wikimedia Commons; draws every candidate on the 9:16 frame at its real size; records the pick with its source and licence. Stage 02 of WORKFLOW.md, before gate 2.
+description: Find, preview and pick an open-licence vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and, when the network reaches them, Iconify, Openverse and Wikimedia Commons; draws every candidate on the 9:16 frame at its real size; records the pick with its source and licence. Stage 02 of WORKFLOW.md, before gate 2.
 ---
 
 # اختيار الرسوم من المكتبات المفتوحة (المرحلة 02)
@@ -31,8 +31,9 @@ python3 tools/vectors.py lookup "ساعة, الوقت ينفد, hourglass"
 
 | الدور | المصدر الأول |
 |---|---|
-| بطل المشهد، أو استعارة | رسم ملون (Fluent Emoji بأسلوب Flat أو Color)، أو رسم من Openverse وWikimedia |
-| داعم، أو رمز لفكرة | أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، بأسلوب الريل الواحد (`rules/DESIGN.md` §3) |
+| بطل المشهد، أو استعارة | رسم ملون (Fluent Emoji، Noto Emoji، Twemoji، OpenMoji)، أو رسم من Openverse وWikimedia |
+| شخص يفعل شيئًا (يقرأ، يفكر، يمشي) | Open Doodles (مشهد كامل) أو Open Peeps (شخص واقف أو جالس أو نصفي)، على سطح فاتح |
+| داعم، أو رمز لفكرة | أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، أو رمز معبأ من game-icons.net أو OpenMoji، بأسلوب الريل الواحد (`rules/DESIGN.md` §3) |
 | موضوع محدد (الكتاب، المؤلف، مكان حقيقي) | صورة برخصة مسموحة تُقارن بـ`tools/image_candidates.py` (§7)، أو بطاقة نص إن لم توجد |
 
 ## 3. جمع المرشحين
@@ -51,11 +52,15 @@ python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need 
     --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--online] [--per-lib 4]
 ```
 
-- الأداة تبحث في المكتبات المحلية الخمس (و`--online` في Iconify وOpenverse وWikimedia Commons)، وتنسخ المرشحين إلى `candidates/`،
+- الأداة تبحث في المكتبات المحلية الإحدى عشرة (و`--online` في Iconify وOpenverse وWikimedia Commons)، وتنسخ المرشحين إلى `candidates/`،
   وتكتب `candidates.json` بمصدر كل مرشح وصفحته ورخصته ومؤلفه، وتسقط ما رخصته غير مسموحة وتذكره.
 - **3 كلمات على الأقل، ومرشحون من كل مكتبة فيها نتيجة**. مكتبة بلا نتيجة تُكتب نتيجتها السلبية (هي في `report`).
 - ترتيب الأداة يقيس مطابقة الاسم والوسوم لكلمات البحث فقط، لا الجودة: هو يقرر من يصل إلى الورقة، والعين تقرر الاختيار.
 - مصدر فشل (الشبكة محجوبة مثلًا) يُكتب في التسليم باسمه. لا يُقال «بحثت في Iconify» إن فشل الاتصال.
+- **Open Peeps** بلا وسوم معنى (أسماؤها `peep-standing-10` مثلًا): ابحث بالوضعية (`person,standing,sitting` أو `bust`) مع
+  `--libs open-peeps --per-lib 8`، واختر من الورقة.
+- مرشح موسوم `share-alike` (OpenMoji، وبعض ملفات المصادر عبر الإنترنت) يجعل الريل كله CC BY-SA 4.0 (`rules/LICENSES.md` §1). مسموح بقرار
+  رافت، ويُذكر في التسليم.
 - شعار علامة تجارية لا يُعرض أبدًا (Tabler «brand-»، وPhosphor «-logo»، ومجموعات الشعارات في Iconify).
 
 ## 4. المعاينة الفعلية
@@ -75,7 +80,9 @@ python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 520 --surface 
 4. **بنصف الحجم**: الرسم الذي ينهار عند الصغر ينهار حين يبتعد.
 5. **على السطح الثاني** إن كان الرسم سيظهر على سطحين.
 
-الأيقونات الخطية تُلوَّن بـ`--ink` على السطح الأول و`--alt-ink` على الثاني؛ الرسوم الملونة تبقى بألوانها.
+الأيقونات الخطية ورموز game-icons.net تُلوَّن بـ`--ink` على السطح الأول و`--alt-ink` على الثاني؛ الرسوم الملونة تبقى بألوانها.
+ثلاث مكتبات لا تُلوَّن: Open Doodles وOpenMoji بأسلوب `black` تحتاجان سطحًا فاتحًا (أجزاء Doodles البيضاء شفافة وخط OpenMoji أسود
+ثابت، فيغرقان على الداكن)، وOpen Peeps تعبئته بيضاء وخطه أسود فيُرى على الداكن لكنه يبدو ملصقًا. صف السطح الثاني في الورقة يُظهر ذلك.
 
 ## 5. البوابات ثم المعايير
 
@@ -135,5 +142,5 @@ python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.pn
 - [ ] لكل حاجة 3 كلمات بحث على الأقل، ومرشحون من كل مكتبة فيها نتيجة، والمصادر الفاشلة مذكورة.
 - [ ] ورقة معاينة لكل حاجة بالحجم والسطح الحقيقيين، ومع جيرانها في المشهد.
 - [ ] كل اختيار نجح في بوابات §5، و`why` و`rejected` مكتوبان.
-- [ ] `credits.md` مكتوب، وفيه نص الإسناد لما يطلبه.
+- [ ] `credits.md` مكتوب، وفيه نص الإسناد لما يطلبه، وسطر رخصة الريل إن كان فيه عنصر CC BY-SA.
 - [ ] لوحة البوابة 2 بأسلوب واحد عبر الريل.
