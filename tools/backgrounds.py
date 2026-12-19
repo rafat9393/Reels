@@ -2,7 +2,7 @@
 """An optional helper that draws background layers for a scene, from colours and choices the scene's design makes.
 
 Nothing here is a preset: the executor designs each scene's background from its meaning (rules/DESIGN.md §1) and may
-build it any other way (in AniCraft itself, from an open-licence illustration or photo, from shapes). This tool is
+build it any other way (in AniCraft itself, from a library illustration or a photo, from shapes). This tool is
 for when a lit gradient with depth is the idea; every colour and amount comes from the command line.
 
   python3 tools/backgrounds.py --out <video>/scenes/S01/bg --top "#2B1A55" --bottom "#0E0A24" \

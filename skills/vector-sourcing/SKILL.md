@@ -1,11 +1,11 @@
 ---
 name: vector-sourcing
-description: Find, preview and pick an open-licence vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and, when the network reaches them, Iconify, Openverse and Wikimedia Commons; draws every candidate on the 9:16 frame at its real size; records the pick with its source and licence. Stage 02 of WORKFLOW.md, before gate 2.
+description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and, when the network reaches them, Iconify, Openverse and Wikimedia Commons; draws every candidate on the 9:16 frame at its real size; records the pick with its source. Stage 02 of WORKFLOW.md, before gate 2.
 ---
 
 # اختيار الرسوم من المكتبات المفتوحة (المرحلة 02)
 
-كل رسم يأتي من مكتبة مفتوحة برخصة مسموحة. الطريقة خمس خطوات: السجل أولًا، ثم سطر الحاجة، ثم مرشحون من مصادر متعددة، ثم معاينة فعلية،
+كل رسم يأتي من المكتبات المفتوحة. الطريقة خمس خطوات: السجل أولًا، ثم سطر الحاجة، ثم مرشحون من مصادر متعددة، ثم معاينة فعلية،
 ثم قرار مكتوب.
 
 **لماذا هذه الطريقة**: اختيار أول ما يطابق الاسم يفشل بثلاث طرق معروفة: رسم اسمه قريب ومعناه بعيد (`shell` أي صدفة، لمعنى
@@ -13,7 +13,7 @@ description: Find, preview and pick an open-licence vector (or, for a real subje
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- بطاقة المرحلة `stages/02-vectors/STAGE.md`، و`rules/LICENSES.md` كله، و`rules/DESIGN.md` §3.
+- بطاقة المرحلة `stages/02-vectors/STAGE.md`، و`rules/DESIGN.md` §3.
 - `rules/REELS-FORMAT.md` §2 (المنطقة الآمنة)، ووصف المشاهد المعتمد (`script/scenes-v<k>.md`) وقائمة الحاجات فيه.
 
 ## 1. السجل أولًا
@@ -35,7 +35,7 @@ python3 tools/vectors.py lookup "ساعة, الوقت ينفد, hourglass"
 | بطل المشهد، أو استعارة | رسم ملون (Fluent Emoji، Noto Emoji، Twemoji، OpenMoji)، أو رسم من Openverse وWikimedia |
 | شخص يفعل شيئًا (يقرأ، يفكر، يمشي) | Open Doodles (مشهد كامل) أو Open Peeps (شخص واقف أو جالس أو نصفي)، على سطح فاتح |
 | داعم، أو رمز لفكرة | أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، أو رمز معبأ من game-icons.net أو OpenMoji، بأسلوب لا يتنافر مع ما في الإطار (`rules/DESIGN.md` §3) |
-| موضوع محدد (الكتاب، المؤلف، مكان حقيقي) | صورة برخصة مسموحة تُقارن بـ`tools/image_candidates.py` (§7)، أو بطاقة نص إن لم توجد |
+| موضوع محدد (الكتاب، المؤلف، مكان حقيقي) | صورة تُقارن بـ`tools/image_candidates.py` (§7)، أو بطاقة نص إن لم توجد |
 
 ## 3. جمع المرشحين
 
@@ -54,19 +54,18 @@ python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need 
 ```
 
 - الأداة تبحث في المكتبات المحلية الإحدى عشرة (و`--online` في Iconify وOpenverse وWikimedia Commons)، وتنسخ المرشحين إلى `candidates/`،
-  وتكتب `candidates.json` بمصدر كل مرشح وصفحته ورخصته ومؤلفه، وتسقط ما رخصته غير مسموحة وتذكره.
+  وتكتب `candidates.json` بمصدر كل مرشح وصفحته.
 - **3 كلمات على الأقل، ومرشحون من كل مكتبة فيها نتيجة**. مكتبة بلا نتيجة تُكتب نتيجتها السلبية (هي في `report`).
 - ترتيب الأداة يقيس مطابقة الاسم والوسوم لكلمات البحث فقط، لا الجودة: هو يقرر من يصل إلى الورقة، والعين تقرر الاختيار.
 - مصدر فشل (الشبكة محجوبة مثلًا) يُكتب في التسليم باسمه. لا يُقال «بحثت في Iconify» إن فشل الاتصال.
 - **Open Peeps** بلا وسوم معنى (أسماؤها `peep-standing-10` مثلًا): ابحث بالوضعية (`person,standing,sitting` أو `bust`) مع
   `--libs open-peeps --per-lib 8`، واختر من الورقة.
-- مرشح موسوم `share-alike` (OpenMoji، وبعض ملفات المصادر عبر الإنترنت) يجعل الريل كله CC BY-SA 4.0 (`rules/LICENSES.md` §1). مسموح بقرار
-  رافت، ويُذكر في التسليم.
 - شعار علامة تجارية لا يُعرض أبدًا (Tabler «brand-»، وPhosphor «-logo»، ومجموعات الشعارات في Iconify).
 
 ## 4. المعاينة الفعلية
 
-لا يُختار رسم من اسمه أو من صورة مصغرة في موقع.
+لا يُختار رسم من اسمه أو من صورة مصغرة في موقع: افتح `sheet.png` وانظر إليه، وضعه بجانب معنى الحاجة في بطاقة المشهد ومرجع الشكل
+(`rules/ROUNDS.md` §1).
 
 ```bash
 python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
@@ -91,7 +90,6 @@ python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface 
 
 **بوابات** (ما يفشل واحدة يخرج، أيًا كان جماله):
 
-- الرخصة على قائمة `rules/LICENSES.md` §1 (الأداة تفرضها).
 - لا شعار، ولا علامة مائية، ولا نص لاتيني مكتوب داخل الرسم.
 - يُقرأ معناه في صف التحديق وفي صف نصف الحجم.
 - يتسع في المنطقة الآمنة بحجمه.
@@ -113,20 +111,19 @@ python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 3 \
     --registry ~/reels/tools/repo/assets/registry.jsonl
 ```
 
-- `pick.json` يحفظ القرار والرخصة والمصدر بالتزامه، و`chosen.svg` نسخة الرسم المختار.
+- `pick.json` يحفظ القرار والمصدر بالتزامه، و`chosen.svg` نسخة الرسم المختار.
 - سطر السجل في `assets/registry.jsonl` يُرفع إلى المستودع بطلب دمج صغير بعد البوابة 2، ليُعاد استعماله في الريلز التالية.
-- بعد آخر حاجة: `python3 tools/vectors.py credits --video <video>` يكتب `vectors/credits.md`.
 
 ## 7. صورة حقيقية لموضوع محدد
 
-حين تكون الحاجة موضوعًا محددًا لا يمثّله رسم عام (غلاف الكتاب، المؤلف): ابحث في Wikimedia Commons وOpenverse عن صورة برخصة §1،
+حين تكون الحاجة موضوعًا محددًا لا يمثّله رسم عام (غلاف الكتاب، المؤلف): ابحث في Wikimedia Commons وOpenverse عن صورة،
 ونزّل 3 مرشحات إلى `vectors/N<nn>/candidates/`، ثم قارنها:
 
 ```bash
 python3 tools/image_candidates.py --size 800 --surface "#241A3A,#EFE6D8" --out <video>/vectors/N05 a.jpg b.png c.jpg
 ```
 
-واكتب `pick.json` بالحقول نفسها يدويًا (المصدر، والصفحة، والرخصة، والمؤلف، وسبب الاختيار والرفض). إن لم توجد صورة برخصة مسموحة، يصير
+واكتب `pick.json` بالحقول نفسها يدويًا (المصدر، والصفحة، وسبب الاختيار والرفض). إن لم توجد صورة مناسبة، يصير
 الموضوع بطاقة نص (`t-label` باسم الكتاب ومؤلفه) ويُكتب ذلك في التسليم.
 
 ## 8. لوحة البوابة 2
@@ -139,11 +136,13 @@ python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.pn
 
 `--surfaces` يعطي كل حاجة سطح مشهدها؛ ما لم يُذكر يُرسم على `--surface`.
 
+انظر إلى اللوحة بجانب مرجع الشكل: هل تبدو الرسوم عائلة واحدة؟ ما ينشز يُعاد اختياره ثم تُرسم اللوحة وتُرى من جديد. اللوحة نفسها
+دليل البوابة 2 (`rules/ROUNDS.md` §5).
+
 ## 9. قائمة الفحص
 
 - [ ] بُحث في السجل قبل أي بحث جديد.
 - [ ] لكل حاجة 3 كلمات بحث على الأقل، ومرشحون من كل مكتبة فيها نتيجة، والمصادر الفاشلة مذكورة.
 - [ ] ورقة معاينة لكل حاجة بالحجم والسطح الحقيقيين، ومع جيرانها في المشهد.
 - [ ] كل اختيار نجح في بوابات §5، و`why` و`rejected` مكتوبان.
-- [ ] `credits.md` مكتوب، وفيه نص الإسناد لما يطلبه، وسطر رخصة الريل إن كان فيه عنصر CC BY-SA.
-- [ ] لوحة البوابة 2 بأسلوب واحد عبر الريل.
+- [ ] لوحة البوابة 2 بأسلوب واحد عبر الريل، نُظر إليها بجانب مرجع الشكل.

@@ -1,6 +1,6 @@
 ---
 name: anicraft-reels
-description: Build and animate one reel scene in AniCraft over MCP, at 1080×1920 and 30 fps, from the scene card, the approved open-licence vectors (SVG) and the text cards (PNG), then export a PNG sequence for FilmCraft. Use in stage 04 for every scene, and when a scene's motion is changed after gate 3.
+description: Build and animate one reel scene in AniCraft over MCP, at 1080×1920 and 30 fps, from the scene card, the approved library vectors (SVG) and the text cards (PNG), then export a PNG sequence for FilmCraft. Use in stage 04 for every scene, and when a scene's motion is changed after gate 3.
 ---
 
 # تحريك مشهد الريل في AniCraft (المرحلة 04)
@@ -43,7 +43,7 @@ anicraft-cli mcp --headless --automation-read-root <video> --automation-write-ro
    مصمتة، فهو أساس لما فوقه لا الخلفية كلها إلا إن قصدها التصميم وكتب سببه.
 2. **الطول**: إطارات المشهد = مدته × 30. تُمدّ كل طبقة إلى آخر إطار بـ`timeline.insert_frame`.
 3. **طبقة لكل عنصر**، الخلفية في الأسفل، وبطاقات النص فوق الكل.
-   - **الخلفية** بما يقرره التصميم: أشكال وتدرجات ترسمها في AniCraft، أو رسم أو صورة برخصة مسموحة اختيرت في المرحلة 02، أو طبقات من
+   - **الخلفية** بما يقرره التصميم: أشكال وتدرجات ترسمها في AniCraft، أو رسم أو صورة اختيرت في المرحلة 02، أو طبقات من
      المساعد الاختياري `tools/backgrounds.py` (تدرج بحبيبات، وضوء، وظل أرضية، وذرات، بألوانك وقيمك؛ أكبر من الإطار لتتحرك الكاميرا دون
      حافة). أي صورة: `file.import_to_library` ثم `library.place {"bitmap": <id>, "x": 540, "y": 960}`.
    - `layer.new {"name": "N03-hourglass"}` باسم الحاجة.
@@ -66,7 +66,7 @@ python3 tools/style_board.py draw --spec <video>/style/board-v1.json --out <vide
 python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3 --why "..." --rejected "1: ...; 2: ...; 4: ..."
 ```
 
-- `board-v1.json` يكتبه المنفذ بيده: لكل نمط اسم وفكرة بسطر، وخلفية (طبقات `backgrounds.py` بألوانه، أو صورة برخصة، أو لون)، والرسوم
+- `board-v1.json` يكتبه المنفذ بيده: لكل نمط اسم وفكرة بسطر، وخلفية (طبقات `backgrounds.py` بألوانه، أو صورة، أو لون)، والرسوم
   المختارة (`vectors/N<nn>/chosen.svg`) بمواضعها وأحجامها وميلها، وبطاقات النص بمواضعها، ولونا النص والتمييز. الصيغة في رأس الأداة.
 - أربعة أنماط مختلفة فعلًا: جو آخر، وضوء آخر، وتكوين آخر، لا الشكل نفسه بلون آخر. الأداة تفشل نمطين متشابهين.
 - إن أمكن بناء نمط في AniCraft نفسه فإطاره (`anicraft_render`) يدخل اللوحة بـ`"frame"`.
@@ -113,10 +113,10 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
 ## 4. الجولات
 
 - **الجولة الأولى**: البناء من النمط المختار (§2) والحركة (§3)، ثم `anicraft_render` لإطار كل لحظة درامية ولإطار بعد اكتمال كل بطاقة، تُحفظ في `renders/`.
-- **المراجعة**: هل يُفهم المشهد من الإطارات وحدها والصوت مغلق؟ هل يشد العين في أول نصف ثانية؟ هل النص حاد ومقروء وثابت زمنه؟ هل
+- **المراجعة** (`rules/ROUNDS.md` §1): انظر إلى اللقطات نفسها ولوحتها، وضعها بجانب مرجعي الشكل والحركة وبطاقة المشهد. هل يُفهم المشهد من الإطارات وحدها والصوت مغلق؟ هل يشد العين في أول نصف ثانية؟ هل النص حاد ومقروء وثابت زمنه؟ هل
   الحركة تقول المعنى أم تزين فقط؟ هل يختلف عن المشهد الذي قبله في المظهر والحركة الغالبة؟ وهل تمر حدود الفشل (§6)؟
 - **الجولة الثانية** تبدأ بأضعف عنصر، والسؤال «هل هذا أقوى ما يمكن لهذا المعنى؟»، لا «هل يمر بالفحوص؟».
-- سطر لكل جولة في «سجل الجولات» في وصف المشهد (`rules/ROUNDS.md` §5)، ومعه ما أخذه المشهد من النمط وما غيّره ولماذا.
+- سطر «ما رأيت ← ما أصلحت» لكل جولة في «سجل الجولات» في وصف المشهد (`rules/ROUNDS.md` §5)، ومعه ما أخذه المشهد من النمط وما غيّره ولماذا.
 
 ## 5. حركة جزء داخل الرسم (اختيارية)
 

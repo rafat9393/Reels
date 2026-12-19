@@ -9,9 +9,7 @@
 #
 # Sources (official only, each checked before use):
 #   AniCraft and FilmCraft: GitHub releases of storytold/<app>, the Linux tar.gz, checked against the release's
-#   SHA256SUMS.txt. Licence MIT or Apache-2.0 (LICENSE-MIT, LICENSE-APACHE in each repository).
-#   Cairo and Readex Pro: google/fonts at the pinned commit, checked against the hashes in rules/ARABIC-TEXT.md §2,
-#   with OFL.txt beside them.
+#   Cairo and Readex Pro: google/fonts at the pinned commit, checked against the hashes in rules/ARABIC-TEXT.md §2.
 #   Pillow, cairosvg and numpy (PyPI) in a venv; ffmpeg/ffprobe from the system package manager.
 #   Vector libraries: tools/vectors.py fetch-libs (git, sparse, the commits pinned in tools/libraries.json).
 # A step that fails is reported as missing, and the stages that need that tool stop (WORKFLOW.md §3.1).
@@ -89,7 +87,6 @@ install_font() {  # repo-path file sha
     rm -f "$T/fonts/$file.part"; say "FAILED  font $file: sha256 differs from rules/ARABIC-TEXT.md §2"; return 1
   fi
   mv "$T/fonts/$file.part" "$T/fonts/$file"
-  fetch "$raw/$dir/OFL.txt" "$T/fonts/OFL-$(basename "$dir").txt" || say "warning OFL.txt for $dir not fetched"
   say "ok      font $file installed (sha256 checked)"
 }
 

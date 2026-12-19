@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Find, preview and pick open-licence vectors for a reel (stage 02, stages/02-vectors/STAGE.md).
+"""Find, preview and pick open-library vectors for a reel (stage 02, stages/02-vectors/STAGE.md).
 
-The method is skills/vector-sourcing/SKILL.md; the licence rules are rules/LICENSES.md. This tool only gathers,
+The method is skills/vector-sourcing/SKILL.md. This tool only gathers,
 draws and records: the choice is made by looking at the preview sheet.
 
   # once per environment: fetch the local libraries (pinned commits, sparse) and index them
@@ -19,22 +19,18 @@ draws and records: the choice is made by looking at the preview sheet.
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." \
       --rejected "1: line weight too thin at 520 px; 2: ..." [--registry assets/registry.jsonl]
-  python3 tools/vectors.py credits --video <video>        # writes <video>/vectors/credits.md
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
       [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gate 2
 
-Local libraries and their licences: tools/libraries.json. Online sources (Iconify, Openverse, Wikimedia Commons)
+Local libraries: tools/libraries.json. Online sources (Iconify, Openverse, Wikimedia Commons)
 are tried only with --online and only when the network reaches them; a source that fails is reported, never
-skipped silently. Every candidate carries its source, its upstream path or page, its author when known and its
-licence; a candidate whose licence is not on the allow list of rules/LICENSES.md is dropped and listed. A CC BY-SA
-candidate is marked share-alike: picking one puts the whole reel under CC BY-SA 4.0, and `credits` writes the line.
+skipped silently. Every candidate carries its source and its upstream path or page.
 SVG rendering needs cairosvg (pip) or rsvg-convert; Pillow draws the sheet.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-import html
 import io
 import json
 import re
@@ -49,46 +45,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 LIBS = json.loads((HERE / "libraries.json").read_text(encoding="utf-8"))
-UA = "reels-vector-search/1.0 (open-licence asset search)"
-
-# rules/LICENSES.md §1: what may enter a reel. Keys are normalised licence ids.
-ALLOWED = {
-    "mit": False, "isc": False, "apache-2.0": False, "cc0": False, "pdm": False, "public domain": False,
-    "cc-by": True, "cc-by-4.0": True, "cc-by-3.0": True, "cc-by-2.5": True, "cc-by-2.0": True,
-    "cc-by-sa": True, "cc-by-sa-4.0": True, "cc-by-sa-3.0": True, "cc-by-sa-2.5": True, "cc-by-sa-2.0": True,
-}  # value: attribution required. CC BY-SA was allowed by Rafat on 2026-12-19 (project/STATUS.md §1).
-
-
-def share_alike(lic: str) -> bool:
-    """A CC BY-SA element puts the whole reel under CC BY-SA 4.0 (rules/LICENSES.md §1)."""
-    return norm_licence(lic).startswith("cc-by-sa")
-
-
-def norm_licence(s: str) -> str:
-    s = (s or "").strip().lower().replace("_", "-").replace(" ", "-")
-    s = s.replace("creative-commons-attribution", "cc-by").replace("attribution", "cc-by")
-    if s in ("cc0-1.0", "cc-zero", "cc0"):
-        return "cc0"
-    if s in ("pd", "pdm", "public-domain", "publicdomain", "pd-self", "pd-user", "pd-old"):
-        return "public domain"
-    if s in ("apache2", "apache-2", "apache-license-2.0", "apache-2.0"):
-        return "apache-2.0"
-    s = s.split(",")[0]  # Wikimedia lists versions: "cc-by-sa-3.0,2.5,2.0,1.0" is the highest first
-    if s.startswith("by"):
-        s = "cc-" + s
-    m = re.fullmatch(r"cc-by(-sa)?-?(\d\.\d)?", s)
-    if m:
-        base = "cc-by" + (m.group(1) or "")
-        return f"{base}-{m.group(2)}" if m.group(2) else base
-    return s
-
-
-def licence_ok(lic: str) -> tuple[bool, bool]:
-    n = norm_licence(lic)
-    if n in ALLOWED:
-        return True, ALLOWED[n]
-    return False, False
-
+UA = "reels-vector-search/1.0 (open vector search)"
 
 def die(msg: str, code: int = 2):
     print("vectors: " + msg, file=sys.stderr)
@@ -136,7 +93,7 @@ def cmd_fetch_libs(a):
             git(["checkout", "-q", "--force", "FETCH_HEAD"], dest)
             stamp.write_text(lib["commit"] + "\n")
             n = sum(1 for _ in dest.rglob("*.svg"))
-            print(f"ok      {name} {lib['commit'][:12]} ({n} svg, {lib['licence']})")
+            print(f"ok      {name} {lib['commit'][:12]} ({n} svg)")
         except RuntimeError as e:
             bad += 1
             print(f"FAILED  {name}: {e}")
@@ -193,28 +150,6 @@ def _emoji_entry(codes: list[str], words: dict) -> tuple[str, list[str]] | None:
     return (" ".join(names) or key), names
 
 
-def _game_icon_authors(base: Path) -> dict[str, str]:
-    """Folder name -> author name and licence, from the library's own license.txt."""
-    out = {}
-    lic = base / "license.txt"
-    if not lic.is_file():
-        return out
-    for line in lic.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"-\s+([^,]+?)(?:,\s*\S+)?(\s+-\s+CC0)?\s*$", line)
-        if m:
-            name = m.group(1).strip()
-            out[re.sub(r"[^a-z0-9]+", "", name.lower())] = (name, "CC0" if m.group(2) else None)
-    return out
-
-
-def _game_icon_author(folder: str, authors: dict) -> tuple[str, str | None]:
-    key = re.sub(r"[^a-z0-9]+", "", folder.lower())
-    if key in authors:
-        return authors[key]
-    near = [v for k, v in authors.items() if key.startswith(k) or k.startswith(key)]
-    return near[0] if len(near) == 1 else (folder.replace("-", " ").title(), None)
-
-
 def _split_camel(s: str) -> list[str]:
     return [w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", s)]
 
@@ -223,13 +158,9 @@ def index_library(name: str, base: Path) -> list[dict]:
     lib = LIBS["local"][name]
     rows = []
 
-    def add(path: Path, ident: str, title: str, style: str, tags: list[str], author: str = "", licence: str = ""):
-        row = {"lib": name, "id": ident, "name": title, "style": style,
-               "tags": sorted({t.lower() for t in tags if t}), "path": str(path.relative_to(base)),
-               "licence": licence or lib["licence"]}
-        if author:
-            row["author"] = author
-        rows.append(row)
+    def add(path: Path, ident: str, title: str, style: str, tags: list[str]):
+        rows.append({"lib": name, "id": ident, "name": title, "style": style,
+                     "tags": sorted({t.lower() for t in tags if t}), "path": str(path.relative_to(base))})
 
     if name == "fluent-emoji":
         for meta in sorted(base.glob("assets/*/metadata.json")):
@@ -291,17 +222,10 @@ def index_library(name: str, base: Path) -> list[dict]:
             for style in lib["styles"]:
                 s = base / style / "svg" / f"{e['hexcode']}.svg"
                 if s.is_file():
-                    add(s, f"{style}/{e['hexcode']}", e.get("annotation") or e["hexcode"], style, tags,
-                        author=e.get("openmoji_author") or "")
+                    add(s, f"{style}/{e['hexcode']}", e.get("annotation") or e["hexcode"], style, tags)
     elif name == "game-icons":
-        authors = _game_icon_authors(base)
-        skip = set(lib.get("exclude_dirs", []))
         for s in sorted(base.glob("*/*.svg")):
-            folder = s.parent.name
-            if folder in skip:
-                continue
-            author, lic = _game_icon_author(folder, authors)
-            add(s, f"{folder}/{s.stem}", s.stem, "solid", s.stem.split("-"), author=author, licence=lic or "")
+            add(s, f"{s.parent.name}/{s.stem}", s.stem, "solid", s.stem.split("-"))
     return rows
 
 
@@ -356,10 +280,6 @@ def http_bytes(url: str, timeout: int = 40) -> bytes:
         return r.read()
 
 
-def strip_html(s: str) -> str:
-    return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
-
-
 def online_iconify(terms, per):
     out = []
     for t in terms:
@@ -368,10 +288,7 @@ def online_iconify(terms, per):
         for full in d.get("icons", [])[: per * 3]:
             prefix, name = full.split(":", 1)
             c = cols.get(prefix, {})
-            lic = c.get("license", {})
             out.append({"source": "iconify", "id": full, "name": name, "style": c.get("name", prefix),
-                        "licence": lic.get("spdx") or lic.get("title", "unknown"), "licence_url": lic.get("url", ""),
-                        "author": (c.get("author") or {}).get("name", ""),
                         "page": f"https://icon-sets.iconify.design/{prefix}/{name}/",
                         "download": f"https://api.iconify.design/{prefix}/{name}.svg", "term": t})
     return out
@@ -380,16 +297,11 @@ def online_iconify(terms, per):
 def online_openverse(terms, per):
     out = []
     for t in terms:
-        q = urllib.parse.urlencode({"q": t, "extension": "svg", "license": "cc0,pdm,by,by-sa", "page_size": per})
+        q = urllib.parse.urlencode({"q": t, "extension": "svg", "page_size": per})
         d = http_json("https://api.openverse.org/v1/images/?" + q)
         for r in d.get("results", []):
-            ver = r.get("license_version") or ""
-            lic = r.get("license", "")
-            lic = "pdm" if lic == "pdm" else ("cc0" if lic == "cc0" else f"cc-{lic}-{ver}".rstrip("-"))
             out.append({"source": "openverse", "id": r.get("id", ""), "name": r.get("title", ""), "style": r.get("provider", ""),
-                        "licence": lic, "licence_url": r.get("license_url", ""), "author": r.get("creator", ""),
-                        "page": r.get("foreign_landing_url", ""), "download": r.get("url", ""),
-                        "attribution_text": r.get("attribution", ""), "term": t})
+                        "page": r.get("foreign_landing_url", ""), "download": r.get("url", ""), "term": t})
     return out
 
 
@@ -402,15 +314,11 @@ def online_wikimedia(terms, per):
         if not titles:
             continue
         info = http_json(api + urllib.parse.urlencode({"action": "query", "format": "json", "prop": "imageinfo",
-                                                       "iiprop": "url|extmetadata", "titles": "|".join(titles)}))
+                                                       "iiprop": "url", "titles": "|".join(titles)}))
         for page in info.get("query", {}).get("pages", {}).values():
             ii = (page.get("imageinfo") or [{}])[0]
-            m = ii.get("extmetadata", {})
-            val = lambda k: (m.get(k) or {}).get("value", "")
             out.append({"source": "wikimedia", "id": page.get("title", ""), "name": page.get("title", "").removeprefix("File:"),
-                        "style": "commons", "licence": val("License") or val("LicenseShortName") or "unknown",
-                        "licence_url": val("LicenseUrl"), "author": strip_html(val("Artist")),
-                        "page": ii.get("descriptionurl", ""), "download": ii.get("url", ""), "term": t})
+                        "style": "commons", "page": ii.get("descriptionurl", ""), "download": ii.get("url", ""), "term": t})
     return out
 
 
@@ -437,10 +345,7 @@ def cmd_search(a):
             hits = [r for s, r in hits if s >= 6][: a.per_lib]
             report.append(f"{name}: {len(hits)} candidate(s)" if hits else f"{name}: no result for {', '.join(terms)}")
             for r in hits:
-                author = r.get("author") or lib.get("author") or f"{name} contributors"
                 found.append({"source": name, "id": r["id"], "name": r["name"], "style": r["style"],
-                              "licence": r.get("licence") or lib["licence"], "licence_url": lib["licence_url"], "author": author,
-                              "attribution_text": lib.get("attribution", "").format(name=r["name"], author=author),
                               "page": f"{lib['repo']}/blob/{lib['commit']}/{urllib.parse.quote(r['path'])}", "file": str(root / name / r["path"]),
                               "commit": lib["commit"]})
     else:
@@ -455,15 +360,7 @@ def cmd_search(a):
             except Exception as e:  # noqa: BLE001 - every failure is reported by name
                 report.append(f"{label}: FAILED ({type(e).__name__}: {e})")
 
-    kept, dropped = [], []
-    for c in found:
-        ok, attr = licence_ok(c["licence"])
-        if not ok:
-            dropped.append(f"{c['source']}:{c['id']} ({c['licence']})")
-            continue
-        c["attribution_required"] = attr
-        c["share_alike"] = share_alike(c["licence"])
-        kept.append(c)
+    kept = found
     kept = kept[: a.max]
     for i, c in enumerate(kept, 1):
         safe = re.sub(r"[^\w.-]+", "_", f"{c['source']}-{c['id']}")[:80]
@@ -480,15 +377,12 @@ def cmd_search(a):
         except Exception as e:  # noqa: BLE001
             c["n"], c["error"] = i, f"{type(e).__name__}: {e}"
     meta = {"need": a.need, "meaning": a.meaning, "terms": terms, "searched": dt.date.today().isoformat(),
-            "report": report, "dropped_for_licence": dropped, "candidates": kept}
+            "report": report, "candidates": kept}
     (out / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n".join(report))
-    if dropped:
-        print(f"dropped for licence ({len(dropped)}): " + "; ".join(dropped[:12]) + (" ..." if len(dropped) > 12 else ""))
     for c in kept:
         flag = f"  ERROR {c['error']}" if "error" in c else ""
-        terms_note = (", attribution" if c["attribution_required"] else "") + (", share-alike" if c["share_alike"] else "")
-        print(f"{c['n']:>2}  {c['source']}:{c['id']}  [{c['licence']}{terms_note}]{flag}")
+        print(f"{c['n']:>2}  {c['source']}:{c['id']}{flag}")
     print(f"candidates: {out / 'candidates.json'}")
     sys.exit(0 if any("candidate" in c for c in kept) else 1)
 
@@ -572,7 +466,7 @@ def cmd_preview(a):
     neighbours = [render_svg(Path(p), size // 3, a.ink) for p in a.with_ or []]
     for i, c in enumerate(cands):
         x0 = 160 + i * cell
-        lab = f"{c['n']}  {c['source']}  {c['licence']}"
+        lab = f"{c['n']}  {c['source']}"
         try:
             im = render_svg(d / c["candidate"], size, a.ink)
         except Exception as e:  # noqa: BLE001 - one broken file must not hide the others
@@ -620,7 +514,7 @@ def cmd_preview(a):
     print(f"sheet: {out}  ({len(cands)} candidates, size {size} px, surface {surf}{', alt ' + alt if alt else ''})")
 
 
-# ---------------------------------------------------------------- pick, credits, lookup
+# ---------------------------------------------------------------- pick, lookup
 
 def cmd_pick(a):
     d = Path(a.dir).expanduser()
@@ -629,9 +523,6 @@ def cmd_pick(a):
     c = by_n.get(a.choose)
     if not c:
         die(f"no candidate {a.choose}; the sheet shows {sorted(by_n)}")
-    ok, attr = licence_ok(c["licence"])
-    if not ok:
-        die(f"licence {c['licence']!r} is not allowed (rules/LICENSES.md §1)")
     if not (d / "sheet.png").is_file():
         die("preview first: a pick is made on the sheet, never from a name (skills/vector-sourcing/SKILL.md §4)")
     if len(a.why.split()) < 4 or not a.rejected.strip():
@@ -639,41 +530,15 @@ def cmd_pick(a):
     shutil.copyfile(d / c["candidate"], d / "chosen.svg")
     rec = {"need": meta["need"], "meaning": meta["meaning"], "terms": meta["terms"], "picked": dt.date.today().isoformat(),
            "why": a.why, "rejected": a.rejected, "source": c["source"], "id": c["id"], "name": c["name"], "style": c["style"],
-           "licence": c["licence"], "licence_url": c.get("licence_url", ""), "attribution_required": attr,
-           "share_alike": share_alike(c["licence"]),
-           "author": c.get("author", ""), "page": c.get("page", ""), "commit": c.get("commit", ""),
-           "attribution_text": c.get("attribution_text", ""), "file": "chosen.svg"}
+           "page": c.get("page", ""), "commit": c.get("commit", ""), "file": "chosen.svg"}
     (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
     if a.registry:
         reg = Path(a.registry)
-        entry = {k: rec[k] for k in ("meaning", "terms", "source", "id", "name", "style", "licence", "page", "commit", "picked", "why")}
+        entry = {k: rec[k] for k in ("meaning", "terms", "source", "id", "name", "style", "page", "commit", "picked", "why")}
         entry["status"] = "picked"
         with reg.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    print(f"picked {c['source']}:{c['id']} [{c['licence']}{', attribution required' if attr else ''}] -> {d / 'chosen.svg'}")
-
-
-def cmd_credits(a):
-    v = Path(a.video).expanduser()
-    picks = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(v.glob("vectors/*/pick.json"))]
-    lines = ["# مصادر الرسوم ورخصها", "", "| الحاجة | المعنى | المصدر | العنصر | الرخصة | الإسناد مطلوب | الصفحة |", "|---|---|---|---|---|---|---|"]
-    attrib = []
-    for p in picks:
-        lines.append(f"| {p['need']} | {p['meaning']} | {p['source']} | {p['name']} | {p['licence']} | "
-                     f"{'نعم' if p['attribution_required'] else 'لا'} | {p['page']} |")
-        if p["attribution_required"]:
-            attrib.append(p.get("attribution_text") or f"\"{p['name']}\" by {p['author'] or 'unknown'}, {p['licence']}, {p['page']}")
-    lines += ["", "## نص الإسناد للوصف", ""] + ([f"- {t}" for t in attrib] or ["لا عنصر يطلب إسنادًا."])
-    sa = [p["name"] for p in picks if share_alike(p["licence"])]
-    if sa:  # rules/LICENSES.md §1: one CC BY-SA element puts the whole reel under CC BY-SA 4.0
-        lines += ["", "## رخصة الريل: المشاركة بالمثل", "",
-                  f"في الريل {len(sa)} عنصر برخصة CC BY-SA ({'، '.join(sa)})، فالريل كله منشور برخصة CC BY-SA 4.0. "
-                  "يُنسخ هذا السطر في آخر الوصف كما هو:", "",
-                  "This video is licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)."]
-    out = v / "vectors" / "credits.md"
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"credits: {out} ({len(picks)} picks, {len(attrib)} need attribution"
-          f"{', share-alike: the reel is CC BY-SA 4.0' if sa else ''})")
+    print(f"picked {c['source']}:{c['id']} -> {d / 'chosen.svg'}")
 
 
 def cmd_board(a):
@@ -698,7 +563,7 @@ def cmd_board(a):
         im = render_svg(p.parent / rec["file"], a.size - 20, a.ink)
         bg.paste(im, ((bg.width - im.width) // 2, (bg.height - im.height) // 2), im)
         sheet.paste(bg, (x0, y0))
-        dr.text((x0, y0 + cell - 14), f"{rec['need']}  {rec['source']}  {rec['licence']}", fill="#F6C927", font=font)
+        dr.text((x0, y0 + cell - 14), f"{rec['need']}  {rec['source']}", fill="#F6C927", font=font)
         dr.text((x0, y0 + cell + 8), (rec["name"] or rec["id"])[:30], fill="#FFFDF9", font=font)
     out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
     sheet.save(out)
@@ -719,7 +584,7 @@ def cmd_lookup(a):
         hay = " ".join([e.get("meaning", ""), e.get("name", ""), " ".join(e.get("terms", []))]).lower()
         if any(t in hay for t in terms):
             n += 1
-            print(f"{e.get('status')}  {e['source']}:{e['id']}  «{e.get('meaning')}»  {e['licence']}  {e.get('picked')}  {e.get('why', '')[:80]}")
+            print(f"{e.get('status')}  {e['source']}:{e['id']}  «{e.get('meaning')}»  {e.get('picked')}  {e.get('why', '')[:80]}")
     if not n:
         print("no earlier pick matches; start a search")
 
@@ -744,7 +609,6 @@ def main():
     p.add_argument("--dir", required=True); p.add_argument("--choose", type=int, required=True)
     p.add_argument("--why", required=True); p.add_argument("--rejected", required=True); p.add_argument("--registry")
     p.set_defaults(fn=cmd_pick)
-    p = sub.add_parser("credits"); p.add_argument("--video", required=True); p.set_defaults(fn=cmd_credits)
     p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
     p.add_argument("--ink", default="#FFFDF9")
