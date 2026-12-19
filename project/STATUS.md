@@ -6,6 +6,9 @@
   للمشاهد، ثم FilmCraft للتجميع والتصدير.
 - **2026-12-19، رافت**: المستودع عام. المنفذ يستنسخه من رابطه ويعمل من `WORKFLOW.md`؛ لا زر استيراد ولا ربط حساب (`README.md`).
 - **2026-12-19، رافت**: Reels مشروع مستقل بذاته.
+- **2026-12-19، رافت**: تُضاف مكتبات Open Peeps وOpen Doodles وNoto Emoji وTwemoji وgame-icons.net، ويُسمح برخصة CC BY-SA (OpenMoji
+  وما يشبهها) لأن الفيديوهات على يوتيوب بلا تحقيق دخل. الريل الذي فيه عنصر CC BY-SA يُنشر كله برخصة CC BY-SA 4.0 بسطر في الوصف
+  (`rules/LICENSES.md` §1). NC وND وGPL والرخص المجهولة ما زالت ممنوعة.
 - **النص العربي في Pillow وحده**: عناوين FilmCraft العربية معطوبة بحسب وثائقه (المشكلة #395 في مستودعه)، ونص AniCraft العربي لم يُجرَّب.
 
 ## 2. الإصدارات المثبتة
@@ -16,7 +19,7 @@
 | FilmCraft | 0.21.1 | `storytold/filmcraft`، إصدار GitHub، `SHA256SUMS.txt` |
 | Cairo وReadex Pro | `google/fonts` عند `ba5b6e5` | `rules/ARABIC-TEXT.md` §2 |
 | Pillow، cairosvg | 13.0.0، 2.9.1 | PyPI |
-| المكتبات المحلية الخمس | الالتزامات في `tools/libraries.json` | GitHub |
+| المكتبات المحلية الإحدى عشرة | الالتزامات في `tools/libraries.json` | GitHub |
 
 ## 3. ما لم يُجرَّب بعد
 

@@ -1,5 +1,5 @@
 {
-  "_note": "Open vector libraries searched by tools/vectors.py. Local libraries are fetched once (git, sparse, pinned commit) into <root>/library-src/<name>. Online sources are used only when the executor's network reaches them. Licence rules: rules/LICENSES.md. Commits pinned 2026-12-19.",
+  "_note": "Open vector libraries searched by tools/vectors.py. Local libraries are fetched once (git, sparse, pinned commit) into <root>/library-src/<name>. Online sources are used only when the executor's network reaches them. Licence rules: rules/LICENSES.md. Commits pinned 2026-12-19. A library marked mirror_of is a copy of a creator's files kept in someone else's repo; its licence was read on the creator's own site (licence_url).",
   "local": {
     "fluent-emoji": {
       "repo": "https://github.com/microsoft/fluentui-emoji",
@@ -50,6 +50,79 @@
       "kind": "icon, outline and solid",
       "styles": ["outline", "solid"],
       "sparse": ["/LICENSE", "/optimized/24/outline/*.svg", "/optimized/24/solid/*.svg"]
+    },
+    "open-peeps": {
+      "repo": "https://github.com/idvxlab/open-peeps",
+      "commit": "8c796bfb724a921ec9177cd15b3b07a36859abd9",
+      "mirror_of": "https://www.openpeeps.com (Pablo Stanley)",
+      "licence": "CC0",
+      "licence_url": "https://www.openpeeps.com",
+      "attribution_required": false,
+      "author": "Pablo Stanley (Open Peeps)",
+      "kind": "hand-drawn people: busts, standing and sitting figures (black line, white fill)",
+      "styles": ["Bust", "Standing", "Sitting"],
+      "sparse": ["/README.md", "/Flat Assets/Bust/*.svg", "/Flat Assets/Standing/*.svg", "/Flat Assets/Sitting/*.svg"]
+    },
+    "open-doodles": {
+      "repo": "https://github.com/MPDL/hatnote",
+      "commit": "745fdd0c2454a73598e44cba6c7a721226125e98",
+      "mirror_of": "https://www.opendoodles.com (Pablo Stanley)",
+      "licence": "CC0",
+      "licence_url": "https://www.opendoodles.com/about",
+      "attribution_required": false,
+      "author": "Pablo Stanley (Open Doodles)",
+      "kind": "sketchy full-scene people doing things (reading, running, meditating)",
+      "styles": ["doodle"],
+      "sparse": ["/web/assets/images/open-doodles/svg/*.svg"]
+    },
+    "noto-emoji": {
+      "repo": "https://github.com/googlefonts/noto-emoji",
+      "commit": "3f09871afd5de7289104b2feb6192f5c196af32a",
+      "licence": "Apache-2.0",
+      "licence_url": "https://github.com/googlefonts/noto-emoji/blob/3f09871afd5de7289104b2feb6192f5c196af32a/2D/svg/LICENSE",
+      "attribution_required": false,
+      "author": "Google (Noto Emoji)",
+      "kind": "colour illustration (emoji: objects, people, nature, symbols)",
+      "styles": ["colour"],
+      "sparse": ["/2D/svg/LICENSE", "/2D/svg/*.svg"]
+    },
+    "twemoji": {
+      "repo": "https://github.com/jdecked/twemoji",
+      "commit": "b6b55fef1e8636b540a6d016a4729ca8cdf2e60b",
+      "licence": "CC-BY-4.0",
+      "licence_url": "https://github.com/jdecked/twemoji/blob/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b/LICENSE-GRAPHICS",
+      "attribution_required": true,
+      "author": "Twitter, Inc and other contributors (Twemoji)",
+      "attribution": "\"{name}\" from Twemoji, Copyright 2019 Twitter, Inc and other contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "kind": "colour illustration (emoji, flat style)",
+      "styles": ["colour"],
+      "sparse": ["/LICENSE-GRAPHICS", "/assets/svg/*.svg"]
+    },
+    "game-icons": {
+      "repo": "https://github.com/game-icons/icons",
+      "commit": "82d948812bfe3f269ef8f731dcdb07b08160edc4",
+      "licence": "CC-BY-3.0",
+      "licence_url": "https://github.com/game-icons/icons/blob/82d948812bfe3f269ef8f731dcdb07b08160edc4/license.txt",
+      "attribution_required": true,
+      "author": "game-icons.net contributors",
+      "attribution": "\"{name}\" icon by {author} from game-icons.net, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), recoloured",
+      "kind": "solid symbolic icons for abstract ideas, tools, places and actions (one colour)",
+      "styles": ["solid"],
+      "exclude_dirs": ["badges", "various-artists"],
+      "sparse": ["/license.txt", "/*/*.svg"]
+    },
+    "openmoji": {
+      "repo": "https://github.com/hfg-gmuend/openmoji",
+      "commit": "122132b88b586f31f75e50794908a81c9718314e",
+      "licence": "CC-BY-SA-4.0",
+      "licence_url": "https://github.com/hfg-gmuend/openmoji/blob/122132b88b586f31f75e50794908a81c9718314e/LICENSE.txt",
+      "attribution_required": true,
+      "share_alike": true,
+      "author": "OpenMoji contributors",
+      "attribution": "\"{name}\" by {author}, OpenMoji (https://openmoji.org), CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)",
+      "kind": "colour and black line emoji, plus extra icons for ideas the Unicode set lacks",
+      "styles": ["color", "black"],
+      "sparse": ["/LICENSE.txt", "/data/openmoji.json", "/color/svg/*.svg", "/black/svg/*.svg"]
     }
   },
   "online": {
