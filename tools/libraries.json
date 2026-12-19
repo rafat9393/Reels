@@ -1,0 +1,70 @@
+{
+  "_note": "Open vector libraries searched by tools/vectors.py. Local libraries are fetched once (git, sparse, pinned commit) into <root>/library-src/<name>. Online sources are used only when the executor's network reaches them. Licence rules: rules/LICENSES.md. Commits pinned 2026-12-19.",
+  "local": {
+    "fluent-emoji": {
+      "repo": "https://github.com/microsoft/fluentui-emoji",
+      "commit": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc",
+      "licence": "MIT",
+      "licence_url": "https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE",
+      "attribution_required": false,
+      "kind": "colour illustration (objects, people, nature, symbols)",
+      "styles": ["Flat", "Color"],
+      "sparse": ["/LICENSE", "/assets/**/metadata.json", "/assets/**/Flat/*.svg", "/assets/**/Color/*.svg"]
+    },
+    "lucide": {
+      "repo": "https://github.com/lucide-icons/lucide",
+      "commit": "800d7ece06c5849706e449a2de95437cdc769bf8",
+      "licence": "ISC",
+      "licence_url": "https://github.com/lucide-icons/lucide/blob/main/LICENSE",
+      "attribution_required": false,
+      "kind": "line icon",
+      "styles": ["line"],
+      "sparse": ["/LICENSE", "/icons/*.svg", "/icons/*.json"]
+    },
+    "tabler": {
+      "repo": "https://github.com/tabler/tabler-icons",
+      "commit": "62682a5124e8b38c14378f07d3410b9b59ecda65",
+      "licence": "MIT",
+      "licence_url": "https://github.com/tabler/tabler-icons/blob/main/LICENSE",
+      "attribution_required": false,
+      "kind": "line and filled icon",
+      "styles": ["outline", "filled"],
+      "sparse": ["/LICENSE", "/icons/outline/*.svg", "/icons/filled/*.svg"]
+    },
+    "phosphor": {
+      "repo": "https://github.com/phosphor-icons/core",
+      "commit": "2b75f3ad12b420c9504ef05df8d2564a28f8500e",
+      "licence": "MIT",
+      "licence_url": "https://github.com/phosphor-icons/core/blob/main/LICENSE",
+      "attribution_required": false,
+      "kind": "icon in six weights",
+      "styles": ["regular", "fill", "duotone"],
+      "sparse": ["/LICENSE", "/src/icons.ts", "/raw/regular/*.svg", "/raw/fill/*.svg", "/raw/duotone/*.svg"]
+    },
+    "heroicons": {
+      "repo": "https://github.com/tailwindlabs/heroicons",
+      "commit": "616b7a4dbbf3d011760af8066262cd5c6b3868f3",
+      "licence": "MIT",
+      "licence_url": "https://github.com/tailwindlabs/heroicons/blob/master/LICENSE",
+      "attribution_required": false,
+      "kind": "icon, outline and solid",
+      "styles": ["outline", "solid"],
+      "sparse": ["/LICENSE", "/optimized/24/outline/*.svg", "/optimized/24/solid/*.svg"]
+    }
+  },
+  "online": {
+    "iconify": {
+      "search": "https://api.iconify.design/search",
+      "collections": "https://api.iconify.design/collections",
+      "kind": "icon sets from many authors; the licence is the set's own, read from /collections for every result"
+    },
+    "openverse": {
+      "search": "https://api.openverse.org/v1/images/",
+      "kind": "openly licensed illustrations; only SVG results, and only the licences rules/LICENSES.md allows"
+    },
+    "wikimedia": {
+      "api": "https://commons.wikimedia.org/w/api.php",
+      "kind": "Wikimedia Commons drawings (SVG); the licence is read from each file's own page data"
+    }
+  }
+}
