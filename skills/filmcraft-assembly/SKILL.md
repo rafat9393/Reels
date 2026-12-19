@@ -5,8 +5,8 @@ description: Assemble the reel in FilmCraft over MCP: a 1080×1920 30 fps sequen
 
 # التجميع والموسيقى والتصدير في FilmCraft (المرحلة 05)
 
-FilmCraft محرر فيديو غير خطي مفتوح المصدر من عائلة ArtCraft نفسها (AniCraft وEffectCraft وVectorCraft)، وكل ما فيه أمر يصل إليه الوكيل
-عبر MCP. هنا يحل محل EffectCraft وRemotion في المشروع الأصلي: يجمع المشاهد، ويقطع بينها، ويضع الموسيقى، ويصدّر.
+FilmCraft محرر فيديو غير خطي مفتوح المصدر من عائلة ArtCraft نفسها التي منها AniCraft، وكل ما فيه أمر يصل إليه الوكيل عبر MCP. هنا يجمع
+المشاهد، ويقطع بينها، ويضع الموسيقى، ويصدّر.
 
 **الحالة**: كل أمر هنا **موثّق** في وثائق FilmCraft (`README.md` و`docs/agents.md` و`docs/architecture.md` في مستودع `storytold/filmcraft`،
 الإصدار 0.21.1، قُرئت 2026-12-19)، و**لم يُشغَّل بعد في هذا المشروع**. أول ريل يعاير كل خطوة، وتُكتب النتيجة في `project/STATUS.md` §3.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MCP over stdio, one live call at a time, for an executor that runs shell commands but cannot attach an MCP server.
 
-Copied from book-summary-motion (2026-12-19) for the Reels pipeline. Gemini in Task mode runs code on its remote
+Gemini in Task mode runs code on its remote
 computer, but its custom apps take only a remote MCP URL, so it cannot attach `anicraft-cli mcp` or
 `filmcraft-cli mcp` directly. This script is the client instead: it keeps ONE server session open in the background,
 so the document stays open between calls, and passes ONE tool call per command, written by the model in that command
