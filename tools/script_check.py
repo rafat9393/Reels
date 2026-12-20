@@ -13,7 +13,6 @@ and the scene table rows             | S07 | <chapter> | L01-03..L01-07, L01-09 
 
 FAIL (binding, exit code 1):
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out)
-  words       more words than the line's size token allows on a vertical frame (rules/ARABIC-TEXT.md §3)
   marks       harakat other than shadda/tanween, Eastern digits, Latin , ; ? in an Arabic line
   number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
               Numbers written as words and facts without numbers are checked by reading, not by this tool
@@ -26,7 +25,10 @@ FAIL (binding, exit code 1):
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s (rules/DESIGN.md §4)
-WARN (guideline, shown at the gate): nothing leaving before the end of a scene over 4 s, no sound on any moment of
+There is no word cap per line (Rafat, 2026-12-20): a line of any length is fine if it is read in its time (its hold
+below) and its card fits the safe area (tools/text_cards.py).
+WARN (guideline, shown at the gate): hedges in the summary (قد، احتمال، خطر، تشير، نحو…) with fewer of them in the script
+(each claim keeps its source's caution, SKILL.md S17; the report lists them to check line by line), nothing leaving before the end of a scene over 4 s, no sound on any moment of
 a scene, shadda or tanween present, a first line that needs more than 3 s to type and read, more than one
 {keyword} in a line, "..." quotes instead of « », a declared word count or hold that differs from the computed one.
 Holds are 0.3 + 0.32 × words seconds (fast reading) (rules/ARABIC-TEXT.md §5); each line also needs its typing,
@@ -41,7 +43,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 N = 5                                   # shared run length that counts as copying
-TOKENS = {"t-display": 5, "t-quote": 14, "t-body": 8, "t-label": 6, "t-min": 6}   # rules/ARABIC-TEXT.md §3
+TOKENS = ("t-display", "t-quote", "t-body", "t-label", "t-min")   # rules/ARABIC-TEXT.md §3: size only, no word cap
+# Hedges and qualifiers that the summary may carry (SKILL.md S17): the script keeps each claim as cautious as its source.
+HEDGES = ("قد", "ربما", "يحتمل", "احتمال", "يُحتمل", "خطر", "يرجح", "يُرجَّح", "يرجّح", "غالبا", "غالبًا", "أحيانا", "أحيانًا",
+          "نحو", "حوالي", "تقريبا", "تقريبًا", "يبدو", "تشير", "يشير", "يرتبط", "مرتبط", "بعض", "معظم", "أغلب", "أكثر من", "أقل من")
 TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
 HOOK_LINE_MAX = 3.0   # rules/REELS-FORMAT.md §3: the first line is read fast; structure and scene lengths are the executor's
@@ -230,10 +235,6 @@ def main():
         h = hold(n)
         info[lid] = h
         total_hold += h
-        if tok in TOKENS and n > TOKENS[tok]:
-            F("words", f"{lid}: {n} words, {tok} allows {TOKENS[tok]}")
-        if tok == "t-display" and n < 2:
-            W(f"{lid}: t-display usually carries 2–5 words")
         if not order[:-1] and h + TYPE_S > HOOK_LINE_MAX:
             W(f"{lid}: the first line needs {h + TYPE_S:.1f} s to type and read; the first line is read fast, within 3 s (rules/REELS-FORMAT.md §3)")
         if len(c) >= 6:
@@ -264,6 +265,18 @@ def main():
     screen = total_hold + TYPE_S * len(order)
     report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s   with typing ({TYPE_S} s a line): {screen:.1f} s")
     report.append(f"declared names left out of the copy check: {len(names)}")
+    # hedges: the summary's cautious words, against the script's (SKILL.md S17)
+    def hedge_re(h):
+        return re.compile(r"(?:^|(?<=[\s،؛.«(]))[وفبل]?(?:ال)?" + re.escape(h) + r"(?=$|[\s،؛.»):؟])")
+    def hedge_count(t):
+        return sum(len(hedge_re(h).findall(t)) for h in HEDGES)
+    script_text = " ".join(c[1] for c in rows if len(c) > 1)
+    hs, hl = hedge_count(src), hedge_count(script_text)
+    found = sorted({h for h in HEDGES if hedge_re(h).search(src)})
+    report.append(f"hedges in the summary: {hs} ({'، '.join(found) or '-'}); in the script: {hl}")
+    if hs and hl < hs / 2:
+        W(f"the summary has {hs} hedges and the script {hl}: check every claim keeps its source's caution "
+          "(«يرفع احتمال» not «يرفع»; SKILL.md S17)")
     if screen > VIDEO_MAX:
         F("scenes", f"the lines need {screen:.1f} s of typing and reading; they cannot fit a reel of {VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
 

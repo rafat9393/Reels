@@ -42,10 +42,10 @@ REPO = Path(__file__).resolve().parent.parent
 FPS, TYPE_MAX_S = 30, 0.8   # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, one frame at least per step
 FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"),
          "readex": ("ReadexPro[HEXP,wght].ttf", "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e")}
-# rules/ARABIC-TEXT.md §3: token -> (family, weight, px at 1080×1920, line height, max words)
-TOKENS = {"t-display": ("cairo", 900, 96, 1.30, 5), "t-quote": ("cairo", 700, 72, 1.35, 14),
-          "t-body": ("readex", 500, 62, 1.40, 8), "t-label": ("readex", 600, 50, 1.40, 6),
-          "t-min": ("readex", 500, 42, 1.40, 6)}
+# rules/ARABIC-TEXT.md §3: token -> (family, weight, px at 1080×1920, line height). No word cap: a card fits the safe area.
+TOKENS = {"t-display": ("cairo", 900, 96, 1.30), "t-quote": ("cairo", 700, 72, 1.35),
+          "t-body": ("readex", 500, 62, 1.40), "t-label": ("readex", 600, 50, 1.40),
+          "t-min": ("readex", 500, 42, 1.40)}
 SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 80, 940, 288, 1480        # rules/REELS-FORMAT.md §2
 SAFE_W = SAFE_X1 - SAFE_X0
 LTR = re.compile(r"[A-Za-z0-9]")
@@ -117,14 +117,29 @@ def split_lines(font, text):
     if width(font, plain) <= SAFE_W:
         return [text]
     words = text.split()
-    best = None
-    for i in range(2, len(words) - 1):  # never one word alone on a line
-        a, b = " ".join(words[:i]), " ".join(words[i:])
-        wa, wb = width(font, a.replace("{", "").replace("}", "")), width(font, b.replace("{", "").replace("}", ""))
-        cost = max(wa, wb)
-        if best is None or cost < best[0]:
-            best = (cost, [a, b])
-    return best[1] if best else [text]
+    n = len(words)
+    wd = lambda i, j: width(font, " ".join(words[i:j]).replace("{", "").replace("}", ""))
+    # fewest lines that fit the safe width, then the most balanced breaks; never one word alone on a line when avoidable
+    for k in range(2, n + 1):
+        for min_words in ((2, 1) if n >= 2 * k else (1,)):
+            best = {(0, 0): (0.0, [])}   # (words used, lines) -> (widest line so far, break points)
+            for used in range(n):
+                for lines_done in range(k):
+                    cur = best.get((used, lines_done))
+                    if cur is None:
+                        continue
+                    for j in range(used + min_words, n + 1):
+                        w = wd(used, j)
+                        if w > SAFE_W:
+                            break
+                        cost = max(cur[0], w)
+                        key = (j, lines_done + 1)
+                        if key not in best or cost < best[key][0]:
+                            best[key] = (cost, cur[1] + [j])
+            if (n, k) in best:
+                cuts = [0] + best[(n, k)][1]
+                return [" ".join(words[a:b]) for a, b in zip(cuts, cuts[1:])]
+    return [text]
 
 
 def draw_line(font, text, ink, accent, px, frame=None):
@@ -249,13 +264,11 @@ def main():
         if row["token"] not in TOKENS:
             fails.append(f"FAIL {row['id']}: unknown token {row['token']!r}")
             continue
-        fam, wgt, px, lh, maxw = TOKENS[row["token"]]
+        fam, wgt, px, lh = TOKENS[row["token"]]
         font, fname, sha = load_font(fonts_dir, fam, wgt, px)
         n = len([w for w in row["text"].replace("//", " ").replace("{", "").replace("}", "").split() if re.search(r"\w", w)])
-        if n > maxw:
-            fails.append(f"FAIL {row['id']}: {n} words, {row['token']} allows {maxw} on a vertical frame")
         lines = split_lines(font, row["text"])
-        if len(lines) == 2 and "//" not in row["text"]:
+        if len(lines) > 1 and "//" not in row["text"]:
             warns.append(f"WARN {row['id']}: broken automatically after «{lines[0].split()[-1]}»; check it is a phrase boundary, or place // yourself")
         imgs, frames = [], []
         for ln in lines:
