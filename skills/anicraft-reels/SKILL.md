@@ -63,7 +63,7 @@ anicraft-cli mcp --headless --automation-read-root <video> --automation-write-ro
    على طبقة السطر، وتظهر كل خطوة عند زمنها (§3، `rules/ARABIC-TEXT.md` §6).
 8. **احفظ**: `file.save {"path": "<video>/scenes/S03/scene.anicraft"}`.
 
-### 2.1 لوحة الأنماط الأربعة (مرة لكل كتاب)
+### 2.1 لوحة الأنماط الأربعة (مرة لكل ريل)
 
 ```bash
 python3 tools/style_board.py draw --spec <video>/style/board-v1.json --out <video>/style/v1
@@ -160,4 +160,4 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
 - لا تكتب نصًا عربيًا بأداة النص في AniCraft (`rules/ARABIC-TEXT.md` §1)، ولا تكبّر بطاقة نص.
 - لا تحرّك بـffmpeg أو Pillow إن تعذّر AniCraft: توقف وقل أي أمر فشل (`WORKFLOW.md` §3.1).
 - لا تضع رسمًا لم يُعتمد في البوابة 4 (أو البوابة 3 إن تُخطيت المرحلة 04).
-- لا تنسخ تصميم مشهد سابق أو كتاب سابق بدل أن تصمم من معنى المشهد.
+- لا تنسخ تصميم مشهد سابق أو ريل سابق بدل أن تصمم من معنى المشهد.
