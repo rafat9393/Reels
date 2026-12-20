@@ -2,7 +2,7 @@
 """Check what leaves AniCraft (a PNG sequence) and what leaves FilmCraft (the reel), by the numbers.
 
   python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
-  python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--out <qa folder>]
+  python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--scenes <video>/script/scenes-v2.md] [--timings <video>/voice/timings.json] [--out <qa folder>]
   python3 tools/media_check.py pair <video>/scenes/S02/frames <video>/scenes/S03/frames
   python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5]
 
@@ -14,7 +14,10 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
       Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
-      Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed.
+      Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
+      measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
+      most 4.2×), so flat, empty, static and the entrances read a dim scene as they read a lit one. Frames with a full
+      range are measured as they are.
       --allow flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
       --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
       a scene is built from several elements (rules/DESIGN.md §3).
@@ -22,6 +25,11 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
 video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
+      --scenes (the approved scene table) or --timings (voice/timings.json, which wins when both are given): the scene
+      lengths add up to the reel's length within 2 frames (FAIL otherwise: a scene was cut short, stretched or left out),
+      and a cut is seen within 3 frames of every scene boundary (WARN where none is seen: a dissolve, two scenes alike
+      at the cut, or a misplaced scene; look at that moment). --timings also FAILs a reel that ends before the voice's
+      last line ends.
 pair  (stage 07, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
       frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
       their small greyscale copies at least 0.85).
@@ -52,13 +60,29 @@ LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "stil
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
 # scene where five elements enter and leave with the words (5 moments).
 STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "gap_s": 3.0, "start_s": 0.4}
+# Dark scenes (Rafat, 2026-12-20): a frame whose luma spans under REF_RANGE levels is stretched toward it before the
+# look and staging checks, by at most REF_RANGE / MIN_RANGE (grain alone is never blown up into detail).
+REF_RANGE, MIN_RANGE = 200.0, 48.0
+
+
+def stretch(a):
+    """A dim or low-contrast frame (numpy array, luma or RGB, 0-255) stretched toward a full range, measured on its own
+    luma percentiles; a frame that already spans REF_RANGE comes back unchanged."""
+    import numpy as np
+    y = a @ np.array([0.299, 0.587, 0.114], np.float32) if a.ndim == 3 else a
+    lo, hi = np.percentile(y, (2, 98))
+    k = REF_RANGE / max(float(hi - lo), MIN_RANGE)
+    if k <= 1.0:
+        return a
+    return np.clip((a - lo) * k, 0, 255)
 
 
 def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
     """Moments where something enters (+) or leaves (-) the frame: a 16 x 9 grid of cells with real detail on a
-    blurred quarter-size copy (the blur hides drifting particles), sampled every 3 frames. A cell that switches and
-    holds the new state for half a second is a change; changes within 0.4 s are one moment, which counts when the
-    cells turning on and those turning off differ by 2 or more (a swing or a sway turns as many on as off)."""
+    blurred quarter-size copy (the blur hides drifting particles), sampled every 3 frames, a dim frame stretched first.
+    A cell that switches and holds the new state for half a second is a change; changes within 0.4 s of a moment's
+    first change are one moment (so an element that keeps moving never swallows a later entrance), which counts when
+    the cells turning on and those turning off differ by 2 or more (a swing or a sway turns as many on as off)."""
     import numpy as np
     step = 3
     idx = list(range(0, len(files), step))
@@ -66,7 +90,7 @@ def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
     for i in idx:
         with Image.open(files[i]) as im:
             g = im.convert("L").resize((270, 480), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2.5))
-        occ.append(np.asarray(g, np.float32).reshape(16, 30, 9, 30).std(axis=(1, 3)) > STAGE["cell_std"])
+        occ.append(stretch(np.asarray(g, np.float32)).reshape(16, 30, 9, 30).std(axis=(1, 3)) > STAGE["cell_std"])
     occ = np.array(occ)
     n, T = max(1, round(STAGE["hold_s"] * fps / step)), len(idx)
     changes = []
@@ -80,7 +104,7 @@ def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
     changes.sort()
     groups: list[list[tuple[float, int]]] = []
     for t, d in changes:
-        if groups and t - groups[-1][-1][0] <= STAGE["cluster_s"]:
+        if groups and t - groups[-1][0][0] <= STAGE["cluster_s"]:
             groups[-1].append((t, d))
         else:
             groups.append([(t, d)])
@@ -101,7 +125,8 @@ def vectors_placed(calls: Path) -> set[str]:
 
 
 def look_metrics(files: list[Path]) -> dict:
-    """Mean luma, largest single-colour share, content share and motion, measured on small copies of the frames."""
+    """Mean luma, largest single-colour share, content share and motion, measured on small copies of the frames; a dim
+    or low-contrast frame is measured stretched (stretch()), so darkness alone never reads as flat, empty or still."""
     import numpy as np
     w = np.array([0.299, 0.587, 0.114], np.float32)
     lum, prev, diffs = [], None, []
@@ -110,6 +135,7 @@ def look_metrics(files: list[Path]) -> dict:
             small = np.asarray(im.convert("RGB").resize((270, 480), Image.BILINEAR), np.float32)
         y = small @ w
         lum.append(float(y.mean()))
+        y = stretch(y)
         if prev is not None:
             diffs.append(float(np.abs(y - prev).mean()))
         prev = y
@@ -119,10 +145,10 @@ def look_metrics(files: list[Path]) -> dict:
         worst = max(worst, run)
     with Image.open(files[len(files) // 2]) as im:
         mid = im.convert("RGB")
-    q = np.asarray(mid.resize((270, 480), Image.BILINEAR), np.int32) >> 3
+    q = stretch(np.asarray(mid.resize((270, 480), Image.BILINEAR), np.float32)).astype(np.int32) >> 3
     _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
     # content: 30 px cells (on a half-size copy) with real detail, plus the cells they enclose
-    a = np.asarray(mid.convert("L").resize((540, 960), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), np.float32)
+    a = stretch(np.asarray(mid.convert("L").resize((540, 960), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), np.float32))
     occ = a.reshape(32, 30, 18, 30).std(axis=(1, 3)) > 6
     outside = np.zeros_like(occ)
     stack = [(r, c) for r in range(32) for c in range(18) if (r in (0, 31) or c in (0, 17)) and not occ[r, c]]
@@ -290,6 +316,53 @@ def loudness(path: Path) -> tuple[float | None, float | None]:
     return (float(i[-1]) if i else None, float(p[-1]) if p else None)
 
 
+def scene_bounds(a) -> tuple[list[tuple[str, float]], float | None]:
+    """(scene id, start s) in order and the voice's last line end, from voice/timings.json or the scene table."""
+    if a.timings:
+        t = json.loads(Path(a.timings).expanduser().read_text(encoding="utf-8"))
+        sc = sorted(((k, float(v["start"]), float(v["end"])) for k, v in t.get("scenes", {}).items()), key=lambda x: x[1])
+        last = max((float(v["end"]) for v in t.get("lines", {}).values()), default=None)
+        return [(k, s) for k, s, _ in sc] + [("end", sc[-1][2] if sc else 0.0)], last
+    rows = []
+    for r in Path(a.scenes).expanduser().read_text(encoding="utf-8").splitlines():
+        c = [x.strip() for x in r.strip().strip("|").split("|")] if r.strip().startswith("|") else []
+        if len(c) >= 4 and re.fullmatch(r"S\d{2,3}", c[0]) and re.fullmatch(r"\d+(\.\d+)?", c[3]):
+            rows.append((c[0], float(c[3])))
+    out, t0 = [], 0.0
+    for sid, d in rows:
+        out.append((sid, t0))
+        t0 += d
+    return out + [("end", t0)], None
+
+
+def cut_check(f: Path, bounds: list[tuple[str, float]], dur: float, fails: list, warns: list, last_line: float | None):
+    """Scene lengths against the reel, and a cut near every scene boundary (frame differences on a tiny grey copy)."""
+    import numpy as np
+    total = bounds[-1][1]
+    if abs(total - dur) > 2 / 30:
+        fails.append(f"FAIL scenes: the scenes add up to {total:.2f} s, the reel is {dur:.2f} s: a scene was cut, stretched "
+                     "or left out (skills/filmcraft-assembly/SKILL.md §2)")
+    if last_line is not None and dur + 1 / 30 < last_line:
+        fails.append(f"FAIL voice: the reel ends at {dur:.2f} s, before the voice's last line ends at {last_line:.2f} s")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-vf", "scale=54:96,format=gray", "-f", "rawvideo", "-"],
+                       capture_output=True)
+    if r.returncode or not r.stdout:
+        warns.append("WARN cuts: ffmpeg could not decode the frames for the cut check")
+        return
+    fr = np.frombuffer(r.stdout, np.uint8).reshape(-1, 96, 54).astype(np.float32)
+    diff = np.concatenate([[0.0], np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))])
+    for sid, t in bounds[1:-1]:
+        k = round(t * 30)
+        lo, hi = max(1, k - 3), min(len(diff), k + 4)
+        if lo >= hi:
+            continue
+        near = diff[max(0, k - 15):k + 16]
+        base = float(np.median(near)) if near.size else 0.0
+        if diff[lo:hi].max() < max(4 * base, 6.0):
+            warns.append(f"WARN cuts: no cut seen near {t:.2f} s where {sid} starts (a dissolve, two scenes alike at the "
+                         "cut, or a misplaced scene): look at that moment")
+
+
 def cmd_video(a):
     f = Path(a.file).expanduser()
     info = probe(f)
@@ -331,6 +404,12 @@ def cmd_video(a):
     else:
         fails.append("FAIL audio: no audio stream; a reel has music and sound effects (rules/REELS-FORMAT.md §1, "
                      "skills/filmcraft-assembly/SKILL.md §4)")
+    if a.scenes or a.timings:
+        bounds, last_line = scene_bounds(a)
+        if len(bounds) < 2:
+            fails.append("FAIL scenes: no scene lengths found in --scenes or --timings")
+        else:
+            cut_check(f, bounds, dur, fails, warns, last_line)
     o = out_dir(a, f.parent / "qa")
     times = [t for t in range(0, int(dur), 5)] or [0]
     tw, th = 216, 384
@@ -408,7 +487,10 @@ def main():
     p = sub.add_parser("pair")
     p.add_argument("a"); p.add_argument("b"); p.set_defaults(fn=cmd_pair)
     p = sub.add_parser("video")
-    p.add_argument("file"); p.add_argument("--out"); p.set_defaults(fn=cmd_video)
+    p.add_argument("file"); p.add_argument("--out")
+    p.add_argument("--scenes", help="the approved scene table: scene lengths against the reel, and a cut at each boundary")
+    p.add_argument("--timings", help="voice/timings.json: scene starts from Rafat's voice (wins over --scenes)")
+    p.set_defaults(fn=cmd_video)
     p = sub.add_parser("preview")
     p.add_argument("video", help="the video folder (scenes/S<nn>/frames inside it)")
     p.add_argument("--out", required=True); p.add_argument("--scenes", help="comma-separated, default every scene in order")

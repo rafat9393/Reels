@@ -16,7 +16,8 @@ draws and records: the choice is made by looking at the preview sheet.
       --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--per-lib 4] [--max 30] \
       [--local-only --why "<reason>"]   # the web is searched by default
   python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
-      [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg]
+      [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg] [--only 2,5,9] [--out-name sheet.png]
+  (a quick look at all candidates first: --size 240 --out-name sheet-all.png; then the full sheet for the shortlist: --only)
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." \
       --rejected "1: line weight too thin at 520 px; 2: ..." [--registry assets/registry.jsonl]
@@ -470,6 +471,9 @@ def cmd_preview(a):
     d = Path(a.dir).expanduser()
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     cands = [c for c in meta["candidates"] if "candidate" in c]
+    if a.only:  # a shortlist after a quick look at all of them (skills/vector-sourcing/SKILL.md §4)
+        keep = {int(x) for x in a.only.split(",") if x.strip().isdigit()}
+        cands = [c for c in cands if c["n"] in keep]
     if not cands:
         die("no candidates to preview")
     try:
@@ -536,7 +540,7 @@ def cmd_preview(a):
             ab = Image.new("RGB", (cell - 20, size), alt)
             ab.paste(im2, ((ab.width - im2.width) // 2, (size - im2.height) // 2), im2)
             sheet.paste(ab, (x0, y))
-    out = d / "sheet.png"
+    out = d / a.out_name
     sheet.save(out)
     print(f"sheet: {out}  ({len(cands)} candidates, size {size} px, surface {surf}{', alt ' + alt if alt else ''})")
 
@@ -701,7 +705,10 @@ def main():
     p.add_argument("--dir", required=True); p.add_argument("--size", type=int, default=480)
     p.add_argument("--surface", default="#241A3A"); p.add_argument("--alt"); p.add_argument("--ink", default="#FFFDF9")
     p.add_argument("--alt-ink", default="#1C1421")
-    p.add_argument("--with", dest="with_", action="append"); p.set_defaults(fn=cmd_preview)
+    p.add_argument("--with", dest="with_", action="append")
+    p.add_argument("--only", help="comma-separated candidate numbers: the shortlist to draw in full")
+    p.add_argument("--out-name", default="sheet.png", help="file name in --dir (sheet-all.png for the quick look)")
+    p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("pick")
     p.add_argument("--dir", required=True); p.add_argument("--choose", type=int, required=True)
     p.add_argument("--why", required=True); p.add_argument("--rejected", required=True); p.add_argument("--registry")

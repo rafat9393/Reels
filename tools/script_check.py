@@ -18,17 +18,19 @@ FAIL (binding, exit code 1):
   number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
               Numbers written as words and facts without numbers are checked by reading, not by this tool
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
-  scenes      lines whose reading holds add up to more than 90 s (checked without --scenes too, stage 01),
-              a line in no scene or in two, a scene whose reading holds exceed its length,
+  scenes      lines whose screen time (typing 0.8 s + reading hold, rules/ARABIC-TEXT.md §5–§6) adds up to more than
+              90 s (checked without --scenes too, stage 01), a line in no scene or in two, a scene whose lines' screen
+              time exceeds its length,
               a reel outside 60–90 seconds (rules/REELS-FORMAT.md §1)
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s (rules/DESIGN.md §4)
 WARN (guideline, shown at the gate): nothing leaving before the end of a scene over 4 s, no sound on any moment of
-a scene, shadda or tanween present, a first line that needs more than 3 s to read, more than one
+a scene, shadda or tanween present, a first line that needs more than 3 s to type and read, more than one
 {keyword} in a line, "..." quotes instead of « », a declared word count or hold that differs from the computed one.
-Holds are 0.3 + 0.32 × words seconds (fast reading) (rules/ARABIC-TEXT.md §5). {word} marks the keyword and // a forced line break
+Holds are 0.3 + 0.32 × words seconds (fast reading) (rules/ARABIC-TEXT.md §5); each line also needs its typing,
+0.8 s at most (§6), before the hold starts. {word} marks the keyword and // a forced line break
 (tools/text_cards.py): both are left out before counting and comparing.
 """
 import argparse
@@ -43,6 +45,7 @@ TOKENS = {"t-display": 5, "t-quote": 14, "t-body": 8, "t-label": 6, "t-min": 6} 
 TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
 HOOK_LINE_MAX = 3.0   # rules/REELS-FORMAT.md §3: the first line is read fast; structure and scene lengths are the executor's
+TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: every line is typed in 0.8 s at most before its reading hold starts
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
 TANWEEN = re.compile("[\u064b\u064c\u064d]")
@@ -231,8 +234,8 @@ def main():
             F("words", f"{lid}: {n} words, {tok} allows {TOKENS[tok]}")
         if tok == "t-display" and n < 2:
             W(f"{lid}: t-display usually carries 2–5 words")
-        if not order[:-1] and h > HOOK_LINE_MAX:
-            W(f"{lid}: the first line needs {h} s to read; the first line is read fast, within 3 s (rules/REELS-FORMAT.md §3)")
+        if not order[:-1] and h + TYPE_S > HOOK_LINE_MAX:
+            W(f"{lid}: the first line needs {h + TYPE_S:.1f} s to type and read; the first line is read fast, within 3 s (rules/REELS-FORMAT.md §3)")
         if len(c) >= 6:
             dw, dh = western(c[4]), western(c[5])
             if re.fullmatch(r"\d+", dw) and int(dw) != n:
@@ -258,10 +261,11 @@ def main():
             for g in sorted(hits):
                 F("copy", f"{lid}: «{g}» is in the summary (rewrite it, or mark the line اقتباس if it is a quotation from the text)")
 
-    report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s")
+    screen = total_hold + TYPE_S * len(order)
+    report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s   with typing ({TYPE_S} s a line): {screen:.1f} s")
     report.append(f"declared names left out of the copy check: {len(names)}")
-    if total_hold > VIDEO_MAX:
-        F("scenes", f"the lines need {total_hold:.1f} s of reading; they cannot fit a reel of {VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
+    if screen > VIDEO_MAX:
+        F("scenes", f"the lines need {screen:.1f} s of typing and reading; they cannot fit a reel of {VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
 
     if a.scenes:
         srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")]
@@ -269,7 +273,7 @@ def main():
         if not srows:
             F("scenes", "no scene rows found: | S07 | <chapter> | L01-03..L01-07 | 35 | ... |")
         owner, video = {}, 0.0
-        report.append("\n| scene | seconds | lines | reading hold | picture share |\n|---|---|---|---|---|")
+        report.append("\n| scene | seconds | lines | typing + reading | picture share |\n|---|---|---|---|---|")
         for c in srows:
             sid = c[0]
             if len(c) < 4:
@@ -293,11 +297,11 @@ def main():
                 if i in owner:
                     F("scenes", f"{i}: in {owner[i]} and {sid}")
                 owner[i] = sid
-                hsum += info[i]
+                hsum += info[i] + TYPE_S
             share = (dur - hsum) / dur if dur else 0
             report.append(f"| {sid} | {dur:g} | {len(ids)} | {hsum:.1f} | {share:.0%} |")
             if hsum > dur:
-                F("scenes", f"{sid}: reading holds {hsum:.1f} s exceed the scene's {dur:g} s")
+                F("scenes", f"{sid}: its lines need {hsum:.1f} s of typing and reading, more than the scene's {dur:g} s")
         for i in order:
             if i not in owner:
                 F("scenes", f"{i}: in no scene")

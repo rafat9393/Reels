@@ -17,6 +17,8 @@ Every line enters typed (rules/ARABIC-TEXT.md §6), so it also writes <out>/<lin
 typed word by word (--type word, the default) or letter by letter (--type letter),
 each step shaped whole on the card's canvas (the letters already typed never move; the last letter takes its final
 form until the next one joins it, as typing does), the last step equal to the card (rules/ARABIC-TEXT.md §6).
+Typing a line takes 0.8 s at most, one frame at least per step at 30 fps (rules/ARABIC-TEXT.md §6): a line with more
+than 24 steps FAILs (type it word by word instead), and cards.json gives each line's steps and the most frames per step.
 
 Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
 sha256, lines, words, reading hold, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
@@ -37,6 +39,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 REPO = Path(__file__).resolve().parent.parent
+FPS, TYPE_MAX_S = 30, 0.8   # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, one frame at least per step
 FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"),
          "readex": ("ReadexPro[HEXP,wght].ttf", "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e")}
 # rules/ARABIC-TEXT.md §3: token -> (family, weight, px at 1080×1920, line height, max words)
@@ -286,7 +289,12 @@ def main():
                 st.save(tdir / f"{s_i:02d}.png")
             if cuts and Image.open(tdir / f"{len(cuts):02d}.png").tobytes() != card.tobytes():
                 fails.append(f"FAIL {row['id']}: the last typewriter step differs from the card")
-            typed = {"unit": a.type, "steps": len(cuts), "dir": tdir.name}
+            budget = round(TYPE_MAX_S * FPS)
+            if len(cuts) > budget:
+                fails.append(f"FAIL {row['id']}: {len(cuts)} typing steps; a line is typed in {TYPE_MAX_S} s ({budget} frames) "
+                             f"at one frame a step at most: type it word by word (rules/ARABIC-TEXT.md §6)")
+            typed = {"unit": a.type, "steps": len(cuts), "dir": tdir.name, "max_frames_per_step": max(1, budget // max(1, len(cuts))),
+                     "max_type_s": TYPE_MAX_S}
         sc, low = seam_columns(card.getchannel("A"))
         if sc:
             fails.append(f"FAIL {row['id']}: {sc} seam column(s) at letter joins, alpha down to {low} (rules/ARABIC-TEXT.md §1)")
