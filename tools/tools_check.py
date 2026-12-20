@@ -26,9 +26,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
-STAGES = {"00": ["python"], "01": ["python"], "02": ["python", "svg", "pillow", "libraries", "git"],
+STAGES = {"00": ["python"], "01": ["python"], "02": ["python", "svg", "pillow", "libraries", "git", "vectorcraft"],
           "03": ["pillow", "fonts"], "04": ["anicraft", "pillow", "svg", "numpy"], "05": ["filmcraft", "ffmpeg", "numpy"], "06": ["ffmpeg"]}
-ORDER = ["python", "git", "pillow", "numpy", "svg", "fonts", "libraries", "anicraft", "filmcraft", "ffmpeg"]
+ORDER = ["python", "git", "pillow", "numpy", "svg", "fonts", "libraries", "vectorcraft", "anicraft", "filmcraft", "ffmpeg"]
 
 
 def run(argv, timeout=120):
@@ -105,7 +105,7 @@ def check(tool, root):
             return False, "no index (vectors.py index)"
         n = sum(1 for _ in idx.open(encoding="utf-8"))
         return True, f"{len(libs)} libraries at their pinned commits, {n} indexed entries"
-    if tool in ("anicraft", "filmcraft"):
+    if tool in ("vectorcraft", "anicraft", "filmcraft"):
         exe = find(f"{tool}-cli", root)
         if not exe:
             return False, f"{tool}-cli not found (tools/install_tools.sh)"
@@ -113,8 +113,8 @@ def check(tool, root):
         if not ok:
             return False, f"{exe} --version failed: {ver[:120]}"
         tmp = Path(tempfile.mkdtemp(prefix=f"{tool}-check-"))
-        server = (f"{exe} mcp --headless --automation-read-root {tmp} --automation-write-root {tmp}" if tool == "anicraft"
-                  else f"{exe} mcp --headless")
+        server = (f"{exe} mcp --headless --automation-read-root {tmp} --automation-write-root {tmp}"
+                  if tool in ("vectorcraft", "anicraft") else f"{exe} mcp --headless")
         ok, out = mcp_check(server)
         shutil.rmtree(tmp, ignore_errors=True)
         return ok, f"{ver.splitlines()[0]}; MCP: {out}"

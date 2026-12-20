@@ -8,7 +8,7 @@
 # Needs network access. Linux x86_64 or aarch64 (the Gemini Task remote computer, or a Linux machine).
 #
 # Sources (official only, each checked before use):
-#   AniCraft and FilmCraft: GitHub releases of storytold/<app>, the Linux tar.gz, checked against the release's
+#   VectorCraft, AniCraft and FilmCraft: GitHub releases of storytold/<app>, the Linux tar.gz, checked against the release's
 #   Cairo and Readex Pro: google/fonts at the pinned commit, checked against the hashes in rules/ARABIC-TEXT.md §2.
 #   Pillow, cairosvg and numpy (PyPI) in a venv; ffmpeg/ffprobe from the system package manager.
 #   Vector libraries: tools/vectors.py fetch-libs (git, sparse, the commits pinned in tools/libraries.json).
@@ -22,6 +22,7 @@ CHECK_ONLY=0
 [ "${1:-}" = "--check" ] && CHECK_ONLY=1
 
 # Pinned versions (project/STATUS.md). Change them here only, with a line in STATUS.md.
+VECTORCRAFT_VERSION="${VECTORCRAFT_VERSION:-0.26.0}"
 ANICRAFT_VERSION="${ANICRAFT_VERSION:-0.3.0}"
 FILMCRAFT_VERSION="${FILMCRAFT_VERSION:-0.21.1}"
 PILLOW_VERSION="13.0.0"
@@ -91,6 +92,7 @@ install_font() {  # repo-path file sha
 }
 
 say "Reels tools: $T  (arch $ARCH, $(date '+%Y-%m-%d %H:%M'))"
+install_craft vectorcraft "$VECTORCRAFT_VERSION"
 install_craft anicraft "$ANICRAFT_VERSION"
 install_craft filmcraft "$FILMCRAFT_VERSION"
 install_font "ofl/cairo/Cairo[slnt,wght].ttf" "Cairo[slnt,wght].ttf" "$CAIRO_SHA"

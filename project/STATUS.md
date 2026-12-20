@@ -15,6 +15,9 @@
 - **2026-12-20، رافت**: المشهد من عدة رسوم لا رسم واحد، والنص والرسوم تدخل وتخرج أثناء المشهد بترتيب النص ومعناه، والنص يدخل بمؤثر
   الكتابة وحده، أما الرسوم فمؤثراتها يختارها المنفذ، وللريل موسيقى ومؤثرات صوتية من الويب أو مولّدة بحسب ما يناسب (§6).
 - **2026-12-20، رافت**: الرسوم تُختار بالجودة لا بالبساطة، من كل المكتبات ومن الويب (`skills/vector-sourcing/SKILL.md`).
+- **2026-12-20، رافت**: يُضاف VectorCraft عبر MCP كبقية أدوات Craft. لكل حاجة بعد البحث قرار: تُستعمل كما هي، أو تُعدَّل رسومها في
+  VectorCraft (ألوان، حذف جزء أو إضافته، دمج رسمين، فصل أجزاء تتحرك)، أو تُرسم فيه من الصفر آخرًا. **كل عمل خطوة**: لا يُعدَّل ولا يُرسم
+  أكثر من رسم في خطوة واحدة. الناتج ينافس على ورقة المعاينة بالجودة (`skills/vectorcraft-editing/SKILL.md`، و`skills/anicraft-parts/SKILL.md`).
 - **2026-12-19، رافت**: أرقام أدوات القياس وحدها لا تكفي. بعد كل مخرج، في كل مرحلة، ينظر المنفذ إلى ما صنعه ويقارنه بالملخص والمراجع
   المصورة، ويصلحه بنفسه جولة بعد جولة حتى لا يبقى ما يُصلح، ويعرض الصور وملاحظاته دليلًا عند كل بوابة (`rules/ROUNDS.md`).
 - **النص العربي في Pillow وحده**: عناوين FilmCraft العربية معطوبة بحسب وثائقه (المشكلة #395 في مستودعه)، ونص AniCraft العربي لم يُجرَّب.
@@ -23,6 +26,7 @@
 
 | الأداة | الإصدار | المصدر |
 |---|---|---|
+| VectorCraft | 0.26.0 | `storytold/vectorcraft`، إصدار GitHub، `SHA256SUMS.txt` |
 | AniCraft | 0.3.0 | `storytold/anicraft`، إصدار GitHub، `SHA256SUMS.txt` |
 | FilmCraft | 0.21.1 | `storytold/filmcraft`، إصدار GitHub، `SHA256SUMS.txt` |
 | Cairo وReadex Pro | `google/fonts` عند `ba5b6e5` | `rules/ARABIC-TEXT.md` §2 |
@@ -35,7 +39,10 @@
   في 2026-12-19، ولم يُشغَّلا).
 - [ ] AniCraft: `file.import_to_library` لـSVG من Fluent Emoji وأيقونة خطية، و`library.place`، والتحريك بالمفاتيح والتخفيف، و`doc.set_stage`
   للسطح، وPNG بطاقة النص كـbitmap، و`file.export_png_sequence` بـ1080×1920 وزمنه على المعالج.
-- [ ] AniCraft: تجزئة رسم إلى أجزاء متحركة (`skills/anicraft-reels/SKILL.md` §5).
+- [ ] VectorCraft: التثبيت وبدء الخادم بجذريه (نُزّل الأرشيف وطابق `SHA256SUMS.txt` في 2026-12-20، ولم يُشغَّل)، ثم `open_file` لـSVG من
+  المكتبات، و`recolor.apply`، والحذف والإضافة، و`file.place` للدمج، و`object.group` و`object.setProps` للأجزاء، و`export` بأسماء المجموعات
+  (`skills/vectorcraft-editing/SKILL.md`).
+- [ ] AniCraft: بناء رسم بأجزاء من ملفات الفصل، وحدود الرمز عند وضعه، ونقطة التحويل والربط عبر MCP (`skills/anicraft-parts/SKILL.md` §8).
 - [ ] AniCraft: صورة خلفية أكبر من المسرح، والكاميرا بمفاتيح على كل طبقة، ورمز داخل رمز لجمع حركتين (`skills/anicraft-reels/SKILL.md` §2–§3).
 - [ ] حدود الفشل في `media_check.py seq` و`pair` (`rules/DESIGN.md` §5) على أول ريل كامل؛ عُوّرت على مشهدين فقط.
 - [ ] FilmCraft: `media_import` بـ`image_sequence`، و`timeline.place`، والذوبان، وخفوت الموسيقى، و`file.exportMedia` بإعداد YouTube Shorts،

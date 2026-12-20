@@ -20,6 +20,9 @@ draws and records: the choice is made by looking at the preview sheet.
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." \
       --rejected "1: line weight too thin at 520 px; 2: ..." [--registry assets/registry.jsonl]
+  # a candidate edited or drawn in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
+  python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
+      --how edited --from 4 --note "recoloured to the reel, the left pan split off to tip"   # or --how drawn
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
       [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gate 2
 
@@ -540,6 +543,36 @@ def cmd_preview(a):
 
 # ---------------------------------------------------------------- pick, lookup
 
+def cmd_add(a):
+    """Put a vector edited or drawn in VectorCraft among the need's candidates, so it is previewed and picked like the rest."""
+    d = Path(a.dir).expanduser()
+    meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
+    src = Path(a.file).expanduser()
+    if not src.is_file() or b"<svg" not in src.read_bytes()[:4000]:
+        die(f"{src} is not an SVG; export SVG from VectorCraft (skills/vectorcraft-editing/SKILL.md §4)")
+    if not (src.parent / f"{src.stem}.vectorcraft").is_file():
+        die(f"no {src.stem}.vectorcraft beside {src.name}: the VectorCraft file is the source and the proof (WORKFLOW.md §3.1)")
+    base = None
+    if a.how == "edited":
+        base = {c["n"]: c for c in meta["candidates"]}.get(a.from_)
+        if not base:
+            die("--how edited needs --from <the candidate number it was edited from>")
+    if len(a.note.split()) < 3:
+        die("--note says in a sentence what was edited or drawn")
+    n = max((c["n"] for c in meta["candidates"]), default=0) + 1
+    dest = d / "candidates" / f"{n:02d}-vectorcraft-{a.how}.svg"
+    dest.parent.mkdir(exist_ok=True)
+    shutil.copyfile(src, dest)
+    c = {"n": n, "source": "vectorcraft", "id": f"{a.how}-{n:02d}", "name": f"{a.how} in VectorCraft", "style": a.how,
+         "page": "", "candidate": str(dest.relative_to(d)), "how": a.how, "note": a.note,
+         "vectorcraft_file": str(src.with_suffix(".vectorcraft"))}
+    if base:
+        c["from"] = {"n": a.from_, "source": base["source"], "id": base["id"]}
+    meta["candidates"].append(c)
+    (d / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"candidate {n}: {a.how} in VectorCraft -> {dest}; preview again before picking")
+
+
 def cmd_pick(a):
     d = Path(a.dir).expanduser()
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
@@ -556,6 +589,8 @@ def cmd_pick(a):
            "why": a.why, "rejected": a.rejected, "source": c["source"], "id": c["id"], "name": c["name"], "style": c["style"],
            "page": c.get("page", ""), "commit": c.get("commit", ""), "file": "chosen.svg",
            "web": meta.get("web", "not recorded"), "sources_seen": sorted({x["source"] for x in by_n.values()})}
+    if c["source"] == "vectorcraft":
+        rec.update({"how": c["how"], "from": c.get("from"), "note": c["note"], "vectorcraft_file": c["vectorcraft_file"]})
     (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
     if a.registry:
         reg = Path(a.registry)
@@ -594,7 +629,12 @@ def cmd_board(a):
     sheet.save(out)
     # the reel's picks: quality across libraries and the web, not the first library's simplest drawings
     fails, warns = [], []
-    srcs = [rec["source"] for _, rec in picks]
+    # a vector edited in VectorCraft counts as its library's; a drawn one as VectorCraft's
+    srcs = [(rec.get("from") or {}).get("source") or rec["source"] for _, rec in picks]
+    drawn = sum(1 for _, rec in picks if rec.get("how") == "drawn")
+    if drawn and drawn > len(picks) // 2:
+        warns.append(f"WARN drawn: {drawn} of {len(picks)} picks drawn from scratch; drawing is the last resort after "
+                     "using or editing a library vector (skills/vectorcraft-editing/SKILL.md §1)")
     top = max(set(srcs), key=srcs.count)
     if len(picks) >= 3 and len(set(srcs)) == 1:
         fails.append(f"FAIL one library: all {len(picks)} picks come from {top}; search every library and the web and "
@@ -666,6 +706,11 @@ def main():
     p.add_argument("--dir", required=True); p.add_argument("--choose", type=int, required=True)
     p.add_argument("--why", required=True); p.add_argument("--rejected", required=True); p.add_argument("--registry")
     p.set_defaults(fn=cmd_pick)
+    p = sub.add_parser("add")
+    p.add_argument("--dir", required=True); p.add_argument("--file", required=True)
+    p.add_argument("--how", choices=["edited", "drawn"], required=True)
+    p.add_argument("--from", dest="from_", type=int, help="the candidate number an edited vector started from")
+    p.add_argument("--note", required=True); p.set_defaults(fn=cmd_add)
     p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
     p.add_argument("--ink", default="#FFFDF9")

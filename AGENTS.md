@@ -22,7 +22,9 @@
 | أي نص عربي على الشاشة | `rules/ARABIC-TEXT.md`، و`tools/text_cards.py` |
 | التصميم: أسئلته وحدود فشله (الألوان والحركة حرة) | `rules/DESIGN.md` |
 | البحث عن رسم ومعاينته واختياره، والصور الحقيقية | `skills/vector-sourcing/SKILL.md`، و`tools/vectors.py`، و`tools/image_candidates.py` |
+| تعديل رسم من المكتبات أو رسمه من الصفر في VectorCraft، وفصل أجزائه | `skills/vectorcraft-editing/SKILL.md`، و`tools/vector_rig_check.py`، و`tools/vectors.py add` |
 | تحريك المشهد في AniCraft وتصديره | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` |
+| تحريك أجزاء داخل رسم في AniCraft | `skills/anicraft-parts/SKILL.md` |
 | التجميع والموسيقى والتصدير في FilmCraft | `skills/filmcraft-assembly/SKILL.md`، و`tools/media_check.py video` |
 | الجولات بالنظر والمقارنة، ومعيار التوقف، ودليل البوابة | `rules/ROUNDS.md` |
 | تثبيت الأدوات وفحصها، وعميل MCP | `tools/README.md` |
@@ -48,10 +50,11 @@
 - **مصدر واحد للمعلومة**: كل معلومة ورقم واسم واقتباس في الاسكربت من ملف الملخص وحده (`skills/script-and-scenes/SKILL.md` S3).
 - **الرسوم من المكتبات المفتوحة ومن الويب** (`tools/libraries.json`، وIconify وOpenverse وWikimedia)، تُختار **بالجودة** بالمعاينة على
   الإطار العمودي، لا من اسمها ولا لأنها الأبسط، ومن أي مكتبة تعطي الأفضل (`skills/vector-sourcing/SKILL.md`).
-  لا شعار تجاري ولا علامة مائية.
+  لا شعار تجاري ولا علامة مائية. لكل حاجة قرار: كما هو، أو تعديل في VectorCraft، أو رسم فيه من الصفر آخرًا، **وحاجة واحدة في كل خطوة**
+  (`skills/vectorcraft-editing/SKILL.md` §1).
 - **النص العربي يُشكَّل في Pillow مع libraqm** (`tools/text_cards.py`). لا يُكتب العربي بأداة نص FilmCraft ولا AniCraft حتى ينجح اختباره فيها
   (`rules/ARABIC-TEXT.md` §1). لا تشكيل إلا شدة انتقائية، وأرقام غربية، وترقيم عربي.
-- **النموذج يحرّك داخل AniCraft ويركّب داخل FilmCraft عبر MCP نداءً نداءً**: لا كود يولّد مفاتيح الحركة أو المواضع ثم يمررها عبر الأداة
+- **النموذج يرسم داخل VectorCraft ويحرّك داخل AniCraft ويركّب داخل FilmCraft عبر MCP نداءً نداءً**: لا كود يولّد مسارات أو مفاتيح حركة أو مواضع ثم يمررها عبر الأداة
   (`WORKFLOW.md` §3.2).
 - **فحص الأدوات قبل كل مرحلة بنداء فعلي، والتوقف بدل الاستبدال**: من غابت أداته يتوقف ولا يستبدلها بأبسط منها، وكل مخرج يُسلَّم بملف أداته
   (`WORKFLOW.md` §3.1).
