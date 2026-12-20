@@ -22,7 +22,7 @@ than 24 steps FAILs (type it word by word instead), and cards.json gives each li
 
 Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
 sha256, lines, words, reading hold, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
-area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider than the safe width, more than two lines, a keyword that
+area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider or taller than the safe area, a keyword that
 cannot be isolated, a font whose sha256 differs from rules/ARABIC-TEXT.md §2, ink or accent under contrast 4.5:1 on
 the surface, Pillow without raqm. The output stays outside the repository.
 """
@@ -257,8 +257,6 @@ def main():
         lines = split_lines(font, row["text"])
         if len(lines) == 2 and "//" not in row["text"]:
             warns.append(f"WARN {row['id']}: broken automatically after «{lines[0].split()[-1]}»; check it is a phrase boundary, or place // yourself")
-        if len(lines) > 2:
-            fails.append(f"FAIL {row['id']}: {len(lines)} lines; two at most in one block")
         imgs, frames = [], []
         for ln in lines:
             im, note = draw_line(font, ln, a.ink, a.accent, px)
@@ -302,6 +300,8 @@ def main():
         ink_w = (bbox[2] - bbox[0]) if bbox else 0
         if ink_w > SAFE_W:
             fails.append(f"FAIL {row['id']}: {ink_w} px wide, the safe width is {SAFE_W} px (shorten or split the line)")
+        if H > SAFE_Y1 - SAFE_Y0:
+            fails.append(f"FAIL {row['id']}: {H} px tall, the safe area is {SAFE_Y1 - SAFE_Y0} px high")
         card.save(out / f"{row['id']}.png")
         cards.append({"id": row["id"], "text": row["text"], "token": row["token"], "font": fname, "font_sha256": sha,
                       "weight": wgt, "px": px, "lines": lines, "words": n, "hold_s": hold(n), "size": [W, H],

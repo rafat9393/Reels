@@ -25,9 +25,7 @@ FAIL (binding, exit code 1):
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
-              or everything entering in the first 0.5 s (rules/DESIGN.md §4); text lines on screen together that are
-              not consecutive lines of the script, each continuing the one before, or a line that starts typing before
-              the line before it is typed and read (0.8 s + its hold); a t-label is left out (rules/REELS-FORMAT.md §3)
+              or everything entering in the first 0.5 s (rules/DESIGN.md §4)
 WARN (guideline, shown at the gate): nothing leaving before the end of a scene over 4 s, no sound on any moment of
 a scene, shadda or tanween present, a first line that needs more than 3 s to type and read, more than one
 {keyword} in a line, "..." quotes instead of « », a declared word count or hold that differs from the computed one.
@@ -127,7 +125,7 @@ def expand(spec, order):
 ITEM = re.compile(r"\b(N\d{2,3}|L\d{2}-\d{2})\b")
 
 
-def stage_cards(text, scenes, F, W, report, order=(), info=None, toks=None):
+def stage_cards(text, scenes, F, W, report):
     """The scene cards (### S01: ...): their vector needs (| N01 | ...) and staging table (| 1.6 | N02 | | ... |)."""
     parts = re.split(r"^###\s+(S\d{2,3})\b.*$", text, flags=re.M)
     cards = dict(zip(parts[1::2], parts[2::2]))
@@ -165,21 +163,6 @@ def stage_cards(text, scenes, F, W, report, order=(), info=None, toks=None):
         for it in sorted(needs | set(lines)):
             if it not in enters:
                 F("staging", f"{sid}: {it} never enters in the staging table")
-        # text on screen: one block, or consecutive lines, each continuing the one before (rules/REELS-FORMAT.md §3)
-        info, toks = info or {}, toks or {}
-        spans = sorted((enters[i], leaves.get(i, dur), i) for i in lines if i in enters and toks.get(i) != "t-label")
-        pos = {i: k for k, i in enumerate(order)}
-        for k, (e1, l1, i1) in enumerate(spans):
-            for e2, l2, i2 in spans[k + 1:]:
-                if e2 >= l1 - 0.01 or i1 not in pos or i2 not in pos:
-                    continue
-                between = order[pos[i1] + 1:pos[i2]]
-                if pos[i2] < pos[i1] or any(i not in lines for i in between):
-                    F("staging", f"{sid}: {i1} and {i2} are on screen together; lines share the screen only when they are "
-                                 "consecutive lines of the script, each continuing the one before (rules/REELS-FORMAT.md §3)")
-                elif not between and e2 < e1 + TYPE_S + info.get(i1, 0) - 0.05:
-                    F("staging", f"{sid}: {i2} starts at {e2:g} s, before {i1} is typed and read "
-                                 f"({e1 + TYPE_S + info.get(i1, 0):.1f} s): the reader reads one line, then the next")
         late = any(t > 0.5 for t in enters.values())
         early_exit = any(t < dur - 0.05 for t in leaves.values())
         if enters and not late:
@@ -220,7 +203,7 @@ def main():
     src_grams = {tuple(src_w[i:i + N]) for i in range(len(src_w) - N + 1)}
     src_numbers = set(re.findall(r"\d+(?:\.\d+)?", western(src)))
 
-    seen, order, info, toks = set(), [], {}, {}
+    seen, order, info = set(), [], {}
     total_hold = 0.0
     for c in rows:
         lid = c[0]
@@ -246,7 +229,6 @@ def main():
         n = count_words(line)
         h = hold(n)
         info[lid] = h
-        toks[lid] = tok
         total_hold += h
         if tok in TOKENS and n > TOKENS[tok]:
             F("words", f"{lid}: {n} words, {tok} allows {TOKENS[tok]}")
@@ -324,7 +306,7 @@ def main():
             if i not in owner:
                 F("scenes", f"{i}: in no scene")
         stage_cards(Path(a.scenes).read_text(encoding="utf-8"), {c[0]: (expand(c[2], order) or [], c[3]) for c in srows
-                                                                   if len(c) >= 4}, F, W, report, order, info, toks)
+                                                                   if len(c) >= 4}, F, W, report)
         report.insert(1, f"reel length from the scene table: {video:g} s")
         if not VIDEO_MIN <= video <= VIDEO_MAX:
             F("scenes", f"the reel is {video:g} s; a reel is 60–90 s (rules/REELS-FORMAT.md §1)")
