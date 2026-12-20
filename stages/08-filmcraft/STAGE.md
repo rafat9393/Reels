@@ -4,12 +4,12 @@
 
 - **المهارة (إلزامية):** `skills/filmcraft-assembly/SKILL.md`، ومنها «اقرأ قبل البدء».
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 08`): FilmCraft بخادم MCP يجيب، وffmpeg وffprobe وnumpy للفحص (`media_check.py video`).
-- **التعليق الصوتي** إن وُجد: ملف رافت في `<video>/voice/` على مسار وحده كما هو، والمشاهد على توقيتاته (`skills/filmcraft-assembly/SKILL.md` §4).
+- **التعليق الصوتي**: ملف رافت في `<video>/voice/` على مسار وحده كما هو، والمشاهد على توقيتاته (`skills/filmcraft-assembly/SKILL.md` §4).
 - **مجلد العمل:** `<video>/edit/` للمشروع والموسيقى (`music/`) والمؤثرات (`sfx/`) وجدولها (`sound.md`)، و`<video>/renders/` للريل وفحصه،
   و`<video>/publish/` للحزمة.
 - **الجولات:** جولتان على الأقل للريل (`rules/ROUNDS.md`: انظر، قارن، أصلح، وانظر من جديد): لقطة كل قطع ولوحة الريل تُقارن بمرجع الحركة
   والمشاهد المعتمدة، والصوت يُسمع مع كل لحظة له. وجولتان على العناوين والوصف، كل منهما يُقارن بلقطات الريل والملخص.
-- **معيار الإنجاز:** `tools/media_check.py video --scenes <جدول المشاهد المعتمد>` (و`--timings <video>/voice/timings.json` إن وُجد تعليق صوتي) بلا فشل، وكل تنبيه قطع نُظر إليه في لحظته: 1080×1920، و30 إطارًا، و60–90 ثانية، وH.264 yuv420p bt709، وصوت AAC
+- **معيار الإنجاز:** `tools/media_check.py video --scenes <جدول المشاهد المعتمد>` و`--timings <video>/voice/timings.json` بلا فشل، وكل تنبيه قطع نُظر إليه في لحظته: 1080×1920، و30 إطارًا، و60–90 ثانية، وH.264 yuv420p bt709، وصوت AAC
   (موسيقى ومؤثرات) عند −14 LUFS ±1 وذروة ≤ −1 dBTP؛ ولكل لحظة لها صوت في تسلسل الظهور مؤثرٌ في `sound.md` بزمنه؛ وحزمة النشر في حدود §1.
 - **ملفات الإثبات:** `edit/reel.fcproj`، و`edit/filmcraft-calls.jsonl`، و`edit/sound.md`، و`renders/reel-v<k>.mp4`، و`renders/qa/video-check.txt`
   و`contact.png`، و`publish/package-v<k>.md`.

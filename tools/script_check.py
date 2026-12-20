@@ -17,26 +17,23 @@ FAIL (binding, exit code 1):
   number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
               Numbers written as words and facts without numbers are checked by reading, not by this tool
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
-  scenes      lines whose screen time (typing 0.8 s + reading hold, rules/ARABIC-TEXT.md §5–§6) adds up to more than
-              90 s (checked without --scenes too, stage 01), a line in no scene or in two, a scene whose lines' screen
-              time exceeds its length,
-              a reel outside 60–90 seconds (rules/REELS-FORMAT.md §1)
+  total       the whole script outside 180–210 words (SKILL.md S19); counted here, never estimated
+  scenes      a line in no scene or in two, a reel outside 60–90 seconds by the scene table (rules/REELS-FORMAT.md §1;
+              the lengths are the executor's plan until Rafat's voice timings replace them, stage 06)
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s (rules/DESIGN.md §4)
-There is no word cap per line (Rafat, 2026-12-20): a line of any length is fine if it is read in its time (its hold
-below) and its card fits the safe area (tools/text_cards.py).
+There is no word cap per line and no reading-time formula (Rafat, 2026-12-20): every reel carries Rafat's voice-over,
+and his timing file sets when each line shows (rules/ARABIC-TEXT.md §5, tools/voice_check.py); a card fits the safe area
+(tools/text_cards.py).
 WARN (guideline, shown at the gate): hedges in the summary (قد، احتمال، خطر، تشير، نحو…) with fewer of them in the script
 (each claim keeps its source's caution, SKILL.md S17; the report lists them to check line by line), nothing leaving before the end of a scene over 4 s, no sound on any moment of
-a scene, shadda or tanween present, a first line that needs more than 3 s to type and read, more than one
-{keyword} in a line, "..." quotes instead of « », a declared word count or hold that differs from the computed one.
-Holds are 0.3 + 0.32 × words seconds (fast reading) (rules/ARABIC-TEXT.md §5); each line also needs its typing,
-0.8 s at most (§6), before the hold starts. {word} marks the keyword and // a forced line break
+a scene, shadda or tanween present, more than one
+{keyword} in a line, a line over 12 words (about 4 s spoken, SKILL.md S22), "..." quotes instead of « », a declared word count that differs from the counted one. {word} marks the keyword and // a forced line break
 (tools/text_cards.py): both are left out before counting and comparing.
 """
 import argparse
-import math
 import re
 import sys
 from pathlib import Path
@@ -49,8 +46,11 @@ HEDGES = ("قد", "ربما", "يحتمل", "احتمال", "يُحتمل", "خ�
           "نحو", "حوالي", "تقريبا", "تقريبًا", "يبدو", "تشير", "يشير", "يرتبط", "مرتبط", "بعض", "معظم", "أغلب", "أكثر من", "أقل من")
 TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
-HOOK_LINE_MAX = 3.0   # rules/REELS-FORMAT.md §3: the first line is read fast; structure and scene lengths are the executor's
-TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: every line is typed in 0.8 s at most before its reading hold starts
+TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, from the start of its spoken cue
+# SKILL.md S19 (Rafat, 2026-12-20): the whole script is 180-210 words, the room a fast voice-over has in a 60-90 s reel
+# (180 words at 180 a minute is 60 s; 210 words fit within 90 s because Rafat trims breaths and pauses from his recording).
+WORDS_MIN, WORDS_MAX = 180, 210
+LINE_WORDS_WARN = 12   # SKILL.md S22: about 4 s of fast speech; split a longer line into lines that each stand alone
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
 TANWEEN = re.compile("[\u064b\u064c\u064d]")
@@ -85,11 +85,6 @@ def words(text):
 
 def count_words(text):
     return sum(1 for x in text.split() if re.search(r"\w", x))
-
-
-def hold(n):
-    # a minimum, so rounded up to the next tenth of a second
-    return math.ceil(round((0.3 + 0.32 * n) * 10, 6)) / 10
 
 
 def cells(row):
@@ -209,7 +204,6 @@ def main():
     src_numbers = set(re.findall(r"\d+(?:\.\d+)?", western(src)))
 
     seen, order, info = set(), [], {}
-    total_hold = 0.0
     for c in rows:
         lid = c[0]
         if len(c) < 4:
@@ -232,17 +226,13 @@ def main():
         if typ not in TYPES:
             F("ids", f"{lid}: type {typ!r} is not نص or اقتباس")
         n = count_words(line)
-        h = hold(n)
-        info[lid] = h
-        total_hold += h
-        if not order[:-1] and h + TYPE_S > HOOK_LINE_MAX:
-            W(f"{lid}: the first line needs {h + TYPE_S:.1f} s to type and read; the first line is read fast, within 3 s (rules/REELS-FORMAT.md §3)")
-        if len(c) >= 6:
-            dw, dh = western(c[4]), western(c[5])
+        info[lid] = n
+        if n > LINE_WORDS_WARN:
+            W(f"{lid}: {n} words, about {n / 3:.0f} s spoken; a line is spoken in about 4 s at most: split it into lines that each stand alone (SKILL.md S22)")
+        if len(c) >= 5:
+            dw = western(c[4])
             if re.fullmatch(r"\d+", dw) and int(dw) != n:
                 W(f"{lid}: declared {dw} words, counted {n}")
-            if re.fullmatch(r"\d+(\.\d+)?", dh) and abs(float(dh) - h) > 0.05:
-                W(f"{lid}: declared hold {dh} s, computed {h} s")
         if HARAKAT.search(line):
             F("marks", f"{lid}: harakat on screen (rules/ARABIC-TEXT.md §4)")
         if SHADDA in line or TANWEEN.search(line):
@@ -262,8 +252,11 @@ def main():
             for g in sorted(hits):
                 F("copy", f"{lid}: «{g}» is in the summary (rewrite it, or mark the line اقتباس if it is a quotation from the text)")
 
-    screen = total_hold + TYPE_S * len(order)
-    report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s   with typing ({TYPE_S} s a line): {screen:.1f} s")
+    total_words = sum(count_words(re.sub(r"\s+", " ", c[1].replace("{", "").replace("}", "").replace("//", " "))) for c in rows if len(c) > 1)
+    report.append(f"words: {total_words} (the script is {WORDS_MIN}–{WORDS_MAX} words)")
+    report.append(f"lines: {len(order)}   (timing comes from Rafat's voice-over and timing file, stage 06: no estimate here)")
+    if not WORDS_MIN <= total_words <= WORDS_MAX:
+        F("total", f"the script has {total_words} words; a reel script is {WORDS_MIN}–{WORDS_MAX} words (SKILL.md S19)")
     report.append(f"declared names left out of the copy check: {len(names)}")
     # hedges: the summary's cautious words, against the script's (SKILL.md S17)
     def hedge_re(h):
@@ -276,9 +269,7 @@ def main():
     report.append(f"hedges in the summary: {hs} ({'، '.join(found) or '-'}); in the script: {hl}")
     if hs and hl < hs / 2:
         W(f"the summary has {hs} hedges and the script {hl}: check every claim keeps its source's caution "
-          "(«يرفع احتمال» not «يرفع»; SKILL.md S17)")
-    if screen > VIDEO_MAX:
-        F("scenes", f"the lines need {screen:.1f} s of typing and reading; they cannot fit a reel of {VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
+          "(SKILL.md S17)")
 
     if a.scenes:
         srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")]
@@ -286,7 +277,7 @@ def main():
         if not srows:
             F("scenes", "no scene rows found: | S07 | <chapter> | L01-03..L01-07 | 35 | ... |")
         owner, video = {}, 0.0
-        report.append("\n| scene | seconds | lines | typing + reading | picture share |\n|---|---|---|---|---|")
+        report.append("\n| scene | seconds | lines | words |\n|---|---|---|---|")
         for c in srows:
             sid = c[0]
             if len(c) < 4:
@@ -302,7 +293,7 @@ def main():
                 continue
             dur = float(dur)
             video += dur
-            hsum = 0.0
+            wsum = 0
             for i in ids:
                 if i not in info:
                     F("scenes", f"{sid}: {i} is not a line of the script")
@@ -310,11 +301,8 @@ def main():
                 if i in owner:
                     F("scenes", f"{i}: in {owner[i]} and {sid}")
                 owner[i] = sid
-                hsum += info[i] + TYPE_S
-            share = (dur - hsum) / dur if dur else 0
-            report.append(f"| {sid} | {dur:g} | {len(ids)} | {hsum:.1f} | {share:.0%} |")
-            if hsum > dur:
-                F("scenes", f"{sid}: its lines need {hsum:.1f} s of typing and reading, more than the scene's {dur:g} s")
+                wsum += info[i]
+            report.append(f"| {sid} | {dur:g} | {len(ids)} | {wsum} |")
         for i in order:
             if i not in owner:
                 F("scenes", f"{i}: in no scene")

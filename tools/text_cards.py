@@ -21,7 +21,7 @@ Typing a line takes 0.8 s at most, one frame at least per step at 30 fps (rules/
 than 24 steps FAILs (type it word by word instead), and cards.json gives each line's steps and the most frames per step.
 
 Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
-sha256, lines, words, reading hold, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
+sha256, lines, words, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
 area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider or taller than the safe area, a keyword that
 cannot be isolated, a font whose sha256 differs from rules/ARABIC-TEXT.md §2, ink or accent under contrast 4.5:1 on
 the surface, Pillow without raqm. The output stays outside the repository.
@@ -70,8 +70,6 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def hold(n):
-    return math.ceil(round((0.3 + 0.32 * n) * 10, 6)) / 10
 
 
 def load_font(fonts_dir, family, weight, px):
@@ -317,7 +315,7 @@ def main():
             fails.append(f"FAIL {row['id']}: {H} px tall, the safe area is {SAFE_Y1 - SAFE_Y0} px high")
         card.save(out / f"{row['id']}.png")
         cards.append({"id": row["id"], "text": row["text"], "token": row["token"], "font": fname, "font_sha256": sha,
-                      "weight": wgt, "px": px, "lines": lines, "words": n, "hold_s": hold(n), "size": [W, H],
+                      "weight": wgt, "px": px, "lines": lines, "words": n, "size": [W, H],
                       "ink_width": ink_w, "seam_columns": sc, "file": f"{row['id']}.png", "type": typed})
     (out / "cards.json").write_text(json.dumps({"surface": a.surface, "ink": a.ink, "accent": a.accent, "cards": cards},
                                                ensure_ascii=False, indent=2), encoding="utf-8")
@@ -334,7 +332,7 @@ def main():
         im = im.resize((max(1, im.width // 3), max(1, im.height // 3)), Image.LANCZOS)
         fr.alpha_composite(im, ((SAFE_X0 + SAFE_X1) // 6 - im.width // 2, (SAFE_Y0 + SAFE_Y1) // 6 - im.height // 2))
         sheet.paste(fr.convert("RGB"), (x0, y0))
-        dr.text((x0, y0 + fh + 8), f"{c['id']}  {c['token']}  {c['words']}w  {c['hold_s']}s", fill="#FFFDF9")
+        dr.text((x0, y0 + fh + 8), f"{c['id']}  {c['token']}  {c['words']}w", fill="#FFFDF9")
     sheet.save(out / "sheet.png")
     report = [f"cards: {len(cards)} in {out}", *fails, *warns, f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
     (out / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")

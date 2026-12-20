@@ -17,7 +17,7 @@ FAIL (exit 1): a script line with no cue, more or fewer cues than lines when cue
 less than a third with its line, a cue ending before it starts, cues out of order or overlapping by more than 0.1 s,
 cues ending after the audio, a voice outside 60–90 s (rules/REELS-FORMAT.md §1).
 WARN: a cue sharing under two thirds of its line's words (a reworded line: say so at the gate), a line spoken in less
-time than its typing (0.8 s) plus reading hold (rules/ARABIC-TEXT.md §5–§6: the card then stays on screen after the voice moves on), a scene
+time than its typing (0.8 s, rules/ARABIC-TEXT.md §6), a first line spoken over 3 s (rules/REELS-FORMAT.md §3), any line spoken over 4 s (split it, SKILL.md S22), a scene
 whose length from the voice differs from scenes-v<k>.md by more than 0.3 s (write a new scenes version with these).
 Writes <out>/timings.json (lines and scenes with start, end and length in seconds) and <out>/voice-check.txt.
 Needs ffprobe for the audio length.
@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from script_check import ID_LINE, ID_SCENE, TYPE_S, cells, count_words, expand, hold, parse_script, words  # noqa: E402
+from script_check import ID_LINE, ID_SCENE, TYPE_S, cells, count_words, expand, parse_script, words  # noqa: E402
 
 VIDEO_MIN, VIDEO_MAX = 60, 90
 HEAD = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id", "start": "start", "البداية": "start", "from": "start",
@@ -169,9 +169,12 @@ def main():
                 F(f"{lid}: the cue «{c['text'][:40]}» shares {ov:.0%} of the line's words: wrong order or wrong line")
             elif ov < 2 / 3:
                 W(f"{lid}: the cue shares {ov:.0%} of the line's words: the recording rewords the line")
-        need = round(hold(count_words(clean(lines[lid]))) + TYPE_S, 1)
-        if c["end"] - c["start"] < need:
-            W(f"{lid}: spoken in {c['end'] - c['start']:.2f} s, typing and reading need {need} s: keep the card on after the voice")
+        if c["end"] - c["start"] < TYPE_S:
+            W(f"{lid}: spoken in {c['end'] - c['start']:.2f} s, shorter than its typing ({TYPE_S} s): the line finishes typing after its words")
+        if c["end"] - c["start"] > 4.0:
+            W(f"{lid}: spoken in {c['end'] - c['start']:.2f} s; a line is spoken in about 4 s at most: split it (skills/script-and-scenes/SKILL.md S22)")
+        if lid == order[0] and c["end"] - c["start"] > 3.0:
+            W(f"{lid}: the first line is spoken in {c['end'] - c['start']:.2f} s; the first line lands within 3 s (rules/REELS-FORMAT.md §3)")
     seq = [(lid, timed[lid]) for lid in order if lid in timed]
     for (l1, c1), (l2, c2) in zip(seq, seq[1:]):
         if c2["start"] < c1["start"]:
