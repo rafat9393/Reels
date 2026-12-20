@@ -66,7 +66,7 @@ def check(tool, root):
         if not features.check("raqm"):
             return False, f"Pillow {__version__} without libraqm: Arabic would be unjoined"
         return True, f"Pillow {__version__} with raqm {features.version('raqm')}"
-    if tool == "numpy":  # tools/backgrounds.py, the look checks of tools/media_check.py seq, and tools/sfx.py
+    if tool == "numpy":  # tools/backgrounds.py, and the look and cut checks of tools/media_check.py
         try:
             import numpy  # type: ignore
         except ImportError:
