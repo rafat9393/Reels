@@ -17,6 +17,7 @@ FAIL (binding, exit code 1):
   number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
               Numbers written as words and facts without numbers are checked by reading, not by this tool
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
+  total       the whole script outside 180–200 words (SKILL.md S19); counted here, never estimated
   scenes      lines whose screen time (typing 0.8 s + reading hold, rules/ARABIC-TEXT.md §5–§6) adds up to more than
               90 s (checked without --scenes too, stage 01), a line in no scene or in two, a scene whose lines' screen
               time exceeds its length,
@@ -51,6 +52,9 @@ TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
 HOOK_LINE_MAX = 3.0   # rules/REELS-FORMAT.md §3: the first line is read fast; structure and scene lengths are the executor's
 TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: every line is typed in 0.8 s at most before its reading hold starts
+# SKILL.md S19 (Rafat, 2026-12-20): the whole script is 180-200 words. Below 180 a fast voice-over (up to 180 words a
+# minute) would end under 60 s; above 200 the on-screen time (typing + hold per line) passes 90 s at ordinary line lengths.
+WORDS_MIN, WORDS_MAX = 180, 200
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
 TANWEEN = re.compile("[\u064b\u064c\u064d]")
@@ -263,7 +267,12 @@ def main():
                 F("copy", f"{lid}: «{g}» is in the summary (rewrite it, or mark the line اقتباس if it is a quotation from the text)")
 
     screen = total_hold + TYPE_S * len(order)
-    report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s   with typing ({TYPE_S} s a line): {screen:.1f} s")
+    total_words = sum(count_words(re.sub(r"\s+", " ", c[1].replace("{", "").replace("}", "").replace("//", " "))) for c in rows if len(c) > 1)
+    report.append(f"words: {total_words} (the script is {WORDS_MIN}–{WORDS_MAX} words)")
+    report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s   with typing ({TYPE_S} s a line): {screen:.1f} s"
+                  "   (the reel's text time, from rules/ARABIC-TEXT.md §5–§6: quote this, never an estimate from speech)")
+    if not WORDS_MIN <= total_words <= WORDS_MAX:
+        F("total", f"the script has {total_words} words; a reel script is {WORDS_MIN}–{WORDS_MAX} words (SKILL.md S19)")
     report.append(f"declared names left out of the copy check: {len(names)}")
     # hedges: the summary's cautious words, against the script's (SKILL.md S17)
     def hedge_re(h):
