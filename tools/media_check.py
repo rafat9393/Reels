@@ -9,12 +9,13 @@
 seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
       real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
       hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §5), each a FAIL:
-      dark (mean luma under 35), flat (one colour covers over 45% of the frame), empty (content in under 20% of
+      flat (one colour covers over 45% of the frame), empty (content in under 20% of
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
       Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
-      --allow dark|flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
+      Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed.
+      --allow flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
       --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
       a scene is built from several elements (rules/DESIGN.md §3).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
@@ -43,10 +44,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
-# rules/DESIGN.md §5: failure thresholds, not targets. A scene that measures past one of them reads as dark, flat,
-# empty or still on a phone. Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
+# rules/DESIGN.md §5: failure thresholds, not targets. A scene that measures past one of them reads as flat,
+# empty or still on a phone. Mean luma is reported only: dark scenes are allowed (Rafat, 2026-12-20). Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
 # change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
-LOOK = {"luma": 35.0, "flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
+LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
 # rules/DESIGN.md §4-§5: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
 # scene where five elements enter and leave with the words (5 moments).
@@ -187,8 +188,6 @@ def cmd_seq(a):
         if allowed and not (a.why and len(a.why.split()) >= 3):
             fails.append("FAIL allow: --allow needs --why with the scene card's reason")
         found = []
-        if look["luma"] < LOOK["luma"]:
-            found.append(("dark", f"mean luma {look['luma']:.1f}, under {LOOK['luma']:.0f}: the scene reads as unlit (rules/DESIGN.md §1)"))
         if look["flat"] > LOOK["flat"]:
             found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
                                   "(rules/DESIGN.md §1)"))
@@ -401,7 +400,7 @@ def main():
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
     p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["dark", "flat", "empty", "static", "all-on"],
+    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on"],
                    help="turn one look check into a warning; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
     p.add_argument("--calls", help="the scene's AniCraft call log: FAIL under 2 imported library vectors")
