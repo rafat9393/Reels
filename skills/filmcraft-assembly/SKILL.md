@@ -1,9 +1,9 @@
 ---
 name: filmcraft-assembly
-description: Assemble the reel in FilmCraft over MCP: a 1080×1920 30 fps sequence, every scene's PNG sequence back to back, cuts or short dissolves, music under the picture and sound effects on its moments (from the web or generated), then export with FilmCraft's "YouTube Shorts 1080×1920" preset and check the file. Stage 05 of WORKFLOW.md, before gate 3.
+description: Assemble the reel in FilmCraft over MCP: a 1080×1920 30 fps sequence, every scene's PNG sequence back to back, cuts or short dissolves, music under the picture and sound effects on its moments (from the web or generated), then export with FilmCraft's "YouTube Shorts 1080×1920" preset and check the file. Stage 08 of WORKFLOW.md, before gate 8.
 ---
 
-# التجميع والموسيقى والتصدير في FilmCraft (المرحلة 05)
+# التجميع والموسيقى والتصدير في FilmCraft (المرحلة 08)
 
 FilmCraft محرر فيديو غير خطي مفتوح المصدر من عائلة ArtCraft نفسها التي منها AniCraft، وكل ما فيه أمر يصل إليه الوكيل عبر MCP. هنا يجمع
 المشاهد، ويقطع بينها، ويضع الموسيقى والمؤثرات الصوتية، ويصدّر.
@@ -15,7 +15,7 @@ FilmCraft محرر فيديو غير خطي مفتوح المصدر من عائ�
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- بطاقة المرحلة `stages/05-filmcraft/STAGE.md`، و`WORKFLOW.md` §3.1 و§3.2.
+- بطاقة المرحلة `stages/08-filmcraft/STAGE.md`، و`WORKFLOW.md` §3.1 و§3.2.
 - `rules/REELS-FORMAT.md` كله.
 - جدول المشاهد المعتمد (مدة كل مشهد وانتقاله)، وتقارير `media_check.py seq` لكل مشهد.
 
@@ -84,9 +84,9 @@ filmcraft-cli mcp --headless
 ## 6. الجولات
 
 - **الجولة الأولى**: التجميع والتصدير، ثم لوحة اللقطات، و`render_frame` عند كل قطع.
-- **المراجعة** (`rules/ROUNDS.md` §1): شاهد الريل كاملًا مرتين، مرة والصوت مغلق، وضع لوحة لقطاته بجانب مرجع الحركة. هل يُفهم؟ هل الخطاف في أول 3 ثوانٍ؟ هل قطع يقع وسط سطر؟ هل تتكرر فكرة بصرية في
+- **المراجعة** (`rules/ROUNDS.md` §1): شاهد الريل كاملًا مرتين، مرة والصوت مغلق، وضع لوحة لقطاته بجانب مرجع الحركة. هل يُفهم؟ هل تشد أول ثانيتين أو ثلاث؟ هل قطع يقع وسط سطر؟ هل تتكرر فكرة بصرية في
   مشهدين متتاليين؟ هل الموسيقى تتبع الصورة ولا تقصّر سطرًا؟ هل يقع كل مؤثر على لحظته؟
-- **الجولة الثانية** تبدأ بأضعف موضع. ما يحتاج تغيير حركة داخل مشهد يعود إلى المرحلة 04 لذلك المشهد، ثم يُعاد استيراده.
+- **الجولة الثانية** تبدأ بأضعف موضع. ما يحتاج تغيير حركة داخل مشهد يعود إلى المرحلة 07 لذلك المشهد، ثم يُعاد استيراده.
 - السجل في `edit/notes.md`، بسطر «ما رأيت ← ما أصلحت» لكل جولة.
 
 ## 7. ما لا تفعله

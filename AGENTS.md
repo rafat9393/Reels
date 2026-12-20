@@ -18,12 +18,12 @@
 |---|---|
 | المرحلة الجارية | بطاقتها `stages/<NN>-<name>/STAGE.md`، وكل ما تسمّيه «اقرأ قبل البدء» كاملًا |
 | الاسكربت وتقسيم المشاهد والمراجع المصورة | `skills/script-and-scenes/SKILL.md`، و`tools/script_check.py` |
-| مقاس الريلز، والمنطقة الآمنة، والخطاف، والإيقاع، والمدة | `rules/REELS-FORMAT.md` |
+| مقاس الريلز، والمنطقة الآمنة، والإيقاع السريع، والمدة | `rules/REELS-FORMAT.md` |
 | أي نص عربي على الشاشة | `rules/ARABIC-TEXT.md`، و`tools/text_cards.py` |
 | التصميم: أسئلته وحدود فشله (الألوان والحركة حرة) | `rules/DESIGN.md` |
 | البحث عن رسم ومعاينته واختياره، والصور الحقيقية | `skills/vector-sourcing/SKILL.md`، و`tools/vectors.py`، و`tools/image_candidates.py` |
 | تعديل رسم من المكتبات أو رسمه من الصفر في VectorCraft، وفصل أجزائه | `skills/vectorcraft-editing/SKILL.md`، و`tools/vector_rig_check.py`، و`tools/vectors.py add` |
-| تحريك المشهد في AniCraft وتصديره | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` |
+| تحريك المشهد في AniCraft وتصديره، والمعاينة الصامتة | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` و`preview` |
 | تحريك أجزاء داخل رسم في AniCraft | `skills/anicraft-parts/SKILL.md` |
 | التجميع والموسيقى والتصدير في FilmCraft | `skills/filmcraft-assembly/SKILL.md`، و`tools/media_check.py video` |
 | الجولات بالنظر والمقارنة، ومعيار التوقف، ودليل البوابة | `rules/ROUNDS.md` |
@@ -38,7 +38,7 @@
 
 - **`[ملزم]`**: حد يُقاس ولا يُخرج عنه. المخالفة عيب معروف يمنع التسليم.
 - **`[توجيه]`**: قيمة افتراضية يُخرج عنها بسبب مكتوب يُعرض على رافت في البوابة التالية.
-- **`[إبداع]`**: هنا يقترح الوكيل خيارات مختلفة فعلًا ويوصي بواحد بسببه.
+- **`[إبداع]`** أو «قرار المنفذ»: المنفذ يفكر ويقرر ويخطط بنفسه، ويكتب سبب قراره. لا خيارات مفروضة ولا أمثلة يُقاس عليها.
 
 ## 4. قواعد المشروع [ملزم]
 
@@ -47,6 +47,8 @@
   مولّدة، بحسب ما يناسب (`skills/filmcraft-assembly/SKILL.md` §4).
 - **المشهد عدة عناصر تدخل وتخرج**: رسمان على الأقل في كل مشهد، والنص والرسوم تظهر وتختفي أثناء المشهد بترتيب كلماته
   (`rules/DESIGN.md` §3–§4).
+- **الأسلوب والبنية بقرار المنفذ** (رافت، 2026-12-20): لا قيود ولا خيارات ولا أمثلة؛ وفكرة الريل أكبر قدر من المعلومات في أقصر وقت
+  (`skills/script-and-scenes/SKILL.md` §3، و`rules/REELS-FORMAT.md` §3).
 - **مصدر واحد للمعلومة**: كل معلومة ورقم واسم واقتباس في الاسكربت من ملف الملخص وحده (`skills/script-and-scenes/SKILL.md` S3).
 - **الرسوم من المكتبات المفتوحة ومن الويب** (`tools/libraries.json`، وIconify وOpenverse وWikimedia)، تُختار **بالجودة** بالمعاينة على
   الإطار العمودي، لا من اسمها ولا لأنها الأبسط، ومن أي مكتبة تعطي الأفضل (`skills/vector-sourcing/SKILL.md`).

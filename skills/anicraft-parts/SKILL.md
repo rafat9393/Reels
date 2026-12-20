@@ -1,9 +1,9 @@
 ---
 name: anicraft-parts
-description: Move parts inside one drawing in an AniCraft reel scene (a scale's beam tilts, a hand waves, a page turns, a door opens). Takes the per-part SVGs that tools/vector_rig_check.py --split wrote, builds one layer and symbol per part inside the scene's own AniCraft document, sets each pivot at its joint, parents the parts at frame 0, then animates and reviews with motion rules drawn from the principles of animation. Stage 04 of WORKFLOW.md, called from skills/anicraft-reels/SKILL.md §5.
+description: Move parts inside one drawing in an AniCraft reel scene (a scale's beam tilts, a hand waves, a page turns, a door opens). Takes the per-part SVGs that tools/vector_rig_check.py --split wrote, builds one layer and symbol per part inside the scene's own AniCraft document, sets each pivot at its joint, parents the parts at frame 0, then animates and reviews with motion rules drawn from the principles of animation. Stages 05 and 06 of WORKFLOW.md, called from skills/anicraft-reels/SKILL.md §5.
 ---
 
-# تحريك أجزاء الرسم في AniCraft (المرحلة 04)
+# تحريك أجزاء الرسم في AniCraft (المرحلتان 06 و07)
 
 حين يقول وصف المشهد إن جزءًا من رسم يتحرك (ذراع الميزان تميل، يد تلوّح، صفحة تنقلب، باب يُفتح)، يُبنى الرسم في مستند المشهد نفسه
 طبقةً لكل جزء، ويدور كل جزء حول مفصله ويتبع أباه.

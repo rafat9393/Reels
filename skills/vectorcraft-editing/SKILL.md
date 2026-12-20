@@ -1,9 +1,9 @@
 ---
 name: vectorcraft-editing
-description: Edit a library vector in VectorCraft over MCP, or draw one from scratch when nothing comes close, for one need of a reel at a time. Recolour it to the reel, remove or add a part, combine two drawings, or split it into named parts that move in AniCraft; export SVG, check it, and let it compete on the need's preview sheet. Stage 02 of WORKFLOW.md, after the search and preview of that need.
+description: Edit a library vector in VectorCraft over MCP, or draw one from scratch when nothing comes close, for one need of a reel at a time. Recolour it to the reel, remove or add a part, combine two drawings, or split it into named parts that move in AniCraft; export SVG, check it, and let it compete on the need's preview sheet. Stage 04 of WORKFLOW.md, after gate 3 approved the plan for that need.
 ---
 
-# تعديل الرسوم أو رسمها في VectorCraft (المرحلة 02)
+# تعديل الرسوم أو رسمها في VectorCraft (المرحلة 04)
 
 VectorCraft محرر رسوم متجهية مفتوح المصدر من عائلة AniCraft وFilmCraft نفسها، وكل ما فيه أمر يصل إليه الوكيل عبر MCP. هنا يعدّل
 المنفذ رسمًا من المكتبات أو يرسم رسمًا جديدًا، **لحاجة واحدة في كل خطوة**.

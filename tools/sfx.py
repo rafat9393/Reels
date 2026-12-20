@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a short sound effect as a WAV file (stage 05), when no web sound fits or none is reachable.
+"""Generate a short sound effect as a WAV file (stage 08), when no web sound fits or none is reachable.
 
 Sounds may also come from the web; skills/filmcraft-assembly/SKILL.md §4 says how to choose. This tool synthesises
 one sound from its kind and from the values the executor gives. Nothing here is a preset: length, pitch, brightness,

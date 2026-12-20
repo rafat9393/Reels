@@ -1,9 +1,9 @@
 ---
 name: anicraft-reels
-description: Build and animate one reel scene in AniCraft over MCP, at 1080×1920 and 30 fps, from the scene card, the approved library vectors (SVG) and the text cards (PNG), then export a PNG sequence for FilmCraft. Use in stage 04 for every scene, and when a scene's motion is changed after gate 3.
+description: Build and animate one reel scene in AniCraft over MCP, at 1080×1920 and 30 fps, from the scene card, the approved library vectors (SVG) and the text cards (PNG), then export a PNG sequence for FilmCraft. Use in stage 06 for the model scene and in stage 07 for every other scene, and when a scene's motion is changed after gate 6 or 7.
 ---
 
-# تحريك مشهد الريل في AniCraft (المرحلة 04)
+# تحريك مشهد الريل في AniCraft (المرحلتان 06 و07)
 
 AniCraft يبني **المشهد كله**: الخلفية، والرسوم المختارة، وبطاقات النص، وحركتها، ثم يصدّر تسلسل PNG يدخل FilmCraft.
 
@@ -18,7 +18,8 @@ AniCraft يبني **المشهد كله**: الخلفية، والرسوم ال�
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- بطاقة المرحلة `stages/04-anicraft/STAGE.md`، و`WORKFLOW.md` §3.1 و§3.2.
+- بطاقة المرحلة `stages/06-first-scene/STAGE.md` للمشهد النموذج، أو `stages/07-scenes/STAGE.md` لبقية المشاهد ومعها `scenes/model.md`،
+  و`WORKFLOW.md` §3.1 و§3.2.
 - `rules/DESIGN.md` كله (أسئلة التصميم، وحدود الفشل، والجولات)، و`rules/ARABIC-TEXT.md` §5–§6 (زمن القراءة وتحريك النص)، و`rules/REELS-FORMAT.md` §2–§3.
 - وصف المشهد في `script/scenes-v<k>.md`، ومرجعه في `script/references/`، و`pick.json` لكل رسم فيه، و`cards.json` لبطاقات نصه.
 
@@ -37,13 +38,15 @@ anicraft-cli mcp --headless --automation-read-root <video> --automation-write-ro
 
 ## 2. التصميم ثم المسرح والطبقات
 
-0. **النمط** (`rules/DESIGN.md` §6): قبل أول مشهد من الكتاب، لوحة الأنماط الأربعة (§2.1) واختيار الفائز. كل مشهد بعدها ينطلق منه،
-   ويبتعد عنه بقدر ما يخدم معناه، ويُكتب ذلك في بطاقة المشهد.
+0. **النمط والمشهد النموذج**: النمط المعتمد في البوابة 5 (لوحة الأنماط، §2.1، المرحلة 05) هو بداية المشهد الأول. **المشهد الأول نموذج**
+   (المرحلة 06): يُحرَّك وحده كاملًا بثلاث جولات، ويُعتمد في البوابة 6 قبل أي مشهد آخر، ثم يُكتب في `scenes/model.md` ما ثبت منه (الضوء،
+   وطبقات الخلفية، وطريقة الدخول والخروج، وإيقاع الكتابة، والأوامر التي نجحت أو فشلت في AniCraft). **بقية المشاهد** (المرحلة 07) تنطلق من
+   `scenes/model.md`، وكل مشهد يبتعد عنه بقدر ما يخدم معناه، ويُكتب ذلك في بطاقته. لا تُنسخ المشاهد عن النموذج: هو بداية لا قالب.
 1. **المستند**: `file.new {"width": 1080, "height": 1920, "fps": 30}`، ثم `doc.set_stage {"background": "<لون>"}`: لون المسرح وحده خلفية
    مصمتة، فهو أساس لما فوقه لا الخلفية كلها إلا إن قصدها التصميم وكتب سببه.
 2. **الطول**: إطارات المشهد = مدته × 30. تُمدّ كل طبقة إلى آخر إطار بـ`timeline.insert_frame`.
 3. **طبقة لكل عنصر**، الخلفية في الأسفل، وبطاقات النص فوق الكل.
-   - **الخلفية** بما يقرره التصميم: أشكال وتدرجات ترسمها في AniCraft، أو رسم أو صورة اختيرت في المرحلة 02، أو طبقات من
+   - **الخلفية** بما يقرره التصميم: أشكال وتدرجات ترسمها في AniCraft، أو رسم أو صورة اختيرت في المرحلتين 03 و04، أو طبقات من
      المساعد الاختياري `tools/backgrounds.py` (تدرج بحبيبات، وضوء، وظل أرضية، وذرات، بألوانك وقيمك؛ أكبر من الإطار لتتحرك الكاميرا دون
      حافة). أي صورة: `file.import_to_library` ثم `library.place {"bitmap": <id>, "x": 540, "y": 960}`.
    - `layer.new {"name": "N03-hourglass"}` باسم الحاجة.
@@ -118,7 +121,7 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
 | آخر المشهد | العنصر الذي يعبر إلى المشهد التالي يبقى في موضعه حتى آخر إطار، ليتصل القطع |
 
 - زمن القراءة يُحسب من الإطار الذي تكتمل فيه البطاقة شفافيةً وموضعًا، لا من بداية دخولها.
-- لا انتقال بين المشاهد هنا: القطع والذوبان في FilmCraft (المرحلة 05).
+- لا انتقال بين المشاهد هنا: القطع والذوبان في FilmCraft (المرحلة 08).
 
 ## 4. الجولات
 
@@ -132,7 +135,7 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
 ## 5. حركة جزء داخل الرسم (اختيارية)
 
 حين يقول وصف المشهد إن جزءًا يتحرك (ذراع ميزان تميل، يد تلوّح، صفحة تنقلب، عقرب يدور): `skills/anicraft-parts/SKILL.md`. الرسم
-يُفصل أجزاءً مسماة في VectorCraft (`skills/vectorcraft-editing/SKILL.md` §3 و§5) في المرحلة 02، ثم يُبنى هنا طبقةً لكل جزء. استيراد
+يُفصل أجزاءً مسماة في VectorCraft (`skills/vectorcraft-editing/SKILL.md` §3 و§5) في المرحلة 04، ثم يُبنى هنا طبقةً لكل جزء. استيراد
 الرسم كاملًا يسطّح أجزاءه، فلا يُحاول فصلها في AniCraft.
 
 ## 6. التصدير والفحص
@@ -144,12 +147,15 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
    للنهاية، وعدد الرسوم في المشهد (`rules/DESIGN.md` §5). التقرير يكتب لحظات الدخول (+) والخروج (−) التي رآها، فتُقارن بتسلسل الظهور. فشل واحد منها يعيد المشهد إلى الجولات، إلا إن كتبت
    بطاقته سببًا لظلام أو سكون أو فراغ مقصود، فيمر بـ`--allow <الفحص> --why "<السبب>"`.
 3. `python3 tools/media_check.py pair <video>/scenes/S02/frames <video>/scenes/S03/frames` مع المشهد الذي قبله: فشله يعني مظهرًا مكررًا.
-4. احفظ المشروع مرة أخيرة، واكتب في الحالة سطر المشهد في «تقدم المشاهد».
+4. `python3 tools/media_check.py preview <video> --scenes S03 --out <video>/scenes/S03/qa/preview.mp4`: المشهد صامتًا بنصف المقاس، للمراجعة
+   بالعين وللبوابة. وبعد آخر مشهد في المرحلة 07: `preview <video> --out <video>/renders/preview-v<k>.mp4` للمشاهد كلها متتابعة.
+   المعاينة ليست الريل: الريل يُجمَّع في FilmCraft (المرحلة 08).
+5. احفظ المشروع مرة أخيرة، واكتب في الحالة سطر المشهد في «تقدم المشاهد».
 
 ## 7. ما لا تفعله
 
 - لا تولّد المفاتيح أو المواضع بكود، ولا تكتب ملف `.anicraft` بيدك (`WORKFLOW.md` §3.2).
 - لا تكتب نصًا عربيًا بأداة النص في AniCraft (`rules/ARABIC-TEXT.md` §1)، ولا تكبّر بطاقة نص.
 - لا تحرّك بـffmpeg أو Pillow إن تعذّر AniCraft: توقف وقل أي أمر فشل (`WORKFLOW.md` §3.1).
-- لا تضع رسمًا لم يُعتمد في البوابة 2.
+- لا تضع رسمًا لم يُعتمد في البوابة 4 (أو البوابة 3 إن تُخطيت المرحلة 04).
 - لا تنسخ تصميم مشهد سابق أو كتاب سابق بدل أن تصمم من معنى المشهد.

@@ -1,7 +1,7 @@
 # سجل الرسوم المختارة
 
 `registry.jsonl`: سطر JSON لكل رسم اختير في ريل، يكتبه `tools/vectors.py pick --registry assets/registry.jsonl`، ويُبحث فيه بـ
-`tools/vectors.py lookup` قبل أي بحث جديد (`skills/vector-sourcing/SKILL.md` §1). يُرفع إلى المستودع بطلب دمج صغير بعد البوابة 2.
+`tools/vectors.py lookup` قبل أي بحث جديد (`skills/vector-sourcing/SKILL.md` §1). يُرفع إلى المستودع بطلب دمج صغير بعد البوابة 3 أو 4.
 
 | الحقل | ما فيه |
 |---|---|

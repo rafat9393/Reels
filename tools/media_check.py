@@ -4,8 +4,9 @@
   python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
   python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--out <qa folder>]
   python3 tools/media_check.py pair <video>/scenes/S02/frames <video>/scenes/S03/frames
+  python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5]
 
-seq   (stage 04, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
+seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
       real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
       hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §5), each a FAIL:
       dark (mean luma under 35), flat (one colour covers over 45% of the frame), empty (content in under 20% of
@@ -17,12 +18,15 @@ seq   (stage 04, skills/anicraft-reels/SKILL.md §6): the frame count, numbering
       --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
       a scene is built from several elements (rules/DESIGN.md §3).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
-video (stage 05, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
+video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
-pair  (stage 04, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
+pair  (stage 07, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
       frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
       their small greyscale copies at least 0.85).
+preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as a
+      silent H.264 file at half size, for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
+      which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
 FAIL exits 1. Needs Pillow (and numpy for the look checks and pair); video also needs ffprobe and ffmpeg.
 """
 from __future__ import annotations
@@ -322,7 +326,7 @@ def cmd_video(a):
             warns.append("WARN loudness: ffmpeg gave no reading")
         else:
             if abs(lufs + 14) > 1:
-                fails.append(f"FAIL loudness: {lufs} LUFS integrated, the target is -14 ±1 (stages/05-filmcraft/STAGE.md)")
+                fails.append(f"FAIL loudness: {lufs} LUFS integrated, the target is -14 ±1 (stages/08-filmcraft/STAGE.md)")
             if peak is not None and peak > -1:
                 fails.append(f"FAIL true peak: {peak} dBFS, keep it at -1 or below")
     else:
@@ -353,6 +357,38 @@ def cmd_video(a):
     sys.exit(1 if fails else 0)
 
 
+def cmd_preview(a):
+    import os
+    import shutil
+    root = Path(a.video).expanduser()
+    names = [n.strip() for n in a.scenes.split(",")] if a.scenes else sorted(
+        p.name for p in (root / "scenes").glob("S[0-9]*") if (p / "frames").is_dir())
+    if not names:
+        sys.exit(f"no scenes/S<nn>/frames under {root}")
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg not found")
+    out = Path(a.out).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    w, h = int(round(1080 * a.scale / 2) * 2), int(round(1920 * a.scale / 2) * 2)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        n, lines = 0, []
+        for name in names:
+            files = sorted((root / "scenes" / name / "frames").glob("*.png"))
+            if not files:
+                sys.exit(f"FAIL {name}: no PNG frames")
+            for f in files:
+                n += 1
+                os.symlink(f.resolve(), Path(tmp) / f"{n:07d}.png")
+            lines.append(f"{name}: {len(files)} frames, {len(files) / 30:.2f} s")
+        cmd = ["ffmpeg", "-v", "error", "-y", "-framerate", "30", "-i", str(Path(tmp) / "%07d.png"),
+               "-vf", f"scale={w}:{h}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23", "-an", str(out)]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f"FAIL ffmpeg: {r.stderr.strip()[-400:]}")
+    print("\n".join(lines))
+    print(f"preview {out}: {n} frames, {n / 30:.2f} s, {w}x{h}, silent. A review aid, not the reel (stage 08 is FilmCraft).")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -369,6 +405,10 @@ def main():
     p.add_argument("a"); p.add_argument("b"); p.set_defaults(fn=cmd_pair)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out"); p.set_defaults(fn=cmd_video)
+    p = sub.add_parser("preview")
+    p.add_argument("video", help="the video folder (scenes/S<nn>/frames inside it)")
+    p.add_argument("--out", required=True); p.add_argument("--scenes", help="comma-separated, default every scene in order")
+    p.add_argument("--scale", type=float, default=0.5); p.set_defaults(fn=cmd_preview)
     a = ap.parse_args()
     a.fn(a)
 
