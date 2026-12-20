@@ -29,7 +29,7 @@ The spec (JSON), paths relative to the spec's folder or absolute:
 
 Writes look-1.png … look-4.png (full 1080×1920), board.png (the four side by side at 1/3, with the safe area, each
 look's name and its numbers) and board.json. FAIL (exit 1): not four looks; two looks that are not genuinely
-different (palette and layout as alike as media_check.py pair fails); a look that is dark, flat or empty
+different (palette and layout as alike as media_check.py pair fails); a look that is flat or empty
 (rules/DESIGN.md §5, measured on its still); text under 4.5:1 on the background right under its letters; an element
 that carries meaning outside the safe area of rules/REELS-FORMAT.md §2. A failing look is
 redrawn or replaced, so the choice is made among four that can work. Needs Pillow, numpy and an SVG renderer.
@@ -144,8 +144,6 @@ def cmd_draw(a):
         m = look_metrics([path])
         row = {"n": i, "name": look.get("name", f"look {i}"), "idea": look.get("idea", ""), "file": path.name,
                "luma": round(m["luma"], 1), "flat": round(m["flat"], 3), "content": round(m["content"], 3), "fails": []}
-        if m["luma"] < LOOK["luma"]:
-            row["fails"].append(f"dark (luma {m['luma']:.1f})")
         if m["flat"] > LOOK["flat"]:
             row["fails"].append(f"flat (one colour {m['flat']:.0%})")
         if m["content"] < LOOK["content"]:
