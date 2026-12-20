@@ -30,7 +30,7 @@ and his timing file sets when each line shows (rules/ARABIC-TEXT.md §5, tools/v
 WARN (guideline, shown at the gate): hedges in the summary (قد، احتمال، خطر، تشير، نحو…) with fewer of them in the script
 (each claim keeps its source's caution, SKILL.md S17; the report lists them to check line by line), nothing leaving before the end of a scene over 4 s, no sound on any moment of
 a scene, shadda or tanween present, more than one
-{keyword} in a line, "..." quotes instead of « », a declared word count that differs from the counted one. {word} marks the keyword and // a forced line break
+{keyword} in a line, a line over 12 words (about 4 s spoken, SKILL.md S22), "..." quotes instead of « », a declared word count that differs from the counted one. {word} marks the keyword and // a forced line break
 (tools/text_cards.py): both are left out before counting and comparing.
 """
 import argparse
@@ -50,6 +50,7 @@ TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at mo
 # SKILL.md S19 (Rafat, 2026-12-20): the whole script is 180-210 words, the room a fast voice-over has in a 60-90 s reel
 # (180 words at 180 a minute is 60 s; 210 words fit within 90 s because Rafat trims breaths and pauses from his recording).
 WORDS_MIN, WORDS_MAX = 180, 210
+LINE_WORDS_WARN = 12   # SKILL.md S22: about 4 s of fast speech; split a longer line into lines that each stand alone
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
 TANWEEN = re.compile("[\u064b\u064c\u064d]")
@@ -226,6 +227,8 @@ def main():
             F("ids", f"{lid}: type {typ!r} is not نص or اقتباس")
         n = count_words(line)
         info[lid] = n
+        if n > LINE_WORDS_WARN:
+            W(f"{lid}: {n} words, about {n / 3:.0f} s spoken; a line is spoken in about 4 s at most: split it into lines that each stand alone (SKILL.md S22)")
         if len(c) >= 5:
             dw = western(c[4])
             if re.fullmatch(r"\d+", dw) and int(dw) != n:
@@ -266,7 +269,7 @@ def main():
     report.append(f"hedges in the summary: {hs} ({'، '.join(found) or '-'}); in the script: {hl}")
     if hs and hl < hs / 2:
         W(f"the summary has {hs} hedges and the script {hl}: check every claim keeps its source's caution "
-          "(«يرفع احتمال» not «يرفع»; SKILL.md S17)")
+          "(SKILL.md S17)")
 
     if a.scenes:
         srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")]
