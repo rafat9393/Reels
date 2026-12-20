@@ -48,7 +48,7 @@ TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
 TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, from the start of its spoken cue
 # SKILL.md S19 (Rafat, 2026-12-20): the whole script is 180-210 words, the room a fast voice-over has in a 60-90 s reel
-# (180 words at 180 a minute is 60 s; 210 words leave room for pauses within 90 s).
+# (180 words at 180 a minute is 60 s; 210 words fit within 90 s because Rafat trims breaths and pauses from his recording).
 WORDS_MIN, WORDS_MAX = 180, 210
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
