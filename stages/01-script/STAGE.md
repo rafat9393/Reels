@@ -4,7 +4,7 @@
 
 - **المهارة (إلزامية):** `skills/script-and-scenes/SKILL.md`، ومنها قائمة «اقرأ قبل البدء».
 - **القوالب:** `stages/01-script/script-template.md`، و`stages/01-script/scenes-template.md`.
-- **أداة الفحص:** `tools/script_check.py`.
+- **أداة الفحص:** `tools/script_check.py` (ومنها: حاجتان على الأقل في كل مشهد، وتسلسل ظهور لكل مشهد).
 - **الجولات:** جولتان على الأقل (`rules/ROUNDS.md`: انظر، قارن، أصلح، وانظر من جديد). يُقرأ الاسكربت مشهدًا مشهدًا كما سيظهر، ويُقارن سطرًا بسطر بملف `source/summary.txt`.
 - **مجلد العمل:** `~/reels/videos/<video-id>/` بعد فحصه (`WORKFLOW.md` §2.1)، والمخرجات في `script/`.
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 01`): بايثون 3.9 أو أحدث، وقراءة مجلد الفيديو على Drive والكتابة فيه.

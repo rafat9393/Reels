@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
 STAGES = {"00": ["python"], "01": ["python"], "02": ["python", "svg", "pillow", "libraries", "git"],
-          "03": ["pillow", "fonts"], "04": ["anicraft", "pillow", "svg", "numpy"], "05": ["filmcraft", "ffmpeg"], "06": ["ffmpeg"]}
+          "03": ["pillow", "fonts"], "04": ["anicraft", "pillow", "svg", "numpy"], "05": ["filmcraft", "ffmpeg", "numpy"], "06": ["ffmpeg"]}
 ORDER = ["python", "git", "pillow", "numpy", "svg", "fonts", "libraries", "anicraft", "filmcraft", "ffmpeg"]
 
 
@@ -64,7 +64,7 @@ def check(tool, root):
         if not features.check("raqm"):
             return False, f"Pillow {__version__} without libraqm: Arabic would be unjoined"
         return True, f"Pillow {__version__} with raqm {features.version('raqm')}"
-    if tool == "numpy":  # tools/backgrounds.py and the look checks of tools/media_check.py seq
+    if tool == "numpy":  # tools/backgrounds.py, the look checks of tools/media_check.py seq, and tools/sfx.py
         try:
             import numpy  # type: ignore
         except ImportError:

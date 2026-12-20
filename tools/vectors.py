@@ -13,7 +13,8 @@ draws and records: the choice is made by looking at the preview sheet.
 
   # one need = one folder in the video folder
   python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
-      --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--online] [--per-lib 4] [--max 24]
+      --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--per-lib 4] [--max 30] \
+      [--local-only --why "<reason>"]   # the web is searched by default
   python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
       [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg]
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
@@ -22,9 +23,14 @@ draws and records: the choice is made by looking at the preview sheet.
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
       [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gate 2
 
-Local libraries: tools/libraries.json. Online sources (Iconify, Openverse, Wikimedia Commons)
-are tried only with --online and only when the network reaches them; a source that fails is reported, never
-skipped silently. Every candidate carries its source and its upstream path or page.
+Local libraries: tools/libraries.json. The web (Iconify, Openverse, Wikimedia Commons) is searched with them on every
+search; --local-only skips it only with a written reason, and a web source that fails is reported, never skipped
+silently. Candidates are taken in turn from each source, so no library crowds out the others. Every candidate
+carries its source and its upstream path or page. The sheet labels each candidate with its detail (shapes and
+colours in the SVG): the pick goes by quality, not by simplicity (skills/vector-sourcing/SKILL.md §5).
+board also checks the reel's picks (board-check.txt, exit 1 on FAIL): all picks from one source, or a need searched
+without the web and without a reason, FAIL; one source with over 60% of the picks, a need whose candidates came from
+fewer than 3 sources, or a web search that failed everywhere, WARN.
 SVG rendering needs cairosvg (pip) or rsvg-convert; Pillow draws the sheet.
 """
 from __future__ import annotations
@@ -351,7 +357,10 @@ def cmd_search(a):
     else:
         report.append(f"local index missing ({idx}); run fetch-libs and index")
 
-    if a.online:
+    if a.local_only and not (a.why and len(a.why.split()) >= 3):
+        die("--local-only needs --why with the reason the web is left out of this need")
+    web = f"skipped: {a.why}" if a.local_only else "tried"
+    if not a.local_only:
         for label, fn in (("iconify", online_iconify), ("openverse", online_openverse), ("wikimedia", online_wikimedia)):
             try:
                 res = fn(terms, a.per_lib)
@@ -360,7 +369,13 @@ def cmd_search(a):
             except Exception as e:  # noqa: BLE001 - every failure is reported by name
                 report.append(f"{label}: FAILED ({type(e).__name__}: {e})")
 
-    kept = found
+    # in turn from each source (the best hit of every source first), so the first libraries never crowd out the rest
+    by_src: dict[str, list[dict]] = {}
+    for c in found:
+        by_src.setdefault(c["source"], []).append(c)
+    kept = []
+    for i in range(max((len(v) for v in by_src.values()), default=0)):
+        kept += [v[i] for v in by_src.values() if i < len(v)]
     kept = kept[: a.max]
     for i, c in enumerate(kept, 1):
         safe = re.sub(r"[^\w.-]+", "_", f"{c['source']}-{c['id']}")[:80]
@@ -377,7 +392,7 @@ def cmd_search(a):
         except Exception as e:  # noqa: BLE001
             c["n"], c["error"] = i, f"{type(e).__name__}: {e}"
     meta = {"need": a.need, "meaning": a.meaning, "terms": terms, "searched": dt.date.today().isoformat(),
-            "report": report, "candidates": kept}
+            "web": web, "report": report, "candidates": kept}
     (out / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n".join(report))
     for c in kept:
@@ -439,6 +454,14 @@ def render_svg(path: Path, px: int, ink: str | None):
     return im
 
 
+def detail(path: Path) -> tuple[int, int]:
+    """Shapes and colours drawn in an SVG: a rough measure of how finished it is, printed under each candidate."""
+    t = path.read_text(encoding="utf-8", errors="replace")
+    shapes = len(re.findall(r"<(?:path|circle|ellipse|rect|polygon|polyline|line)\b", t))
+    colours = {c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", t)}
+    return shapes, len(colours) + len(re.findall(r"<(?:linear|radial)Gradient\b", t))
+
+
 def cmd_preview(a):
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     d = Path(a.dir).expanduser()
@@ -474,7 +497,8 @@ def cmd_preview(a):
             dr.text((x0, 32), f"cannot draw: {type(e).__name__}"[:34], fill="#FF7A7A", font=font)
             print(f"preview: candidate {c['n']} cannot be drawn ({type(e).__name__}: {e}); leave it out")
             continue
-        dr.text((x0, 8), lab, fill="#F6C927", font=font)
+        sh, co = detail(d / c["candidate"])
+        dr.text((x0, 8), f"{lab}  ·  {sh} shapes, {co} colours", fill="#F6C927", font=font)
         dr.text((x0, 32), (c["name"] or c["id"])[:34], fill="#FFFDF9", font=font)
         y = label_h
         # 1. phone frame at 1/3 scale, with the safe area of rules/REELS-FORMAT.md §2
@@ -530,7 +554,8 @@ def cmd_pick(a):
     shutil.copyfile(d / c["candidate"], d / "chosen.svg")
     rec = {"need": meta["need"], "meaning": meta["meaning"], "terms": meta["terms"], "picked": dt.date.today().isoformat(),
            "why": a.why, "rejected": a.rejected, "source": c["source"], "id": c["id"], "name": c["name"], "style": c["style"],
-           "page": c.get("page", ""), "commit": c.get("commit", ""), "file": "chosen.svg"}
+           "page": c.get("page", ""), "commit": c.get("commit", ""), "file": "chosen.svg",
+           "web": meta.get("web", "not recorded"), "sources_seen": sorted({x["source"] for x in by_n.values()})}
     (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
     if a.registry:
         reg = Path(a.registry)
@@ -567,7 +592,37 @@ def cmd_board(a):
         dr.text((x0, y0 + cell + 8), (rec["name"] or rec["id"])[:30], fill="#FFFDF9", font=font)
     out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
     sheet.save(out)
-    print(f"board: {out} ({len(picks)} picks)")
+    # the reel's picks: quality across libraries and the web, not the first library's simplest drawings
+    fails, warns = [], []
+    srcs = [rec["source"] for _, rec in picks]
+    top = max(set(srcs), key=srcs.count)
+    if len(picks) >= 3 and len(set(srcs)) == 1:
+        fails.append(f"FAIL one library: all {len(picks)} picks come from {top}; search every library and the web and "
+                     "pick the best drawing for each need (skills/vector-sourcing/SKILL.md §5)")
+    elif len(picks) >= 3 and srcs.count(top) / len(picks) > 0.6:
+        warns.append(f"WARN {top}: {srcs.count(top)} of {len(picks)} picks; check each won on quality, not on habit")
+    web_failed = 0
+    for p, rec in picks:
+        meta = json.loads((p.parent / "candidates.json").read_text(encoding="utf-8")) if (p.parent / "candidates.json").is_file() else {}
+        web = meta.get("web", "")
+        if web != "tried" and not web.startswith("skipped:"):
+            fails.append(f"FAIL {rec['need']}: searched without the web; search again (the web is on by default)")
+        elif web == "tried":
+            lines = [r for r in meta.get("report", []) if r.split(":")[0] in ("iconify", "openverse", "wikimedia")]
+            if lines and all("FAILED" in r for r in lines):
+                web_failed += 1
+        seen = {c["source"] for c in meta.get("candidates", []) if "candidate" in c}
+        if seen and len(seen) < 3:
+            warns.append(f"WARN {rec['need']}: candidates from {len(seen)} source(s) only ({', '.join(sorted(seen))}); "
+                         "try other words to reach more libraries")
+    if web_failed:
+        warns.append(f"WARN web: every web source failed for {web_failed} need(s); say so at gate 2")
+    rep = [f"board: {out} ({len(picks)} picks from {len(set(srcs))} source(s): "
+           + ", ".join(f"{s} {srcs.count(s)}" for s in sorted(set(srcs))) + ")", *fails, *warns,
+           f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
+    (out.parent / "board-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
+    print("\n".join(rep))
+    sys.exit(1 if fails else 0)
 
 
 def cmd_lookup(a):
@@ -598,8 +653,10 @@ def main():
     p = sub.add_parser("search")
     p.add_argument("--root", default="~/reels"); p.add_argument("--out", required=True); p.add_argument("--need", required=True)
     p.add_argument("--meaning", required=True); p.add_argument("--q", required=True); p.add_argument("--libs")
-    p.add_argument("--online", action="store_true"); p.add_argument("--per-lib", type=int, default=4)
-    p.add_argument("--max", type=int, default=24); p.set_defaults(fn=cmd_search)
+    p.add_argument("--local-only", action="store_true", help="leave the web out of this need; needs --why")
+    p.add_argument("--why", help="the reason for --local-only")
+    p.add_argument("--per-lib", type=int, default=4)
+    p.add_argument("--max", type=int, default=30); p.set_defaults(fn=cmd_search)
     p = sub.add_parser("preview")
     p.add_argument("--dir", required=True); p.add_argument("--size", type=int, default=480)
     p.add_argument("--surface", default="#241A3A"); p.add_argument("--alt"); p.add_argument("--ink", default="#FFFDF9")

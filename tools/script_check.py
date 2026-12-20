@@ -20,7 +20,12 @@ FAIL (binding, exit code 1):
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
   scenes      a line in no scene or in two, a scene whose reading holds exceed its length,
               a reel outside 60–90 seconds (rules/REELS-FORMAT.md §1)
-WARN (guideline, shown at the gate): shadda or tanween present, a scene outside 3–15 s, under 20% of a scene left
+  elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
+  staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
+              word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
+              or everything entering in the first 0.5 s (rules/DESIGN.md §4)
+WARN (guideline, shown at the gate): nothing leaving before the end of a scene over 4 s, no sound on any moment of
+a scene, shadda or tanween present, a scene outside 3–15 s, under 20% of a scene left
 for picture alone, a hook scene longer than 4 s or whose first line needs more than 3 s to read, more than one
 {keyword} in a line, "..." quotes instead of « », a declared word count or hold that differs from the computed one.
 Holds are 0.5 + 0.45 × words seconds (rules/ARABIC-TEXT.md §5). {word} marks the keyword and // a forced line break
@@ -113,6 +118,59 @@ def expand(spec, order):
         else:
             out.append(part)
     return out
+
+
+ITEM = re.compile(r"\b(N\d{2,3}|L\d{2}-\d{2})\b")
+
+
+def stage_cards(text, scenes, F, W, report):
+    """The scene cards (### S01: ...): their vector needs (| N01 | ...) and staging table (| 1.6 | N02 | | ... |)."""
+    parts = re.split(r"^###\s+(S\d{2,3})\b.*$", text, flags=re.M)
+    cards = dict(zip(parts[1::2], parts[2::2]))
+    report.append("\n| scene | needs | moments | first entrance after 0.5 s | exits before the end |\n|---|---|---|---|---|")
+    for sid, (lines, dur) in scenes.items():
+        body = cards.get(sid)
+        if body is None:
+            F("staging", f"{sid}: no scene card (### {sid}: ...)")
+            continue
+        rows = [cells(r) for r in body.splitlines() if r.strip().startswith("|")]
+        needs = {c[0] for c in rows if re.fullmatch(r"N\d{2,3}", c[0])}
+        moments = [c for c in rows if len(c) >= 3 and re.fullmatch(r"\d+(\.\d+)?", western(c[0]))]
+        try:
+            dur = float(western(dur))
+        except ValueError:
+            dur = 0.0
+        if len(needs) < 2:
+            F("elements", f"{sid}: {len(needs)} vector need(s); a scene is built from several elements: what carries the "
+                          "idea, what supports it, where it happens (rules/DESIGN.md §3)")
+        if not moments:
+            F("staging", f"{sid}: no staging table (time | enters | leaves | with which word or moment | sound)")
+            report.append(f"| {sid} | {len(needs)} | 0 | – | – |")
+            continue
+        enters, leaves, sound = {}, {}, False
+        for c in moments:
+            t = float(western(c[0]))
+            if t > dur + 0.01:
+                F("staging", f"{sid}: a moment at {t:g} s, after the scene's {dur:g} s")
+            for it in ITEM.findall(c[1]):
+                enters.setdefault(it, t)
+            for it in ITEM.findall(c[2]) if len(c) > 2 else []:
+                leaves.setdefault(it, t)
+            if len(c) > 4 and c[4].strip("-– "):
+                sound = True
+        for it in sorted(needs | set(lines)):
+            if it not in enters:
+                F("staging", f"{sid}: {it} never enters in the staging table")
+        late = any(t > 0.5 for t in enters.values())
+        early_exit = any(t < dur - 0.05 for t in leaves.values())
+        if enters and not late:
+            F("staging", f"{sid}: everything enters in the first 0.5 s and stays; bring lines and elements in during the "
+                         "scene, in the order of its words (rules/DESIGN.md §4)")
+        if dur > 4 and not early_exit:
+            W(f"{sid}: nothing leaves before the end of the scene (rules/DESIGN.md §4)")
+        if not sound:
+            W(f"{sid}: no sound on any moment of the scene (skills/filmcraft-assembly/SKILL.md §4)")
+        report.append(f"| {sid} | {len(needs)} | {len(moments)} | {'yes' if late else 'no'} | {'yes' if early_exit else 'no'} |")
 
 
 def main():
@@ -248,6 +306,8 @@ def main():
         for i in order:
             if i not in owner:
                 F("scenes", f"{i}: in no scene")
+        stage_cards(Path(a.scenes).read_text(encoding="utf-8"), {c[0]: (expand(c[2], order) or [], c[3]) for c in srows
+                                                                   if len(c) >= 4}, F, W, report)
         report.insert(1, f"reel length from the scene table: {video:g} s")
         if not VIDEO_MIN <= video <= VIDEO_MAX:
             F("scenes", f"the reel is {video:g} s; a reel is 60–90 s (rules/REELS-FORMAT.md §1)")

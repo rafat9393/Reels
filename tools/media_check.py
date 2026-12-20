@@ -9,11 +9,16 @@ seq   (stage 04, skills/anicraft-reels/SKILL.md §6): the frame count, numbering
       real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
       hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §5), each a FAIL:
       dark (mean luma under 35), flat (one colour covers over 45% of the frame), empty (content in under 20% of
-      the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change).
-      --allow dark|flat|empty|static with --why "<the scene card's reason>" turns one of them into a WARN.
+      the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
+      all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
+      on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
+      Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
+      --allow dark|flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
+      --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
+      a scene is built from several elements (rules/DESIGN.md §3).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
 video (stage 05, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
-      AAC audio, integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP when there is sound. Writes contact.png:
+      an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
 pair  (stage 04, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
       frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
@@ -38,6 +43,56 @@ SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
 # empty or still on a phone. Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
 # change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
 LOOK = {"luma": 35.0, "flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
+# rules/DESIGN.md §4-§5: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
+# text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
+# scene where five elements enter and leave with the words (5 moments).
+STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "gap_s": 3.0, "start_s": 0.4}
+
+
+def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
+    """Moments where something enters (+) or leaves (-) the frame: a 16 x 9 grid of cells with real detail on a
+    blurred quarter-size copy (the blur hides drifting particles), sampled every 3 frames. A cell that switches and
+    holds the new state for half a second is a change; changes within 0.4 s are one moment, which counts when the
+    cells turning on and those turning off differ by 2 or more (a swing or a sway turns as many on as off)."""
+    import numpy as np
+    step = 3
+    idx = list(range(0, len(files), step))
+    occ = []
+    for i in idx:
+        with Image.open(files[i]) as im:
+            g = im.convert("L").resize((270, 480), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2.5))
+        occ.append(np.asarray(g, np.float32).reshape(16, 30, 9, 30).std(axis=(1, 3)) > STAGE["cell_std"])
+    occ = np.array(occ)
+    n, T = max(1, round(STAGE["hold_s"] * fps / step)), len(idx)
+    changes = []
+    for r in range(16):
+        for c in range(9):
+            s, state = occ[:, r, c], occ[0, r, c]
+            for k in range(1, T - n + 1):
+                if s[k] != state and (s[k:k + n] == s[k]).all():
+                    changes.append((idx[k] / fps, 1 if s[k] else -1))
+                    state = s[k]
+    changes.sort()
+    groups: list[list[tuple[float, int]]] = []
+    for t, d in changes:
+        if groups and t - groups[-1][-1][0] <= STAGE["cluster_s"]:
+            groups[-1].append((t, d))
+        else:
+            groups.append([(t, d)])
+    return [(round(g[0][0], 2), sum(d for _, d in g)) for g in groups if abs(sum(d for _, d in g)) >= STAGE["net_cells"]]
+
+
+def vectors_placed(calls: Path) -> set[str]:
+    """Library vectors (vectors/N<nn>/...) the scene imported, read from the AniCraft call log."""
+    found = set()
+    for line in calls.read_text(encoding="utf-8").splitlines():
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if e.get("event") == "call" and not e.get("isError"):
+            found |= set(re.findall(r"vectors/(N\d+)/", json.dumps(e.get("arguments", {}), ensure_ascii=False)))
+    return found
 
 
 def look_metrics(files: list[Path]) -> dict:
@@ -136,6 +191,20 @@ def cmd_seq(a):
         if look["content"] < LOOK["content"]:
             found.append(("empty", f"content covers {look['content']:.0%} of the frame, under {LOOK['content']:.0%}: "
                                    "the frame is mostly empty (rules/DESIGN.md §3)"))
+        events = staging(files)
+        look["events"] = events
+        later = [t for t, _ in events if t > STAGE["start_s"]]
+        if len(later) < STAGE["min_events"]:
+            found.append(("all-on", f"{len(later)} moment(s) after the first {STAGE['start_s']} s where an element or a "
+                                    "line enters or leaves: everything stays on screen from start to end. Bring text and "
+                                    "elements in and out during the scene, in the order of its words (rules/DESIGN.md §4)"))
+        dur = len(files) / 30
+        marks = [0.0, *[t for t, _ in events], dur]
+        gap = max(b - a for a, b in zip(marks, marks[1:]))
+        if gap > STAGE["gap_s"]:
+            warns.append(f"WARN gap: {gap:.1f} s without an element entering or leaving (rules/REELS-FORMAT.md §3)")
+        if dur > 4 and not any(d < 0 for _, d in events):
+            warns.append("WARN exits: nothing leaves the frame during the scene (rules/DESIGN.md §4)")
         if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
             found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
                                     f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
@@ -145,6 +214,11 @@ def cmd_seq(a):
                 warns.append(f"WARN {key} (allowed: {a.why}): {msg}")
             else:
                 fails.append(f"FAIL {key}: {msg}")
+    if a.calls:
+        placed = vectors_placed(Path(a.calls).expanduser())
+        if len(placed) < 2:
+            fails.append(f"FAIL elements: the scene imports {len(placed)} library vector(s) ({', '.join(sorted(placed)) or 'none'}); "
+                         "a scene is built from several elements (rules/DESIGN.md §3)")
     o = out_dir(a, d.parent / "qa")
     picks = [files[round(i * (len(files) - 1) / 7)] for i in range(8)] if len(files) >= 8 else files
     tw, th = want[0] // 6, want[1] // 6
@@ -160,6 +234,7 @@ def cmd_seq(a):
     if look:
         rep.append(f"look: luma {look['luma']:.1f}, largest colour {look['flat']:.0%}, content {look['content']:.0%}, "
                    f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}")
+        rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
     rep += [*fails, *warns,
            f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
     print("\n".join(rep))
@@ -251,7 +326,8 @@ def cmd_video(a):
             if peak is not None and peak > -1:
                 fails.append(f"FAIL true peak: {peak} dBFS, keep it at -1 or below")
     else:
-        warns.append("WARN no audio stream: a silent reel is allowed; say so at the gate")
+        fails.append("FAIL audio: no audio stream; a reel has music and sound effects (rules/REELS-FORMAT.md §1, "
+                     "skills/filmcraft-assembly/SKILL.md §4)")
     o = out_dir(a, f.parent / "qa")
     times = [t for t in range(0, int(dur), 5)] or [0]
     tw, th = 216, 384
@@ -284,9 +360,10 @@ def main():
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
     p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["dark", "flat", "empty", "static"],
+    p.add_argument("--allow", action="append", choices=["dark", "flat", "empty", "static", "all-on"],
                    help="turn one look check into a warning; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
+    p.add_argument("--calls", help="the scene's AniCraft call log: FAIL under 2 imported library vectors")
     p.set_defaults(fn=cmd_seq)
     p = sub.add_parser("pair")
     p.add_argument("a"); p.add_argument("b"); p.set_defaults(fn=cmd_pair)
