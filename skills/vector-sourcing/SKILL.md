@@ -1,12 +1,13 @@
 ---
 name: vector-sourcing
-description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and the web (Iconify, Openverse, Wikimedia Commons) on every search; draws every candidate on the 9:16 frame at its real size; picks by quality, from whichever source gives the best drawing; records the pick with its source. Stage 02 of WORKFLOW.md, before gate 2.
+description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and the web (Iconify, Openverse, Wikimedia Commons) on every search; draws every candidate on the 9:16 frame at its real size; picks by quality, from whichever source gives the best drawing; per need decides use as-is, edit in VectorCraft, or draw from scratch last, one need per step; records the pick with its source. Stage 02 of WORKFLOW.md, before gate 2.
 ---
 
 # اختيار الرسوم من المكتبات المفتوحة (المرحلة 02)
 
-كل رسم يأتي من المكتبات المفتوحة. الطريقة خمس خطوات: السجل أولًا، ثم سطر الحاجة، ثم مرشحون من مصادر متعددة، ثم معاينة فعلية،
-ثم قرار مكتوب.
+كل رسم يبدأ من المكتبات المفتوحة والويب. الطريقة: السجل أولًا، ثم سطر الحاجة، ثم مرشحون من مصادر متعددة، ثم معاينة فعلية، ثم
+قرار لكل حاجة: يُستعمل كما هو، أو يُعدَّل في VectorCraft، أو يُرسم فيه من الصفر آخرًا (§5.1)، ثم اختيار مكتوب. **حاجة واحدة في كل
+خطوة**: لا يُعدَّل رسمان ولا يُرسمان معًا.
 
 **الجودة أولًا** (رافت، 2026-12-20): في تجربة سابقة اختار المنفذ الأبسط، وكل الرسوم من مكتبة واحدة، ولم يبحث في الويب. الرسم يُختار
 لأنه الأجود لمعناه: أوضح وأتقن وأغنى تعبيرًا وأجمل على الهاتف، من أي مكتبة أو موقع أعطاه. البحث يشمل المكتبات كلها والويب في كل
@@ -105,11 +106,34 @@ python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface 
 
 1. **المعنى أولًا**: هل يقول «الوقت ينفد» أم «ساعة» فقط؟ الرمل الذي يسقط أقرب من ساعة الحائط.
 2. **الانسجام**: الأسلوب نفسه وسُمك الخط نفسه مع ما اختير للمشهد وللريل.
-3. **الحركة المقصودة**: إن كان الرسم سيتحول من داخله (رمل يسقط، عقرب يدور)، فهل الجزء مجموعة منفصلة في SVG؟ افتح الملف وانظر
-   (`skills/anicraft-reels/SKILL.md` §5).
+3. **الحركة المقصودة**: إن كان جزء من الرسم سيتحرك (ذراع ميزان، يد، صفحة)، فالأجزاء تُفصل وتُسمّى في VectorCraft (§5.1)، ثم
+   تتحرك في AniCraft (`skills/anicraft-parts/SKILL.md`). الرسم الذي تتضح أجزاؤه أسهل فصلًا.
 4. **الجودة**: الأتقن والأغنى تعبيرًا والأجمل بحجمه على الهاتف، لا الأبسط. ورقة المعاينة تكتب فوق كل مرشح عدد أشكاله وألوانه، دليلًا
    على تفاصيله؛ الرقم الأكبر ليس أفضل دائمًا، لكن الأيقونة الخطية العارية نادرًا ما تفوز على رسم ملون متقن لمعنى المشهد.
 5. **التنوع**: لا تأتي رسوم الريل كلها من مكتبة واحدة إلا إن كانت الأجود في كل حاجة، وسبب ذلك مكتوب في كل `pick.json`.
+
+## 5.1 كما هو، أو تعديل، أو رسم
+
+بعد النظر في ورقة المعاينة، لكل حاجة قرار واحد (رافت، 2026-12-20):
+
+| القرار | متى |
+|---|---|
+| **كما هو** | رسم جيد يقول المعنى، وينسجم، ولا يحتاج جزءًا يتحرك من داخله. هذا الأصل |
+| **تعديل في VectorCraft** | رسم قريب يحتاج ألوان الريل، أو حذف جزء أو إضافته، أو دمجه برسم آخر، أو فصل أجزائه لتتحرك |
+| **رسم من الصفر في VectorCraft** | لم يقترب منه أي مرشح، وجُرّب التعديل والدمج. آخر الطرق |
+
+- التعديل والرسم: `skills/vectorcraft-editing/SKILL.md`، **لحاجة واحدة في كل خطوة**: تُفتح وتُعدَّل وتُصدَّر وتُفحص وتُعاين وتُختار، ثم التالية.
+- الناتج يدخل ورقة المعاينة نفسها مرشحًا جديدًا، ويُختار فقط إن كان الأجود:
+
+```bash
+python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
+    --how edited --from 4 --note "ألوان الريل، وذراع الميزان مجموعة منفصلة بمحورها"
+python3 tools/vectors.py preview --dir <video>/vectors/N03 ...
+```
+
+  `add` يرفض SVG ليس بجانبه ملف `.vectorcraft` (إثبات أنه صُنع في VectorCraft)، ويطلب `--from` للتعديل.
+- رسم بأجزاء تتحرك: `vector_rig_check.py --sheet --split` قبل `add` (`skills/vectorcraft-editing/SKILL.md` §5).
+- `vectors.py board` ينبّه إن رُسم أكثر من نصف رسوم الريل من الصفر: المكتبات أولًا.
 
 ## 6. القرار المكتوب
 
@@ -155,6 +179,8 @@ python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.pn
 - [ ] بُحث في السجل قبل أي بحث جديد.
 - [ ] لكل حاجة 3 كلمات بحث على الأقل، ومرشحون من كل مكتبة فيها نتيجة ومن الويب، والمصادر الفاشلة مذكورة.
 - [ ] كل اختيار فاز بالجودة لا بالبساطة، و`vectors.py board` بلا فشل.
+- [ ] لكل حاجة قرار مكتوب (كما هو، أو تعديل، أو رسم)، وكل تعديل أو رسم حاجة واحدة في خطوته، وبجانبه `.vectorcraft` وسجل نداءاته.
+- [ ] كل رسم بأجزاء تتحرك مر `vector_rig_check.py --split`.
 - [ ] ورقة معاينة لكل حاجة بالحجم والسطح الحقيقيين، ومع جيرانها في المشهد.
 - [ ] كل اختيار نجح في بوابات §5، و`why` و`rejected` مكتوبان.
 - [ ] لوحة البوابة 2 بأسلوب واحد عبر الريل، نُظر إليها بجانب مرجع الشكل.
