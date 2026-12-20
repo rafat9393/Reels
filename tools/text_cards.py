@@ -13,7 +13,8 @@ Script rows are read as in tools/script_check.py:   | L01-03 | السطر {ال�
   //       a forced line break at a phrase boundary; otherwise a line that does not fit the safe width is broken
            in two at the most balanced word boundary, never leaving one word alone
 
---type word|letter also writes <out>/<line-id>.type/01.png, 02.png…: the line typed word by word or letter by letter,
+Every line enters typed (rules/ARABIC-TEXT.md §6), so it also writes <out>/<line-id>.type/01.png, 02.png…: the line
+typed word by word (--type word, the default) or letter by letter (--type letter),
 each step shaped whole on the card's canvas (the letters already typed never move; the last letter takes its final
 form until the next one joins it, as typing does), the last step equal to the card (rules/ARABIC-TEXT.md §6).
 
@@ -219,8 +220,9 @@ def main():
     ap.add_argument("--accent", default="#F6C927")
     ap.add_argument("--align", choices=["center", "right"], default="center")
     ap.add_argument("--only", help="comma-separated line ids")
-    ap.add_argument("--type", choices=["word", "letter"],
-                    help="also write typewriter steps: <id>.type/NN.png, each the line typed so far, shaped whole")
+    ap.add_argument("--type", choices=["word", "letter"], default="word",
+                    help="typewriter steps, <id>.type/NN.png, each the line typed so far, shaped whole (every line enters "
+                         "typed: rules/ARABIC-TEXT.md §6)")
     a = ap.parse_args()
     if not features.check("raqm"):
         die("Pillow without libraqm: Arabic would come out unjoined (rules/ARABIC-TEXT.md §1)")
