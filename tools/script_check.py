@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the script and the scene descriptions of stage 01 before gate 1: WORKFLOW.md §3 and
+"""Check the script (stage 01, before gate 1, without --scenes) and the scene descriptions (stage 02, before gate 2): WORKFLOW.md §3 and
 skills/script-and-scenes/SKILL.md §2.
 The summary, the script and the report stay outside the repository (in the video folder). Standard library only, so it
 also runs in a plain Python sandbox (Gemini web code execution) from this one file.
@@ -18,17 +18,17 @@ FAIL (binding, exit code 1):
   number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
               Numbers written as words and facts without numbers are checked by reading, not by this tool
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
-  scenes      a line in no scene or in two, a scene whose reading holds exceed its length,
+  scenes      lines whose reading holds add up to more than 90 s (checked without --scenes too, stage 01),
+              a line in no scene or in two, a scene whose reading holds exceed its length,
               a reel outside 60–90 seconds (rules/REELS-FORMAT.md §1)
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s (rules/DESIGN.md §4)
 WARN (guideline, shown at the gate): nothing leaving before the end of a scene over 4 s, no sound on any moment of
-a scene, shadda or tanween present, a scene outside 3–15 s, under 20% of a scene left
-for picture alone, a hook scene longer than 4 s or whose first line needs more than 3 s to read, more than one
+a scene, shadda or tanween present, a first line that needs more than 3 s to read, more than one
 {keyword} in a line, "..." quotes instead of « », a declared word count or hold that differs from the computed one.
-Holds are 0.5 + 0.45 × words seconds (rules/ARABIC-TEXT.md §5). {word} marks the keyword and // a forced line break
+Holds are 0.3 + 0.32 × words seconds (fast reading) (rules/ARABIC-TEXT.md §5). {word} marks the keyword and // a forced line break
 (tools/text_cards.py): both are left out before counting and comparing.
 """
 import argparse
@@ -42,8 +42,7 @@ N = 5                                   # shared run length that counts as copyi
 TOKENS = {"t-display": 5, "t-quote": 14, "t-body": 8, "t-label": 6, "t-min": 6}   # rules/ARABIC-TEXT.md §3
 TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
-SCENE_MIN, SCENE_MAX, PICTURE_SHARE = 3, 15, 0.20
-HOOK_SCENE_MAX, HOOK_LINE_MAX = 4.0, 3.0
+HOOK_LINE_MAX = 3.0   # rules/REELS-FORMAT.md §3: the first line is read fast; structure and scene lengths are the executor's
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
 TANWEEN = re.compile("[\u064b\u064c\u064d]")
@@ -82,7 +81,7 @@ def count_words(text):
 
 def hold(n):
     # a minimum, so rounded up to the next tenth of a second
-    return math.ceil(round((0.5 + 0.45 * n) * 10, 6)) / 10
+    return math.ceil(round((0.3 + 0.32 * n) * 10, 6)) / 10
 
 
 def cells(row):
@@ -233,7 +232,7 @@ def main():
         if tok == "t-display" and n < 2:
             W(f"{lid}: t-display usually carries 2–5 words")
         if not order[:-1] and h > HOOK_LINE_MAX:
-            W(f"{lid}: the first line needs {h} s to read; the hook is read in 3 s (rules/REELS-FORMAT.md §3)")
+            W(f"{lid}: the first line needs {h} s to read; the first line is read fast, within 3 s (rules/REELS-FORMAT.md §3)")
         if len(c) >= 6:
             dw, dh = western(c[4]), western(c[5])
             if re.fullmatch(r"\d+", dw) and int(dw) != n:
@@ -261,6 +260,8 @@ def main():
 
     report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s")
     report.append(f"declared names left out of the copy check: {len(names)}")
+    if total_hold > VIDEO_MAX:
+        F("scenes", f"the lines need {total_hold:.1f} s of reading; they cannot fit a reel of {VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
 
     if a.scenes:
         srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")]
@@ -297,12 +298,6 @@ def main():
             report.append(f"| {sid} | {dur:g} | {len(ids)} | {hsum:.1f} | {share:.0%} |")
             if hsum > dur:
                 F("scenes", f"{sid}: reading holds {hsum:.1f} s exceed the scene's {dur:g} s")
-            elif share < PICTURE_SHARE:
-                W(f"{sid}: only {share:.0%} of the scene is left for picture alone (guideline ≥ 20%)")
-            if not SCENE_MIN <= dur <= SCENE_MAX:
-                W(f"{sid}: {dur:g} s is outside 3–15 s (guideline, rules/REELS-FORMAT.md §3)")
-            if c is srows[0] and dur > HOOK_SCENE_MAX:
-                W(f"{sid}: the hook scene is {dur:g} s; the hook lands within 4 s (rules/REELS-FORMAT.md §3)")
         for i in order:
             if i not in owner:
                 F("scenes", f"{i}: in no scene")

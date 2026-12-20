@@ -3,7 +3,7 @@
 
 Rafat's idea (2026-12-19): instead of slow trial animations, one still board with four looks; the executor picks the
 strongest, writes why, and animates only the winner (rules/DESIGN.md §6). The looks are built from the vectors picked
-in stage 02 and the text cards of stage 03, so the winner can be produced as it looks. No AI-generated picture, and no
+in stages 03-04 and the text cards of stage 05, so the winner can be produced as it looks. No AI-generated picture, and no
 preset: every colour, light, position and size is written by the executor in the spec.
 
   python3 tools/style_board.py draw --spec <video>/style/board-v1.json --out <video>/style/v1

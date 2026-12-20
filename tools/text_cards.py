@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Render every on-screen line of the approved script as a transparent PNG text card (stage 03).
+"""Render every on-screen line of the approved script as a transparent PNG text card (stage 05).
 
 Arabic is shaped here, in Pillow with libraqm, because FilmCraft's titles do not shape Arabic yet (its own docs,
 issue #395) and AniCraft's Arabic text is untested in this project (rules/ARABIC-TEXT.md §1). The cards then go into
-AniCraft (stage 04) or onto FilmCraft's text track (stage 05) as pictures.
+AniCraft (stages 06-07) or onto FilmCraft's text track (stage 08) as pictures.
 
   python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts \
       --out <video>/text/v1 [--surface "#241A3A"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]
@@ -68,7 +68,7 @@ def contrast(a, b):
 
 
 def hold(n):
-    return math.ceil(round((0.5 + 0.45 * n) * 10, 6)) / 10
+    return math.ceil(round((0.3 + 0.32 * n) * 10, 6)) / 10
 
 
 def load_font(fonts_dir, family, weight, px):

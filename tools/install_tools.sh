@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the Reels tools once into the executor's fixed tools folder (WORKFLOW.md §2.1, stage 00).
+# Install the Reels tools once into the executor's fixed tools folder (WORKFLOW.md §2.1, setup in stage 01).
 #
 #   bash tools/install_tools.sh            # install what is missing, then run tools_check.py
 #   bash tools/install_tools.sh --check    # install nothing; only report what is there
@@ -111,7 +111,7 @@ else
 fi
 [ -x "$PY" ] || PY=python3
 
-# ffmpeg from the system (needed by stages 05 and 06)
+# ffmpeg from the system (needed by stages 06-08)
 if command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; then
   say "ok      $(ffmpeg -version | head -1)"
 else

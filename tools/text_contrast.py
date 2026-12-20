@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that text colours stay readable on the real background of a scene (stage 04), before the text goes on.
+"""Check that text colours stay readable on the real background of a scene (stages 06 and 07), before the text goes on.
 
 The background is whatever the scene's design made: a light, a gradient, an illustration, a photo. This tool only
 measures it. Render the scene's frame with everything but the text (anicraft_render before the text cards are

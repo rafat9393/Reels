@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find, preview and pick open-library vectors for a reel (stage 02, stages/02-vectors/STAGE.md).
+"""Find, preview and pick open-library vectors for a reel (stages 03 and 04, stages/03-vectors/STAGE.md and stages/04-vectorcraft/STAGE.md).
 
 The method is skills/vector-sourcing/SKILL.md. This tool only gathers,
 draws and records: the choice is made by looking at the preview sheet.
@@ -24,7 +24,7 @@ draws and records: the choice is made by looking at the preview sheet.
   python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
       --how edited --from 4 --note "recoloured to the reel, the left pan split off to tip"   # or --how drawn
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
-      [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gate 2
+      [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gates 3 and 4
 
 Local libraries: tools/libraries.json. The web (Iconify, Openverse, Wikimedia Commons) is searched with them on every
 search; --local-only skips it only with a written reason, and a web source that fails is reported, never skipped
@@ -602,7 +602,7 @@ def cmd_pick(a):
 
 
 def cmd_board(a):
-    """Every chosen vector of the reel on one sheet, in need order, on its surface: gate 2's board."""
+    """Every chosen vector of the reel on one sheet, in need order, on its surface: the board of gates 3 and 4."""
     from PIL import Image, ImageDraw, ImageFont
     v = Path(a.video).expanduser()
     picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(v.glob("vectors/*/pick.json"))]
@@ -656,7 +656,7 @@ def cmd_board(a):
             warns.append(f"WARN {rec['need']}: candidates from {len(seen)} source(s) only ({', '.join(sorted(seen))}); "
                          "try other words to reach more libraries")
     if web_failed:
-        warns.append(f"WARN web: every web source failed for {web_failed} need(s); say so at gate 2")
+        warns.append(f"WARN web: every web source failed for {web_failed} need(s); say so at gate 3")
     rep = [f"board: {out} ({len(picks)} picks from {len(set(srcs))} source(s): "
            + ", ".join(f"{s} {srcs.count(s)}" for s in sorted(set(srcs))) + ")", *fails, *warns,
            f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]

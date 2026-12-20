@@ -14,7 +14,7 @@ or a script feeding calls trips it, and the refusal is logged). Every call is ap
 
 Standard library only, Python 3.9+, Linux or macOS (Unix socket).
 
-    # tool check: start the server, initialize, list its tools, stop (stage 00 and the start of each stage)
+    # tool check: start the server, initialize, list its tools, stop (setup in stage 01 and the start of each stage)
     python3 mcp_call.py check --server "anicraft-cli mcp --headless --automation-read-root R --automation-write-root W"
     python3 mcp_call.py check --server "filmcraft-cli mcp --headless"
 

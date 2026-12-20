@@ -1,6 +1,6 @@
 # حالة الفيديو
 
-انسخ هذا القالب إلى `REELS-videos/<video-id>/00-state.md` في المرحلة 00 (`WORKFLOW.md` §5). يُكتب الملف **كاملًا** عند كل انتقال،
+انسخ هذا القالب إلى `REELS-videos/<video-id>/00-state.md` في تهيئة المرحلة 01 (`WORKFLOW.md` §5). يُكتب الملف **كاملًا** عند كل انتقال،
 ويزيد `state_version` واحدًا. الحقول بأسمائها الإنجليزية كما هي.
 
 ```
@@ -15,12 +15,14 @@ author: <المؤلف>
 genre: <النوع، كما قررته المرحلة 01>
 source: source/summary.txt (<عدد الكلمات> كلمة)
 save_mode: auto | new-file | print
-stage_done: <آخر مرحلة اعتُمدت أو انتهت: 00 ... 06>
+stage_done: <آخر مرحلة اعتُمدت: none، 01 ... 08>
 stage_current: <المرحلة الجارية>
 stage_status: in_progress | delivered | changes_requested | approved
 output_version: <إصدار مخرج المرحلة الجارية: v1، v2...>
 stage_next: <المرحلة التالية>
-gate: none | gate-1-script | gate-2-vectors | gate-3-reel
+gate: gate-1-script | gate-2-scenes | gate-3-picks | gate-4-vectors | gate-5-style | gate-6-model-scene | gate-7-scenes | gate-8-reel
+voice: undecided | supplied (voice/<الملف>، voice/<ملف التوقيتات>) | none   (يُسأل في آخر المرحلة 05)
+stage_04: needed | skipped (لا تعديل ولا رسم ولا فصل أجزاء، باعتماد البوابة 3)
 gate_status: n/a | pending | approved
 reel_length_s: <مجموع مدد المشاهد المعتمدة>
 ```
@@ -35,6 +37,7 @@ reel_length_s: <مجموع مدد المشاهد المعتمدة>
 
 | الأداة | الإصدار | المسار | التحقق | التاريخ |
 |---|---|---|---|---|
+| VectorCraft | 0.26.0 | ~/reels/tools/bin/vectorcraft-cli | SHA256SUMS | |
 | AniCraft | 0.3.0 | ~/reels/tools/bin/anicraft-cli | SHA256SUMS | |
 | FilmCraft | 0.21.1 | ~/reels/tools/bin/filmcraft-cli | SHA256SUMS | |
 | Cairo وReadex Pro | google/fonts ba5b6e5 | ~/reels/tools/fonts/ | بصمة الخط | |
@@ -46,17 +49,22 @@ reel_length_s: <مجموع مدد المشاهد المعتمدة>
 
 | المرحلة | الأداة | النتيجة (من `tools_check.py`) | التاريخ |
 |---|---|---|---|
-| 00 | | | |
+| 01 | | | |
 
 ## البوابات
 
 | البوابة | ما اعتُمد (الإصدار) | التاريخ |
 |---|---|---|
-| 1: الاسكربت والمشاهد | | |
-| 2: الرسوم | | |
-| 3: الريل | | |
+| 1: الاسكربت | | |
+| 2: المشاهد والمراجع وحاجات الرسوم | | |
+| 3: الاختيارات وخطة التعديل والرسم | | |
+| 4: رسوم الريل | | |
+| 5: النمط والبطاقات | | |
+| 6: المشهد النموذج | | |
+| 7: حركة المشاهد | | |
+| 8: الريل والحزمة | | |
 
-## تقدم المشاهد (المرحلة 04)
+## تقدم المشاهد (المرحلتان 06 و07)
 
 | المشهد | المدة | الجولات | `media_check.py seq` | ملاحظة |
 |---|---|---|---|---|
@@ -72,4 +80,4 @@ reel_length_s: <مجموع مدد المشاهد المعتمدة>
 
 | state_version | التاريخ | المرحلة | الحدث | المخرج وإصداره | ملاحظة |
 |---|---|---|---|---|---|
-| 1 | | 00 | بدأت | 00-state.md | |
+| 1 | | 01 | بدأت التهيئة | 00-state.md | |

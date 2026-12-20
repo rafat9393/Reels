@@ -2,7 +2,7 @@
 """Tool check by real calls (WORKFLOW.md §3.1): one row per tool, ready to paste into the state file.
 
     python3 tools/tools_check.py                      # every tool
-    python3 tools/tools_check.py --stage 04           # only the tools stage 04 needs
+    python3 tools/tools_check.py --stage 06           # only the tools stage 06 needs
     python3 tools/tools_check.py --root ~/reels       # where tools/install_tools.sh put them
 
 Each check is a real call, never a guess: AniCraft's and FilmCraft's MCP servers are started and answer initialize and
@@ -26,8 +26,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
-STAGES = {"00": ["python"], "01": ["python"], "02": ["python", "svg", "pillow", "libraries", "git", "vectorcraft"],
-          "03": ["pillow", "fonts"], "04": ["anicraft", "pillow", "svg", "numpy"], "05": ["filmcraft", "ffmpeg", "numpy"], "06": ["ffmpeg"]}
+STAGES = {"01": ["python", "git"], "02": ["python"], "03": ["python", "svg", "pillow", "libraries", "git"],
+          "04": ["vectorcraft", "python", "svg", "pillow"], "05": ["pillow", "fonts", "svg", "numpy"],
+          "06": ["anicraft", "pillow", "svg", "numpy", "ffmpeg"], "07": ["anicraft", "pillow", "svg", "numpy", "ffmpeg"],
+          "08": ["filmcraft", "ffmpeg", "numpy"]}
 ORDER = ["python", "git", "pillow", "numpy", "svg", "fonts", "libraries", "vectorcraft", "anicraft", "filmcraft", "ffmpeg"]
 
 

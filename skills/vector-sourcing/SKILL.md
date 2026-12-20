@@ -1,9 +1,9 @@
 ---
 name: vector-sourcing
-description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and the web (Iconify, Openverse, Wikimedia Commons) on every search; draws every candidate on the 9:16 frame at its real size; picks by quality, from whichever source gives the best drawing; per need decides use as-is, edit in VectorCraft, or draw from scratch last, one need per step; records the pick with its source. Stage 02 of WORKFLOW.md, before gate 2.
+description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and the web (Iconify, Openverse, Wikimedia Commons) on every search; draws every candidate on the 9:16 frame at its real size; picks by quality, from whichever source gives the best drawing; per need decides use as-is, edit in VectorCraft, or draw from scratch last, one need per step; records the pick with its source. Stage 03 of WORKFLOW.md, before gate 3; its preview and pick also serve stage 04.
 ---
 
-# اختيار الرسوم من المكتبات المفتوحة (المرحلة 02)
+# اختيار الرسوم من المكتبات المفتوحة (المرحلة 03)
 
 كل رسم يبدأ من المكتبات المفتوحة والويب. الطريقة: السجل أولًا، ثم سطر الحاجة، ثم مرشحون من مصادر متعددة، ثم معاينة فعلية، ثم
 قرار لكل حاجة: يُستعمل كما هو، أو يُعدَّل في VectorCraft، أو يُرسم فيه من الصفر آخرًا (§5.1)، ثم اختيار مكتوب. **حاجة واحدة في كل
@@ -18,7 +18,7 @@ description: Find, preview and pick a library vector (or, for a real subject, a 
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- بطاقة المرحلة `stages/02-vectors/STAGE.md`، و`rules/DESIGN.md` §3.
+- بطاقة المرحلة `stages/03-vectors/STAGE.md`، و`rules/DESIGN.md` §3.
 - `rules/REELS-FORMAT.md` §2 (المنطقة الآمنة)، ووصف المشاهد المعتمد (`script/scenes-v<k>.md`) وقائمة الحاجات فيه.
 
 ## 1. السجل أولًا
@@ -145,7 +145,7 @@ python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 3 \
 ```
 
 - `pick.json` يحفظ القرار والمصدر بالتزامه، و`chosen.svg` نسخة الرسم المختار.
-- سطر السجل في `assets/registry.jsonl` يُرفع إلى المستودع بطلب دمج صغير بعد البوابة 2، ليُعاد استعماله في الريلز التالية.
+- سطر السجل في `assets/registry.jsonl` يُرفع إلى المستودع بطلب دمج صغير بعد البوابة 3 (أو 4 لرسم عُدّل أو رُسم)، ليُعاد استعماله في الريلز التالية.
 
 ## 7. صورة حقيقية لموضوع محدد
 
@@ -159,7 +159,7 @@ python3 tools/image_candidates.py --size 800 --surface "#241A3A,#EFE6D8" --out <
 واكتب `pick.json` بالحقول نفسها يدويًا (المصدر، والصفحة، وسبب الاختيار والرفض). إن لم توجد صورة مناسبة، يصير
 الموضوع بطاقة نص (`t-label` باسم الكتاب ومؤلفه) ويُكتب ذلك في التسليم.
 
-## 8. لوحة البوابة 2
+## 8. لوحة البوابتين 3 و4
 
 بعد آخر حاجة: لوحة واحدة فيها كل رسم مختار على سطحه، ليرى رافت الريل كله بأسلوب واحد:
 
@@ -172,7 +172,7 @@ python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.pn
 3 مصادر، أو فشل الويب.
 
 انظر إلى اللوحة بجانب مرجع الشكل: هل تبدو الرسوم عائلة واحدة؟ ما ينشز يُعاد اختياره ثم تُرسم اللوحة وتُرى من جديد. اللوحة نفسها
-دليل البوابة 2 (`rules/ROUNDS.md` §5).
+دليل البوابة 3، ثم البوابة 4 بعد التعديل والرسم (`rules/ROUNDS.md` §5).
 
 ## 9. قائمة الفحص
 
@@ -183,4 +183,4 @@ python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.pn
 - [ ] كل رسم بأجزاء تتحرك مر `vector_rig_check.py --split`.
 - [ ] ورقة معاينة لكل حاجة بالحجم والسطح الحقيقيين، ومع جيرانها في المشهد.
 - [ ] كل اختيار نجح في بوابات §5، و`why` و`rejected` مكتوبان.
-- [ ] لوحة البوابة 2 بأسلوب واحد عبر الريل، نُظر إليها بجانب مرجع الشكل.
+- [ ] لوحة البوابة بأسلوب واحد عبر الريل، نُظر إليها بجانب مرجع الشكل.
