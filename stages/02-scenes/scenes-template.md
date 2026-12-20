@@ -1,4 +1,4 @@
-# المشاهد: <الكتاب> (الإصدار v<k>، من الاسكربت v<k>)
+# المشاهد: <الموضوع> (الإصدار v<k>، من الاسكربت v<k>)
 
 انسخ هذا القالب إلى `<video-id>/script/scenes-v<k>.md` (`stages/02-scenes/STAGE.md`، و`skills/script-and-scenes/SKILL.md` §6–§7). كل مشهد وحدة تحريك وتصدير: مشروع AniCraft
 واحد وتسلسل PNG واحد. أسطر الجدول بالشكل نفسه، لأن `tools/script_check.py` يقرؤها.

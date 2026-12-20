@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw four genuinely different looks for a book on one board, from the reel's own art, before any animation.
+"""Draw four genuinely different looks for a reel on one board, from the reel's own art, before any animation.
 
 Rafat's idea (2026-12-19): instead of slow trial animations, one still board with four looks; the executor picks the
 strongest, writes why, and animates only the winner (rules/DESIGN.md §6). The looks are built from the vectors picked
@@ -11,7 +11,7 @@ preset: every colour, light, position and size is written by the executor in the
       --why "..." --rejected "1: ...; 2: ...; 4: ..."
 
 The spec (JSON), paths relative to the spec's folder or absolute:
-  {"book": "...", "scene": "S01", "looks": [ four of:
+  {"topic": "...", "scene": "S01", "looks": [ four of:
      {"name": "short name", "idea": "the look in one line: mood, light, why it fits",
       "background": {"top": "#..", "bottom": "#..", "angle": 0, "glow": "#..", "glow_at": [540, 900],
                      "glow_radius": 780, "glow_strength": 0.6, "floor": 1470, "vignette": 0.2, "grain": 2.4,
@@ -189,7 +189,7 @@ def cmd_draw(a):
         d.text((x0, pad + th + 60), ("FAIL: " + "; ".join(row["fails"]))[:40] if row["fails"] else "passes the guards",
                fill="#FF7A7A" if row["fails"] else "#8FD694", font=font)
     board.save(out / "board.png")
-    meta = {"book": spec.get("book", ""), "scene": spec.get("scene", ""), "spec": str(spec_path), "looks": rows,
+    meta = {"topic": spec.get("topic", spec.get("book", "")), "scene": spec.get("scene", ""), "spec": str(spec_path), "looks": rows,
             "fails": fails}
     (out / "board.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for row in rows:
@@ -209,7 +209,7 @@ def cmd_pick(a):
     if a.choose not in by_n:
         sys.exit(f"style_board: no look {a.choose}; the board has {sorted(by_n)}")
     if len(a.why.split()) < 6 or not a.rejected.strip():
-        sys.exit("style_board: --why says in a sentence why it wins for this book, --rejected why each other lost")
+        sys.exit("style_board: --why says in a sentence why it wins for this reel, --rejected why each other lost")
     meta["chosen"] = {"n": a.choose, "name": by_n[a.choose]["name"], "why": a.why, "rejected": a.rejected}
     p.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"chosen: look {a.choose} ({by_n[a.choose]['name']}) -> {p}")

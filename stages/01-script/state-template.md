@@ -10,8 +10,7 @@ state_version: 1
 updated_on: YYYY-MM-DD HH:MM (Asia/Amman)
 updated_by: <المنفذ>
 video_id: <video-id>
-book: <اسم الكتاب>
-author: <المؤلف>
+topic: <موضوع النص بسطر، كما فهمه المنفذ>
 genre: <النوع، كما قررته المرحلة 01>
 source: source/summary.txt (<عدد الكلمات> كلمة)
 save_mode: auto | new-file | print

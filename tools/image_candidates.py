@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare candidate raster images (a reference photo cut out, a scanned book cover) side by side.
+"""Compare candidate raster images (a reference photo cut out, a photo of a real thing the text names) side by side.
 
 Used when a scene needs a real subject that no vector library holds (skills/vector-sourcing/SKILL.md §7). Needs Pillow.
 Candidate files and the output stay outside the repository.

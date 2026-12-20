@@ -1,6 +1,6 @@
 ---
 name: script-and-scenes
-description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, optionally voiced later by Rafat, the most information in the least time) from an article-style book summary, with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
+description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, optionally voiced later by Rafat, the most information in the least time) from a text file about any topic (Rafat's summary or notes), with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
 ---
 
 # الاسكربت (المرحلة 01)، وتقسيم المشاهد ووصفها والمراجع المصورة (المرحلة 02)
@@ -36,7 +36,7 @@ S6 وS7 وS10–S12 وS14 حدود المشاهد، تُفحص في المرحل
 |---|---|---|
 | S1 | **لا نسخ**: لا خمس كلمات متتالية مشتركة مع الملخص بعد التوحيد. تُستثنى أسطر `اقتباس` والأسماء المعلنة في الرأس | الأداة: `copy` = 0 |
 | S2 | **ما يدخل وما يُترك مكتوب**: كل فكرة من الملخص إما في الريل وإما متروكة بسبب، وعددها يقرره المنفذ بما يتسع له الريل بإيقاعه السريع | الاسكربت §1: أفكار مستخدمة وأخرى متروكة بسببها |
-| S3 | **مصدر واحد: ملف txt وحده**: كل معلومة ورقم واسم ودراسة واقتباس من الملخص، ولو كانت صحيحة من خارجه. المشهد اليومي المخترع مسموح إن لم يضف معلومة ولم يُقدَّم كأنه من الكتاب | الأداة: `number` = 0؛ وما لا تقيسه قائمة «تدقيق المصدر» في التسليم |
+| S3 | **مصدر واحد: ملف txt وحده**: كل معلومة ورقم واسم ودراسة واقتباس من الملخص، ولو كانت صحيحة من خارجه. المشهد اليومي المخترع مسموح إن لم يضف معلومة ولم يُقدَّم كأنه من النص | الأداة: `number` = 0؛ وما لا تقيسه قائمة «تدقيق المصدر» في التسليم |
 | S4 | **حد الكلمات برمز السطر**: `t-display` 5، و`t-quote` 14، و`t-body` 8، و`t-label` 6، و`t-min` 6. سطران على الأكثر في الكتلة | الأداة: `words` = 0 |
 | S5 | **زمن الثبات** ≥ 0.3 + 0.32 × الكلمات (قراءة سريعة، `rules/ARABIC-TEXT.md` §5)، مكتوبًا في جدوله | الأداة تحسبه |
 | S6 | **النص يتسع لمشهده**: مجموع ثبات أسطر المشهد ≤ مدته | الأداة: `scenes` |
@@ -51,7 +51,7 @@ S6 وS7 وS10–S12 وS14 حدود المشاهد، تُفحص في المرحل
 
 ## 3. الأسلوب والبنية: قرار المنفذ
 
-قرار رافت (2026-12-20): **لا قيود على الأسلوب ولا على البنية، ولا خيارات ولا أمثلة**. المنفذ يفكر ويقرر ويخطط من الكتاب نفسه: الصوت،
+قرار رافت (2026-12-20): **لا قيود على الأسلوب ولا على البنية، ولا خيارات ولا أمثلة**. المنفذ يفكر ويقرر ويخطط من النص نفسه: الصوت،
 والزاوية، وعدد الأفكار، وترتيبها، وكيف يبدأ الريل وكيف ينتهي، وهل في الريل كلمة مفتاحية أو اقتباس أو رسم يعود، وعدد المشاهد. وما يقرره
 يكتبه قبل الاسكربت في §2 من قالب الاسكربت («الخطة»)، بسبب كل قرار.
 
@@ -107,7 +107,7 @@ S6 وS7 وS10–S12 وS14 حدود المشاهد، تُفحص في المرحل
 - **الرقم** `N01`، `N02`… للريل كله. الرسم نفسه في مشهدين رقم واحد.
 - **المعنى بالعربية**: ما يجب أن يُفهم، لا اسم الشيء.
 - **عدة حاجات في كل مشهد، حاجتان على الأقل**. كل اسم في السطر يُرى مرشح لأن يكون حاجة. مشهد بحاجة واحدة يفشل `script_check.py` (`elements`).
-- **الدور**: يحمل الفكرة، أو يسندها، أو مكانها، أو موضوع محدد (الكتاب نفسه، شخص، مكان). الموضوع المحدد لا تمثّله أيقونة عامة.
+- **الدور**: يحمل الفكرة، أو يسندها، أو مكانها، أو شيء محدد (شخص أو مكان أو شيء حقيقي يذكره النص). الموضوع المحدد لا تمثّله أيقونة عامة.
 - **الحجم** على الإطار بالبكسل كما يقرره التكوين (`rules/DESIGN.md` §3)، و**الخلفية** التي يظهر عليها.
 - **الحركة المقصودة** بكلمات، لأنها قد تحتاج رسمًا بأجزاء منفصلة (`skills/anicraft-parts/SKILL.md`).
 - **كلمات بحث مقترحة** بالإنجليزية من زوايا مختلفة، ثلاث على الأقل (`skills/vector-sourcing/SKILL.md` §3). هي اقتراح تؤكده المرحلة 03 بالبحث.
@@ -126,7 +126,7 @@ S6 وS7 وS10–S12 وS14 حدود المشاهد، تُفحص في المرحل
 
 **المرحلة 01 (البوابة 1):**
 
-- الكتاب، والخطة بأسطر قليلة: الأسلوب والبنية وسبب كل منهما.
+- الموضوع، والخطة بأسطر قليلة: الأسلوب والبنية وسبب كل منهما.
 - أول الريل كما سيظهر.
 - عدد الأسطر وعدد المعلومات ومجموع زمن القراءة، ونتيجة الفحص بأرقامها.
 - عدد الجولات وسطر «ما رأيت ← ما أصلحت» لكل منها، وأضعف سطر الآن وما فُعل به.

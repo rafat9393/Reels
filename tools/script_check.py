@@ -256,7 +256,7 @@ def main():
             lw = words(strip_names(line))
             hits = {" ".join(g) for g in (tuple(lw[i:i + N]) for i in range(len(lw) - N + 1)) if g in src_grams}
             for g in sorted(hits):
-                F("copy", f"{lid}: «{g}» is in the summary (rewrite it, or mark the line اقتباس if it is the author's words)")
+                F("copy", f"{lid}: «{g}» is in the summary (rewrite it, or mark the line اقتباس if it is a quotation from the text)")
 
     report.append(f"lines: {len(order)}   total reading hold: {total_hold:.1f} s")
     report.append(f"declared names left out of the copy check: {len(names)}")
