@@ -34,7 +34,7 @@ pair  (stage 07, rules/REELS-FORMAT.md §3): two consecutive scenes must not sha
       frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
       their small greyscale copies at least 0.85).
 preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
-      H.264 file at half size, silent or with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
+      H.264 file at half size, with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
       which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
 FAIL exits 1. Needs Pillow (and numpy for the look checks and pair); video also needs ffprobe and ffmpeg.
 """

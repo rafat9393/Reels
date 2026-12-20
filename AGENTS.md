@@ -23,7 +23,7 @@
 | التصميم: أسئلته وحدود فشله (الألوان والحركة حرة) | `rules/DESIGN.md` |
 | البحث عن رسم ومعاينته واختياره، والصور الحقيقية | `skills/vector-sourcing/SKILL.md`، و`tools/vectors.py`، و`tools/image_candidates.py` |
 | تعديل رسم من المكتبات أو رسمه من الصفر في VectorCraft، وفصل أجزائه | `skills/vectorcraft-editing/SKILL.md`، و`tools/vector_rig_check.py`، و`tools/vectors.py add` |
-| تحريك المشهد في AniCraft وتصديره، والمعاينة الصامتة | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` و`preview` |
+| تحريك المشهد في AniCraft وتصديره، والمعاينة بالصوت | `skills/anicraft-reels/SKILL.md`، و`tools/media_check.py seq` و`preview` |
 | تحريك أجزاء داخل رسم في AniCraft | `skills/anicraft-parts/SKILL.md` |
 | التجميع والموسيقى والتصدير في FilmCraft | `skills/filmcraft-assembly/SKILL.md`، و`tools/media_check.py video` |
 | الجولات بالنظر والمقارنة، ومعيار التوقف، ودليل البوابة | `rules/ROUNDS.md` |
@@ -43,8 +43,8 @@
 ## 4. قواعد المشروع [ملزم]
 
 - **المقاس والمدة**: 1080×1920 بـ30 إطارًا في الثانية، ومدة الريل من 60 إلى 90 ثانية (`rules/REELS-FORMAT.md`).
-- **الفيديو يُفهم والصوت مغلق**: النص على الشاشة يحمل المعنى. التعليق الصوتي اختياري يسجله رافت بنفسه ويرسله مع ملف توقيتات في آخر
-  المرحلة 05؛ إن أرسله تتبع المشاهد والنصوص توقيتاته (`stages/06-first-scene/STAGE.md` §0). ومع ذلك للريل **موسيقى ومؤثرات صوتية**، يختار
+- **الفيديو يُفهم والصوت مغلق**: النص على الشاشة يحمل المعنى. **وكل ريل بتعليق رافت الصوتي** (قراره، 2026-12-20): يسجله بنفسه ويرسله
+  مع ملف توقيتات في آخر المرحلة 05، وتتبع المشاهد والنصوص توقيتاته (`stages/06-first-scene/STAGE.md` §0). ومع ذلك للريل **موسيقى ومؤثرات صوتية**، يختار
   المنفذ مصدرها بلا مصدر محدد (`skills/filmcraft-assembly/SKILL.md` §4).
 - **المشهد عدة عناصر تدخل وتخرج**: رسمان على الأقل في كل مشهد، والنص والرسوم تظهر وتختفي أثناء المشهد بترتيب كلماته
   (`rules/DESIGN.md` §3–§4).
