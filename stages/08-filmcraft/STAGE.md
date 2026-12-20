@@ -4,6 +4,7 @@
 
 - **المهارة (إلزامية):** `skills/filmcraft-assembly/SKILL.md`، ومنها «اقرأ قبل البدء».
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 08`): FilmCraft بخادم MCP يجيب، وffmpeg وffprobe للفحص، وnumpy لـ`tools/sfx.py`.
+- **التعليق الصوتي** إن وُجد: ملف رافت في `<video>/voice/` على مسار وحده كما هو، والمشاهد على توقيتاته (`skills/filmcraft-assembly/SKILL.md` §4).
 - **مجلد العمل:** `<video>/edit/` للمشروع والموسيقى (`music/`) والمؤثرات (`sfx/`) وجدولها (`sound.md`)، و`<video>/renders/` للريل وفحصه،
   و`<video>/publish/` للحزمة.
 - **الجولات:** جولتان على الأقل للريل (`rules/ROUNDS.md`: انظر، قارن، أصلح، وانظر من جديد): لقطة كل قطع ولوحة الريل تُقارن بمرجع الحركة

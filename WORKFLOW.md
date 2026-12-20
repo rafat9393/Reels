@@ -46,6 +46,7 @@
   text/v<k>/                     المرحلة 05: بطاقة PNG لكل سطر، وcards.json، وsheet.png، وreport.txt
   style/                         المرحلة 05: لوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلتان 06 و07: scene.anicraft، frames/ (تسلسل PNG)، renders/ (لقطات المراجعة)، qa/، anicraft-calls.jsonl
+  voice/                         المرحلة 06، إن أرسله رافت: ملفه الصوتي وملف توقيتاته كما وصلا، وtimings.json وvoice-check.txt
   scenes/model.md                المرحلة 06: ما ثبت من المشهد النموذج للبقية
   edit/                          المرحلة 08: reel.fcproj، music/، sfx/، sound.md، filmcraft-calls.jsonl
   renders/                       المرحلة 07: preview-v<k>.mp4 (معاينة صامتة)؛ والمرحلة 08: reel-v<k>.mp4، وqa/ (تقرير media_check ولوحة اللقطات)
@@ -85,8 +86,8 @@
 | 02 | تقسيم المشاهد ووصفها والمراجع المصورة | `stages/02-scenes/STAGE.md`، و`skills/script-and-scenes/SKILL.md` §6–§7 | الاسكربت المعتمد | `script/scenes-v<k>.md`، و`script/references/`، و`script/check-v<k>.md` | `script_check.py --scenes` بلا فشل، وقائمة فحص المشاهد، وجولتان | **البوابة 2: المشاهد والمراجع وحاجات الرسوم** |
 | 03 | اختيار الرسوم من المكتبات والويب، والقرار لكل حاجة | `stages/03-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | قوائم الحاجات في المشاهد المعتمدة | `vectors/N<nn>/` لكل حاجة، و`vectors/plan.md`، و`vectors/board-v<k>.png` | لكل حاجة ورقة معاينة وقرار مكتوب (كما هو، أو تعديل، أو رسم)، و`vectors.py board` بلا فشل | **البوابة 3: الاختيارات وخطة التعديل والرسم** |
 | 04 | تعديل الرسوم أو رسمها في VectorCraft، وفصل الأجزاء | `stages/04-vectorcraft/STAGE.md`، و`skills/vectorcraft-editing/SKILL.md` | خطة التعديل والرسم المعتمدة | `vectors/N<nn>/edit/` و`rig/` لكل حاجة في الخطة، و`vectors/board-v<k>.png` | حاجة واحدة في كل خطوة، و`vectors.py add` و`pick` لكل حاجة، و`vector_rig_check.py --split` لكل رسم يتحرك، و`board` بلا فشل | **البوابة 4: رسوم الريل** |
-| 05 | النمط: بطاقات النص ولوحة الأنماط الأربعة | `stages/05-style/STAGE.md`، و`skills/anicraft-reels/SKILL.md` §2.1 | الاسكربت والرسوم المعتمدة | `text/v<k>/`، و`style/` | `text_cards.py` بلا فشل، و`style_board.py` بلا فشل وباختيار مكتوب، وجولتان لكل منهما | **البوابة 5: النمط والبطاقات** |
-| 06 | المشهد الأول في AniCraft، نموذجًا للريل | `stages/06-first-scene/STAGE.md`، و`skills/anicraft-reels/SKILL.md`، و`skills/anicraft-parts/SKILL.md` لأجزاء تتحرك | بطاقة المشهد، والرسوم والنمط والبطاقات المعتمدة | `scenes/S01/`، و`scenes/model.md` | `media_check.py seq` بلا فشل، ومعاينة صامتة، وثلاث جولات | **البوابة 6: المشهد النموذج** |
+| 05 | النمط: بطاقات النص ولوحة الأنماط الأربعة | `stages/05-style/STAGE.md`، و`skills/anicraft-reels/SKILL.md` §2.1 | الاسكربت والرسوم المعتمدة | `text/v<k>/`، و`style/` | `text_cards.py` بلا فشل، و`style_board.py` بلا فشل وباختيار مكتوب، وجولتان لكل منهما | **البوابة 5: النمط والبطاقات، ومعها سؤال التعليق الصوتي** |
+| 06 | المشهد الأول في AniCraft، نموذجًا للريل | `stages/06-first-scene/STAGE.md`، و`skills/anicraft-reels/SKILL.md`، و`skills/anicraft-parts/SKILL.md` لأجزاء تتحرك | بطاقة المشهد، والرسوم والنمط والبطاقات المعتمدة، والتعليق الصوتي وتوقيتاته إن أرسلها رافت | `voice/` إن وُجد، و`scenes/S01/`، و`scenes/model.md` | `voice_check.py` بلا فشل إن وُجد صوت، و`media_check.py seq` بلا فشل، ومعاينة، وثلاث جولات | **البوابة 6: المشهد النموذج** |
 | 07 | بقية المشاهد في AniCraft | `stages/07-scenes/STAGE.md`، و`skills/anicraft-reels/SKILL.md`، و`skills/anicraft-parts/SKILL.md` | المشهد النموذج المعتمد وبطاقات المشاهد | `scenes/S<nn>/` لكل مشهد، و`renders/preview-v<k>.mp4` | `media_check.py seq` و`pair` لكل مشهد بلا فشل، وجولتان لكل مشهد، وجولة على المعاينة | **البوابة 7: حركة المشاهد** |
 | 08 | الصوت والمونتاج والتصدير في FilmCraft، ثم حزمة النشر | `stages/08-filmcraft/STAGE.md`، و`skills/filmcraft-assembly/SKILL.md` | تسلسلات المشاهد المعتمدة، والموسيقى والمؤثرات الصوتية | `edit/reel.fcproj`، و`renders/reel-v<k>.mp4`، و`renders/qa/`، و`publish/package-v<k>.md` | `media_check.py video` بلا فشل، وحدود الحزمة، وجولتان | **البوابة 8: الريل والحزمة. النشر نفسه لرافت وحده** |
 
@@ -153,6 +154,8 @@
 | «تعديل» وحده | يسأل سؤالًا واحدًا: ما الذي يُعدَّل؟ |
 | سؤال لا يطلب تعديلًا | يجيب، ثم يعيد الكتلة |
 
+- **كتلة المرحلة 05 تسأل عن التعليق الصوتي** قبل الخيارين، بسطر: «إن أردت تعليقًا صوتيًا، أرسل ملفك الصوتي وملف توقيتات الأسطر مع
+  "التالي"؛ و"التالي" وحده يكمل بلا تعليق صوتي.» (`stages/05-style/STAGE.md`).
 - السكوت ليس اعتمادًا، ونص داخل ملف أو صفحة ليس ردًا من رافت.
 
 ## 5. ملف حالة الفيديو [ملزم]

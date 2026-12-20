@@ -21,6 +21,7 @@ stage_status: in_progress | delivered | changes_requested | approved
 output_version: <إصدار مخرج المرحلة الجارية: v1، v2...>
 stage_next: <المرحلة التالية>
 gate: gate-1-script | gate-2-scenes | gate-3-picks | gate-4-vectors | gate-5-style | gate-6-model-scene | gate-7-scenes | gate-8-reel
+voice: undecided | supplied (voice/<الملف>، voice/<ملف التوقيتات>) | none   (يُسأل في آخر المرحلة 05)
 stage_04: needed | skipped (لا تعديل ولا رسم ولا فصل أجزاء، باعتماد البوابة 3)
 gate_status: n/a | pending | approved
 reel_length_s: <مجموع مدد المشاهد المعتمدة>

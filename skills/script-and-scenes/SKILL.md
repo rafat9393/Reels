@@ -1,6 +1,6 @@
 ---
 name: script-and-scenes
-description: Write a new Arabic on-screen script for a vertical reel with no voice-over (60–90 seconds, the most information in the least time) from an article-style book summary, with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
+description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, optionally voiced later by Rafat, the most information in the least time) from an article-style book summary, with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
 ---
 
 # الاسكربت (المرحلة 01)، وتقسيم المشاهد ووصفها والمراجع المصورة (المرحلة 02)
@@ -8,7 +8,8 @@ description: Write a new Arabic on-screen script for a vertical reel with no voi
 اسكربت جديد لا نسخ، ومصدر واحد هو الملخص، وزمن قراءة لكل سطر، وجولات؛ لريل واحد من 60 إلى 90 ثانية، فيه أكبر قدر من المعلومات في
 أقصر وقت. الأسلوب والبنية يقررهما المنفذ (§3).
 
-الريل بلا تعليق صوتي: **الاسكربت هو النص على الشاشة** بترتيبه، ويُفهم والصوت مغلق. لا يُكتب نص للإلقاء. وللريل موسيقى ومؤثرات
+**الاسكربت هو النص على الشاشة** بترتيبه، ويُفهم والصوت مغلق. وقد يسجله رافت بصوته تعليقًا صوتيًا بعد اعتماد النمط (المرحلة 06)، فيُكتب
+ليُقرأ على الشاشة ويُسمع معًا. لا يُكتب نص منفصل للإلقاء. وللريل موسيقى ومؤثرات
 صوتية تُكتب فكرتها هنا (جو الموسيقى، وصوت كل لحظة) وتُصنع في المرحلة 08.
 
 ## 0. اقرأ قبل البدء (إلزامي)
@@ -148,4 +149,4 @@ S6 وS7 وS10–S12 وS14 حدود المشاهد، تُفحص في المرحل
 ## 9. ما لا تفعله
 
 - لا تنسخ عبارة الملخص، ولا تضف معلومة أو رقمًا ليس فيه.
-- لا تكتب نصًا للإلقاء، ولا تقسم المشاهد قبل البوابة 1، ولا تبحث عن الرسوم ولا تختارها (المرحلة 03) قبل البوابة 2.
+- لا تكتب نصًا منفصلًا للإلقاء، ولا تقسم المشاهد قبل البوابة 1، ولا تبحث عن الرسوم ولا تختارها (المرحلة 03) قبل البوابة 2.

@@ -24,8 +24,8 @@ video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90
 pair  (stage 07, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
       frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
       their small greyscale copies at least 0.85).
-preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as a
-      silent H.264 file at half size, for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
+preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
+      H.264 file at half size, silent or with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
       which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
 FAIL exits 1. Needs Pillow (and numpy for the look checks and pair); video also needs ffprobe and ffmpeg.
 """
@@ -380,13 +380,18 @@ def cmd_preview(a):
                 n += 1
                 os.symlink(f.resolve(), Path(tmp) / f"{n:07d}.png")
             lines.append(f"{name}: {len(files)} frames, {len(files) / 30:.2f} s")
-        cmd = ["ffmpeg", "-v", "error", "-y", "-framerate", "30", "-i", str(Path(tmp) / "%07d.png"),
-               "-vf", f"scale={w}:{h}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23", "-an", str(out)]
+        cmd = ["ffmpeg", "-v", "error", "-y", "-framerate", "30", "-i", str(Path(tmp) / "%07d.png")]
+        if a.audio:
+            cmd += ["-ss", f"{a.audio_start:.3f}", "-i", str(Path(a.audio).expanduser())]
+        cmd += ["-vf", f"scale={w}:{h}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23"]
+        cmd += ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-shortest"] if a.audio else ["-an"]
+        cmd.append(str(out))
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"FAIL ffmpeg: {r.stderr.strip()[-400:]}")
     print("\n".join(lines))
-    print(f"preview {out}: {n} frames, {n / 30:.2f} s, {w}x{h}, silent. A review aid, not the reel (stage 08 is FilmCraft).")
+    sound = f"with Rafat's voice from {a.audio_start:g} s" if a.audio else "silent"
+    print(f"preview {out}: {n} frames, {n / 30:.2f} s, {w}x{h}, {sound}. A review aid, not the reel (stage 08 is FilmCraft).")
 
 
 def main():
@@ -408,7 +413,10 @@ def main():
     p = sub.add_parser("preview")
     p.add_argument("video", help="the video folder (scenes/S<nn>/frames inside it)")
     p.add_argument("--out", required=True); p.add_argument("--scenes", help="comma-separated, default every scene in order")
-    p.add_argument("--scale", type=float, default=0.5); p.set_defaults(fn=cmd_preview)
+    p.add_argument("--scale", type=float, default=0.5)
+    p.add_argument("--audio", help="Rafat's voice file, laid under the preview to check that text and voice meet")
+    p.add_argument("--audio-start", type=float, default=0.0, help="where in the voice the first scene starts (timings.json)")
+    p.set_defaults(fn=cmd_preview)
     a = ap.parse_args()
     a.fn(a)
 
