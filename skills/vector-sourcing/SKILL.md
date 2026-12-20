@@ -1,12 +1,16 @@
 ---
 name: vector-sourcing
-description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and, when the network reaches them, Iconify, Openverse and Wikimedia Commons; draws every candidate on the 9:16 frame at its real size; records the pick with its source. Stage 02 of WORKFLOW.md, before gate 2.
+description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry first, then the eleven local open libraries (Fluent Emoji, Noto Emoji, Twemoji, OpenMoji, Open Peeps, Open Doodles, Lucide, Tabler, Phosphor, Heroicons, game-icons.net) and the web (Iconify, Openverse, Wikimedia Commons) on every search; draws every candidate on the 9:16 frame at its real size; picks by quality, from whichever source gives the best drawing; records the pick with its source. Stage 02 of WORKFLOW.md, before gate 2.
 ---
 
 # اختيار الرسوم من المكتبات المفتوحة (المرحلة 02)
 
 كل رسم يأتي من المكتبات المفتوحة. الطريقة خمس خطوات: السجل أولًا، ثم سطر الحاجة، ثم مرشحون من مصادر متعددة، ثم معاينة فعلية،
 ثم قرار مكتوب.
+
+**الجودة أولًا** (رافت، 2026-12-20): في تجربة سابقة اختار المنفذ الأبسط، وكل الرسوم من مكتبة واحدة، ولم يبحث في الويب. الرسم يُختار
+لأنه الأجود لمعناه: أوضح وأتقن وأغنى تعبيرًا وأجمل على الهاتف، من أي مكتبة أو موقع أعطاه. البحث يشمل المكتبات كلها والويب في كل
+حاجة، و`vectors.py board` يفشل ريلًا كل رسومه من مكتبة واحدة أو حاجة بُحث عنها دون الويب.
 
 **لماذا هذه الطريقة**: اختيار أول ما يطابق الاسم يفشل بثلاث طرق معروفة: رسم اسمه قريب ومعناه بعيد (`shell` أي صدفة، لمعنى
 «دوامة»)، ورسوم جيدة كل منها وحده ومتنافرة معًا في الإطار، وبحث يتكرر لأن القرار السابق لم يُكتب.
@@ -32,9 +36,9 @@ python3 tools/vectors.py lookup "ساعة, الوقت ينفد, hourglass"
 
 | الدور | المصدر الأول |
 |---|---|
-| بطل المشهد، أو استعارة | رسم ملون (Fluent Emoji، Noto Emoji، Twemoji، OpenMoji)، أو رسم من Openverse وWikimedia |
+| ما يحمل الفكرة، أو استعارة | رسم ملون (Fluent Emoji، Noto Emoji، Twemoji، OpenMoji)، أو رسم من Openverse وWikimedia |
 | شخص يفعل شيئًا (يقرأ، يفكر، يمشي) | Open Doodles (مشهد كامل) أو Open Peeps (شخص واقف أو جالس أو نصفي)، على سطح فاتح |
-| داعم، أو رمز لفكرة | أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، أو رمز معبأ من game-icons.net أو OpenMoji، بأسلوب لا يتنافر مع ما في الإطار (`rules/DESIGN.md` §3) |
+| ما يسندها، أو رمز لفكرة | رسم ملون أيضًا إن كان أجود، أو أيقونة (Lucide، Tabler، Phosphor، Heroicons، Iconify)، أو رمز معبأ من game-icons.net أو OpenMoji، بأسلوب لا يتنافر مع ما في الإطار (`rules/DESIGN.md` §3) |
 | موضوع محدد (الكتاب، المؤلف، مكان حقيقي) | صورة تُقارن بـ`tools/image_candidates.py` (§7)، أو بطاقة نص إن لم توجد |
 
 ## 3. جمع المرشحين
@@ -50,11 +54,14 @@ python3 tools/vectors.py lookup "ساعة, الوقت ينفد, hourglass"
 
 ```bash
 python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
-    --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--online] [--per-lib 4]
+    --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--per-lib 4]
 ```
 
-- الأداة تبحث في المكتبات المحلية الإحدى عشرة (و`--online` في Iconify وOpenverse وWikimedia Commons)، وتنسخ المرشحين إلى `candidates/`،
-  وتكتب `candidates.json` بمصدر كل مرشح وصفحته.
+- الأداة تبحث في المكتبات المحلية الإحدى عشرة **وفي الويب** (Iconify، وOpenverse، وWikimedia Commons) في كل بحث، وتأخذ المرشحين من
+  كل مصدر بالتناوب فلا تزاحم مكتبةٌ غيرها، وتنسخهم إلى `candidates/`، وتكتب `candidates.json` بمصدر كل مرشح وصفحته وهل جُرّب الويب.
+- إن لم تصل الشبكة إلى الويب، يُكتب فشل كل موقع في `report` ويُذكر في التسليم. ترك الويب عمدًا لحاجة بعينها يحتاج سببًا مكتوبًا:
+  `--local-only --why "<السبب>"`.
+- للمنفذ أن يبحث في الويب بأدواته أيضًا (موقع رسوم مفتوحة يعرفه)، وينزّل ما وجده SVG إلى `candidates/` ليُعاين مع البقية.
 - **3 كلمات على الأقل، ومرشحون من كل مكتبة فيها نتيجة**. مكتبة بلا نتيجة تُكتب نتيجتها السلبية (هي في `report`).
 - ترتيب الأداة يقيس مطابقة الاسم والوسوم لكلمات البحث فقط، لا الجودة: هو يقرر من يصل إلى الورقة، والعين تقرر الاختيار.
 - مصدر فشل (الشبكة محجوبة مثلًا) يُكتب في التسليم باسمه. لا يُقال «بحثت في Iconify» إن فشل الاتصال.
@@ -100,7 +107,9 @@ python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface 
 2. **الانسجام**: الأسلوب نفسه وسُمك الخط نفسه مع ما اختير للمشهد وللريل.
 3. **الحركة المقصودة**: إن كان الرسم سيتحول من داخله (رمل يسقط، عقرب يدور)، فهل الجزء مجموعة منفصلة في SVG؟ افتح الملف وانظر
    (`skills/anicraft-reels/SKILL.md` §5).
-4. **البساطة**: أقل تفاصيل تقول المعنى.
+4. **الجودة**: الأتقن والأغنى تعبيرًا والأجمل بحجمه على الهاتف، لا الأبسط. ورقة المعاينة تكتب فوق كل مرشح عدد أشكاله وألوانه، دليلًا
+   على تفاصيله؛ الرقم الأكبر ليس أفضل دائمًا، لكن الأيقونة الخطية العارية نادرًا ما تفوز على رسم ملون متقن لمعنى المشهد.
+5. **التنوع**: لا تأتي رسوم الريل كلها من مكتبة واحدة إلا إن كانت الأجود في كل حاجة، وسبب ذلك مكتوب في كل `pick.json`.
 
 ## 6. القرار المكتوب
 
@@ -134,7 +143,9 @@ python3 tools/image_candidates.py --size 800 --surface "#241A3A,#EFE6D8" --out <
 python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png --surfaces '{"N02": "#EFE6D8"}'
 ```
 
-`--surfaces` يعطي كل حاجة سطح مشهدها؛ ما لم يُذكر يُرسم على `--surface`.
+`--surfaces` يعطي كل حاجة سطح مشهدها؛ ما لم يُذكر يُرسم على `--surface`. الأداة تكتب `board-check.txt` وتفشل إن جاءت الرسوم كلها
+من مكتبة واحدة، أو بُحث عن حاجة دون الويب ودون سبب؛ وتنبّه إن أخذت مكتبة واحدة أكثر من 60% من الرسوم، أو جاء مرشحو حاجة من أقل من
+3 مصادر، أو فشل الويب.
 
 انظر إلى اللوحة بجانب مرجع الشكل: هل تبدو الرسوم عائلة واحدة؟ ما ينشز يُعاد اختياره ثم تُرسم اللوحة وتُرى من جديد. اللوحة نفسها
 دليل البوابة 2 (`rules/ROUNDS.md` §5).
@@ -142,7 +153,8 @@ python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.pn
 ## 9. قائمة الفحص
 
 - [ ] بُحث في السجل قبل أي بحث جديد.
-- [ ] لكل حاجة 3 كلمات بحث على الأقل، ومرشحون من كل مكتبة فيها نتيجة، والمصادر الفاشلة مذكورة.
+- [ ] لكل حاجة 3 كلمات بحث على الأقل، ومرشحون من كل مكتبة فيها نتيجة ومن الويب، والمصادر الفاشلة مذكورة.
+- [ ] كل اختيار فاز بالجودة لا بالبساطة، و`vectors.py board` بلا فشل.
 - [ ] ورقة معاينة لكل حاجة بالحجم والسطح الحقيقيين، ومع جيرانها في المشهد.
 - [ ] كل اختيار نجح في بوابات §5، و`why` و`rejected` مكتوبان.
 - [ ] لوحة البوابة 2 بأسلوب واحد عبر الريل، نُظر إليها بجانب مرجع الشكل.

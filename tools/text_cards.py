@@ -13,6 +13,11 @@ Script rows are read as in tools/script_check.py:   | L01-03 | السطر {ال�
   //       a forced line break at a phrase boundary; otherwise a line that does not fit the safe width is broken
            in two at the most balanced word boundary, never leaving one word alone
 
+Every line enters typed (rules/ARABIC-TEXT.md §6), so it also writes <out>/<line-id>.type/01.png, 02.png…: the line
+typed word by word (--type word, the default) or letter by letter (--type letter),
+each step shaped whole on the card's canvas (the letters already typed never move; the last letter takes its final
+form until the next one joins it, as typing does), the last step equal to the card (rules/ARABIC-TEXT.md §6).
+
 Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
 sha256, lines, words, reading hold, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
 area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider than the safe width, more than two lines, a keyword that
@@ -119,16 +124,19 @@ def split_lines(font, text):
     return best[1] if best else [text]
 
 
-def draw_line(font, text, ink, accent, px):
+def draw_line(font, text, ink, accent, px, frame=None):
     """One shaped line, drawn as one coverage mask at SS times its size, closed at the joins and reduced; the {keyword}
-    takes the accent colour inside its word box. Returns (RGBA image, note or None)."""
+    takes the accent colour inside its word box. The line hangs from its right edge (where Arabic starts), so a
+    prefix of it drawn with frame=<the whole line's box> lands exactly where those letters sit in the whole line
+    (the typewriter steps). Returns (RGBA image, note or None)."""
     plain = text.replace("{", "").replace("}", "")
     big = px * SS
-    l, t, r, b = font.getbbox(plain, direction="rtl", language="ar")
+    l, t, r, b = frame or font.getbbox(plain, anchor="ra", direction="rtl", language="ar")
     pad = math.ceil(big * 0.25)                             # margin for marks and descending tails
     W, H = r - l + 2 * pad, b - t + 2 * pad
     mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).text((pad - l, pad - t), plain, font=font, fill=255, direction="rtl", language="ar")
+    if plain:
+        ImageDraw.Draw(mask).text((pad - l, pad - t), plain, font=font, fill=255, anchor="ra", direction="rtl", language="ar")
     mask = mask.filter(ImageFilter.MaxFilter(3))            # closes the join seams; grows each edge by 1/SS px
     colour = Image.new("RGB", (W, H), ink)
     note = None
@@ -138,7 +146,7 @@ def draw_line(font, text, ink, accent, px):
     elif m:
         before = text[: m.start()].replace("{", "").replace("}", "")
         # Arabic letters never join across a space, so the words before the keyword sit at the right edge of the line
-        x_right = (r - l) - width(font, before.rstrip() + " ") * SS if before.strip() else (r - l)
+        x_right = -l - (width(font, before.rstrip() + " ") * SS if before.strip() else 0)
         x_left = x_right - width(font, m.group(1)) * SS
         gap = max(2, big // 10)
         colour.paste(accent, (max(0, int(pad + x_left - gap)), 0, min(W, int(pad + x_right + gap)), H))
@@ -146,6 +154,37 @@ def draw_line(font, text, ink, accent, px):
     out = colour.resize((w, h), Image.BOX).convert("RGBA")
     out.putalpha(mask.resize((w, h), Image.LANCZOS))
     return out, note
+
+
+def prefix_marked(line, n):
+    """The first n characters of a line, counted without the keyword braces, with the braces kept around them."""
+    out, k, inside = [], 0, False
+    for ch in line:
+        if ch in "{}":
+            inside = ch == "{"
+            out.append(ch)
+            continue
+        if k == n:
+            break
+        out.append(ch)
+        k += 1
+    return "".join(out) + ("}" if inside else "")
+
+
+def type_cuts(lines, unit):
+    """Typewriter steps: for each step, how many characters of each line show. A word step ends at a word's end; a
+    letter step ends after a letter and its marks (shadda, tanween), so a letter never shows without its marks."""
+    import unicodedata
+    plains = [ln.replace("{", "").replace("}", "") for ln in lines]
+    cuts = []
+    for i, pl in enumerate(plains):
+        for j, ch in enumerate(pl):
+            nxt = pl[j + 1] if j + 1 < len(pl) else " "
+            if ch.isspace() or unicodedata.combining(nxt):
+                continue
+            if unit == "letter" or nxt.isspace():
+                cuts.append([len(p) if q < i else (j + 1 if q == i else 0) for q, p in enumerate(plains)])
+    return cuts
 
 
 def seam_columns(alpha, run=3, thr=235):
@@ -181,6 +220,9 @@ def main():
     ap.add_argument("--accent", default="#F6C927")
     ap.add_argument("--align", choices=["center", "right"], default="center")
     ap.add_argument("--only", help="comma-separated line ids")
+    ap.add_argument("--type", choices=["word", "letter"], default="word",
+                    help="typewriter steps, <id>.type/NN.png, each the line typed so far, shaped whole (every line enters "
+                         "typed: rules/ARABIC-TEXT.md §6)")
     a = ap.parse_args()
     if not features.check("raqm"):
         die("Pillow without libraqm: Arabic would come out unjoined (rules/ARABIC-TEXT.md §1)")
@@ -214,19 +256,37 @@ def main():
             warns.append(f"WARN {row['id']}: broken automatically after «{lines[0].split()[-1]}»; check it is a phrase boundary, or place // yourself")
         if len(lines) > 2:
             fails.append(f"FAIL {row['id']}: {len(lines)} lines; two at most in one block")
-        imgs = []
+        imgs, frames = [], []
         for ln in lines:
             im, note = draw_line(font, ln, a.ink, a.accent, px)
             if note:
                 warns.append(f"WARN {row['id']}: {note}")
             imgs.append(im)
+            frames.append(font.getbbox(ln.replace("{", "").replace("}", ""), anchor="ra", direction="rtl", language="ar"))
         step = round(px * lh)
         W = max(i.width for i in imgs)
         H = imgs[0].height + step * (len(imgs) - 1)
+        xs = [(W - im.width) // 2 if a.align == "center" else W - im.width for im in imgs]
         card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         for k, im in enumerate(imgs):
-            x = (W - im.width) // 2 if a.align == "center" else W - im.width
-            card.alpha_composite(im, (x, k * step))
+            card.alpha_composite(im, (xs[k], k * step))
+        typed = None
+        if a.type:
+            tdir = out / f"{row['id']}.type"
+            tdir.mkdir(exist_ok=True)
+            for old in tdir.glob("*.png"):
+                old.unlink()
+            cuts = type_cuts(lines, a.type)
+            for s_i, cut in enumerate(cuts, 1):
+                st = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                for k, ln in enumerate(lines):
+                    if cut[k]:
+                        im, _ = draw_line(font, prefix_marked(ln, cut[k]), a.ink, a.accent, px, frame=frames[k])
+                        st.alpha_composite(im, (xs[k], k * step))
+                st.save(tdir / f"{s_i:02d}.png")
+            if cuts and Image.open(tdir / f"{len(cuts):02d}.png").tobytes() != card.tobytes():
+                fails.append(f"FAIL {row['id']}: the last typewriter step differs from the card")
+            typed = {"unit": a.type, "steps": len(cuts), "dir": tdir.name}
         sc, low = seam_columns(card.getchannel("A"))
         if sc:
             fails.append(f"FAIL {row['id']}: {sc} seam column(s) at letter joins, alpha down to {low} (rules/ARABIC-TEXT.md §1)")
@@ -237,7 +297,7 @@ def main():
         card.save(out / f"{row['id']}.png")
         cards.append({"id": row["id"], "text": row["text"], "token": row["token"], "font": fname, "font_sha256": sha,
                       "weight": wgt, "px": px, "lines": lines, "words": n, "hold_s": hold(n), "size": [W, H],
-                      "ink_width": ink_w, "seam_columns": sc, "file": f"{row['id']}.png"})
+                      "ink_width": ink_w, "seam_columns": sc, "file": f"{row['id']}.png", "type": typed})
     (out / "cards.json").write_text(json.dumps({"surface": a.surface, "ink": a.ink, "accent": a.accent, "cards": cards},
                                                ensure_ascii=False, indent=2), encoding="utf-8")
     # preview sheet: each card on the frame at 1/3, centred in the safe area

@@ -1,7 +1,7 @@
 # اسكربت: <الكتاب>، <المؤلف> (الإصدار v<k>)
 
 انسخ هذا القالب إلى `<video-id>/script/script-v<k>.md` (`skills/script-and-scenes/SKILL.md`). الاسكربت هو النص الذي يقرؤه المشاهد على
-الشاشة بترتيبه، لريل صامت. أسطر الجداول بالشكل نفسه، لأن `tools/script_check.py` و`tools/text_cards.py` يقرآنها.
+الشاشة بترتيبه، لريل بلا تعليق صوتي. أسطر الجداول بالشكل نفسه، لأن `tools/script_check.py` و`tools/text_cards.py` يقرآنها.
 
 ## 0. التعريف
 

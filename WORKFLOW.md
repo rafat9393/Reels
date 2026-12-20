@@ -43,7 +43,7 @@
   text/v<k>/                     المرحلة 03: بطاقة PNG لكل سطر، وcards.json، وsheet.png، وreport.txt
   style/                         المرحلة 04: لوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلة 04: scene.anicraft، frames/ (تسلسل PNG)، renders/ (لقطات المراجعة)، qa/، anicraft-calls.jsonl
-  edit/                          المرحلة 05: reel.fcproj، music/، filmcraft-calls.jsonl
+  edit/                          المرحلة 05: reel.fcproj، music/، sfx/، sound.md، filmcraft-calls.jsonl
   renders/                       المرحلة 05: reel-v<k>.mp4، وqa/ (تقرير media_check ولوحة اللقطات)
   publish/                       المرحلة 06: package-v<k>.md
 ```
@@ -82,7 +82,7 @@
 | 02 | الرسوم من المكتبات المفتوحة | `stages/02-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | قوائم الحاجات في المشاهد المعتمدة | `vectors/N<nn>/` لكل حاجة، و`vectors/board-v<k>.png` | لكل حاجة ورقة معاينة واختيار مكتوب | **البوابة 2: اعتماد الرسوم** |
 | 03 | بطاقات النص | `stages/03-text/STAGE.md` | الاسكربت المعتمد | `text/v<k>/` | `text_cards.py` بلا فشل، والورقة منظورة | لا. تتصل بالمرحلة 04 |
 | 04 | لوحة الأنماط ثم تحريك المشاهد في AniCraft | `stages/04-anicraft/STAGE.md`، و`skills/anicraft-reels/SKILL.md` | بطاقة المشهد، والرسوم المعتمدة، وبطاقات النص | `style/` (لوحة الأنماط والمختار)، و`scenes/S<nn>/` لكل مشهد: المشروع، والإطارات، ولقطات المراجعة | `style_board.py` بلا فشل وباختيار مكتوب، و`media_check.py seq` لكل مشهد بلا فشل، وجولتان لكل مشهد | لا. يُرى كل مشهد في البوابة 3 |
-| 05 | التجميع والموسيقى والتصدير في FilmCraft | `stages/05-filmcraft/STAGE.md`، و`skills/filmcraft-assembly/SKILL.md` | تسلسلات المشاهد، والموسيقى | `edit/reel.fcproj`، و`renders/reel-v<k>.mp4`، و`renders/qa/` | `media_check.py video` بلا فشل، وجولتان | **البوابة 3: اعتماد الريل** |
+| 05 | التجميع والموسيقى والتصدير في FilmCraft | `stages/05-filmcraft/STAGE.md`، و`skills/filmcraft-assembly/SKILL.md` | تسلسلات المشاهد، والموسيقى والمؤثرات الصوتية | `edit/reel.fcproj`، و`renders/reel-v<k>.mp4`، و`renders/qa/` | `media_check.py video` بلا فشل، وجولتان | **البوابة 3: اعتماد الريل** |
 | 06 | حزمة النشر | `stages/06-publish/STAGE.md` | الريل المعتمد والاسكربت | `publish/package-v<k>.md` | حدود البطاقة §1 | **النشر نفسه لرافت وحده** |
 
 - **لا مرحلة قبل بوابتها** [ملزم]: لا بحث عن رسوم قبل البوابة 1، ولا تحريك قبل البوابة 2، ولا حزمة نشر قبل البوابة 3.
