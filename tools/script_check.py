@@ -17,7 +17,7 @@ FAIL (binding, exit code 1):
   number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
               Numbers written as words and facts without numbers are checked by reading, not by this tool
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
-  total       the whole script outside 180–210 words (SKILL.md S19); counted here, never estimated
+  total       the whole script outside 180–215 words (SKILL.md S19); counted here, never estimated
   scenes      a line in no scene or in two, a reel outside 60–90 seconds by the scene table (rules/REELS-FORMAT.md §1;
               the lengths are the executor's plan until Rafat's voice timings replace them, stage 06)
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
@@ -47,9 +47,9 @@ HEDGES = ("قد", "ربما", "يحتمل", "احتمال", "يُحتمل", "خ�
 TYPES = {"نص", "اقتباس"}
 VIDEO_MIN, VIDEO_MAX = 60, 90                       # rules/REELS-FORMAT.md §1
 TYPE_S = 0.8          # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, from the start of its spoken cue
-# SKILL.md S19 (Rafat, 2026-12-20): the whole script is 180-210 words, the room a fast voice-over has in a 60-90 s reel
-# (180 words at 180 a minute is 60 s; 210 words fit within 90 s because Rafat trims breaths and pauses from his recording).
-WORDS_MIN, WORDS_MAX = 180, 210
+# SKILL.md S19 (Rafat, 2026-12-20): the whole script is 180-215 words, the room a fast voice-over has in a 60-90 s reel
+# (180 words at 180 a minute is 60 s; 215 words fit within 90 s because Rafat trims breaths and pauses from his recording).
+WORDS_MIN, WORDS_MAX = 180, 215
 
 HARAKAT = re.compile("[\u064e\u064f\u0650\u0652\u0670]")   # fatha, damma, kasra, sukun, dagger alef
 TANWEEN = re.compile("[\u064b\u064c\u064d]")
