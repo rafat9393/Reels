@@ -3,25 +3,25 @@
 
   python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
   python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--scenes <video>/script/scenes-v2.md] [--timings <video>/voice/timings.json] [--out <qa folder>]
-  python3 tools/media_check.py pair <video>/scenes/S02/frames <video>/scenes/S03/frames
   python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5]
 
 seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
-      real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
+      real alpha range when --alpha is given, and frozen (more than --freeze identical frames in a row: a moving
       hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §7), each a FAIL:
       flat (one colour covers over 45% of the frame), empty (content in under 20% of
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
-      A WARN, never a FAIL, until the first real reel tunes it (Rafat, 2026-12-21): no-change (the scene's end differs from
-      its state a quarter in by under 3 levels: entrances, pulses, sways and camera drift with no change of state;
-      rules/DESIGN.md §4).
-      Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
+      no-change (the scene's end differs from its state a quarter in by under 3 levels: entrances, pulses, sways and
+      camera drift with no change of state; rules/DESIGN.md §4). On made-up scenes decorative motion measured 0–0.9 and
+      a growth, split or move 7–8.9, so 3 leaves a wide margin on both sides.
+      There are no warnings (Rafat, 2026-12-21): a measure either fails or is not made.
       Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
       measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
       most 4.2×), so flat, empty, static and the entrances read a dim scene as they read a lit one. Frames with a full
       range are measured as they are.
-      --allow flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
+      --allow frozen|flat|empty|static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
+      report keeps it as an ALLOWED line with the reason.
       --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
       a scene is built from several elements (rules/DESIGN.md §2).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
@@ -29,18 +29,13 @@ video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
       --scenes (the approved scene table) or --timings (voice/timings.json, which wins when both are given): the scene
-      lengths add up to the reel's length within 2 frames (FAIL otherwise: a scene was cut short, stretched or left out),
-      and a cut is seen within 3 frames of every scene boundary (WARN where none is seen: a dissolve, two scenes alike
-      at the cut, or a misplaced scene; look at that moment). --timings also FAILs a reel that ends before the voice's
-      last line ends.
-pair  (stage 07, rules/DESIGN.md §3): WARN when two consecutive scenes put their content in the same places (their middle
-      frames' small greyscale copies correlate at 0.85 or more). Never a FAIL: where the camera sits from scene to scene
-      is the executor's choice, and one visual identity across the reel is wanted (Rafat, 2026-12-21). The palette
-      overlap is reported only.
+      lengths add up to the reel's length within 2 frames (FAIL otherwise: a scene was cut short, stretched or left out).
+      --timings also FAILs a reel that ends before the voice's last line ends. A check that cannot run (no colour
+      primaries tagged, no loudness reading) FAILs: an unmeasured reel does not pass.
 preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
       H.264 file at half size, with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
       which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
-FAIL exits 1. Needs Pillow (and numpy for the look checks and pair); video also needs ffprobe and ffmpeg.
+FAIL exits 1. Needs Pillow (and numpy for the look checks); video also needs ffprobe and ffmpeg.
 """
 from __future__ import annotations
 
@@ -68,7 +63,7 @@ SYSTEM = {"change": 3.0}
 # rules/DESIGN.md §4 and §7: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
 # scene where five elements enter and leave with the words (5 moments).
-STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "gap_s": 3.0, "start_s": 0.4}
+STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "start_s": 0.4}
 # Dark scenes (Rafat, 2026-12-20): a frame whose luma spans under REF_RANGE levels is stretched toward it before the
 # look and staging checks, by at most REF_RANGE / MIN_RANGE (grain alone is never blown up into detail).
 REF_RANGE, MIN_RANGE = 200.0, 48.0
@@ -193,7 +188,7 @@ def out_dir(a, default: Path) -> Path:
 def cmd_seq(a):
     d = Path(a.dir).expanduser()
     files = sorted(p for p in d.iterdir() if p.suffix.lower() == ".png")
-    fails, warns = [], []
+    fails, notes = [], []
     if not files:
         sys.exit(f"media_check: no PNG in {d}")
     nums = [int(m.group(1)) for m in (re.search(r"(\d+)\.png$", p.name) for p in files) if m]
@@ -224,16 +219,16 @@ def cmd_seq(a):
         run = run + 1 if digests[i] == digests[i - 1] else 1
         if run > worst[0]:
             worst = (run, i - run + 1)
+    allowed = set(a.allow or [])
+    if allowed and not (a.why and len(a.why.split()) >= 3):
+        fails.append("FAIL allow: --allow needs --why with the scene card's reason")
+    found = []
     if worst[0] > a.freeze:
-        warns.append(f"WARN frozen: {worst[0]} identical frames from frame index {worst[1]} (allowed {a.freeze}); "
-                     "a still element keeps a moving hold unless the scene card names this hold")
+        found.append(("frozen", f"{worst[0]} identical frames from frame index {worst[1]} (at most {a.freeze}): "
+                                "a still element keeps a moving hold"))
     look = None
     if not a.alpha and len(files) > 1:
         look = look_metrics(files)
-        allowed = set(a.allow or [])
-        if allowed and not (a.why and len(a.why.split()) >= 3):
-            fails.append("FAIL allow: --allow needs --why with the scene card's reason")
-        found = []
         if look["flat"] > LOOK["flat"]:
             found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
                                   "(rules/DESIGN.md §5)"))
@@ -247,26 +242,19 @@ def cmd_seq(a):
             found.append(("all-on", f"{len(later)} moment(s) after the first {STAGE['start_s']} s where an element or a "
                                     "line enters or leaves: everything stays on screen from start to end. Bring text and "
                                     "elements in and out during the scene, in the order of its words (rules/DESIGN.md §4)"))
-        dur = len(files) / 30
-        marks = [0.0, *[t for t, _ in events], dur]
-        gap = max(b - a for a, b in zip(marks, marks[1:]))
-        if gap > STAGE["gap_s"]:
-            warns.append(f"WARN gap: {gap:.1f} s without an element entering or leaving (rules/REELS-FORMAT.md §3)")
-        if dur > 4 and not any(d < 0 for _, d in events):
-            warns.append("WARN exits: nothing leaves the frame during the scene (rules/DESIGN.md §4)")
-        if look["change"] < SYSTEM["change"]:  # a WARN until the first real reel tunes it (Rafat, 2026-12-21)
-            warns.append(f"WARN no-change: the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
+        if look["change"] < SYSTEM["change"]:
+            found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
                                        f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
-                                       "transformation; look whether the state of the scene changes (rules/DESIGN.md §4)")
+                                       "transformation; the state of the scene changes before the eye (rules/DESIGN.md §4)"))
         if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
             found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
                                     f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
                                     "the scene looks still (rules/DESIGN.md §4)"))
-        for key, msg in found:
-            if key in allowed:
-                warns.append(f"WARN {key} (allowed: {a.why}): {msg}")
-            else:
-                fails.append(f"FAIL {key}: {msg}")
+    for key, msg in found:
+        if key in allowed:
+            notes.append(f"ALLOWED {key} ({a.why}): {msg}")
+        else:
+            fails.append(f"FAIL {key}: {msg}")
     if a.calls:
         placed = vectors_placed(Path(a.calls).expanduser())
         if len(placed) < 2:
@@ -289,40 +277,11 @@ def cmd_seq(a):
                    f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}, "
                    f"end against a quarter in {look['change']:.1f}")
         rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
-    rep += [*fails, *warns,
-           f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
+    rep += [*fails, *notes,
+           f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
     print("\n".join(rep))
     (o / "seq-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
     sys.exit(1 if fails else 0)
-
-
-def look_signature(files: list[Path]):
-    import numpy as np
-    with Image.open(files[len(files) // 2]) as im:
-        mid = im.convert("RGB")
-    hsv = np.asarray(mid.resize((135, 240), Image.BILINEAR).convert("HSV"), np.int32)
-    key = (hsv[..., 0] * 12 // 256) * 9 + (hsv[..., 1] * 3 // 256) * 3 + hsv[..., 2] * 3 // 256
-    hist = np.bincount(key.ravel(), minlength=108).astype(np.float64)
-    grey = np.asarray(mid.convert("L").resize((18, 32), Image.BILINEAR), np.float64).ravel()
-    return hist / hist.sum(), (grey - grey.mean()) / (grey.std() + 1e-6)
-
-
-def cmd_pair(a):
-    import numpy as np
-    sig = []
-    for d in (a.a, a.b):
-        files = sorted(p for p in Path(d).expanduser().iterdir() if p.suffix.lower() == ".png")
-        if not files:
-            sys.exit(f"media_check: no PNG in {d}")
-        sig.append(look_signature(files))
-    palette = float(np.minimum(sig[0][0], sig[1][0]).sum())
-    layout = float((sig[0][1] * sig[1][1]).mean())
-    same = layout >= 0.85
-    print(f"palette overlap {palette:.2f} (reported only: one visual identity across the reel is welcome), "
-          f"layout correlation {layout:.2f}")
-    # a WARN only: where the camera sits from scene to scene is the executor's choice (Rafat, 2026-12-21)
-    print("WARN same layout: the two scenes put their content in the same places; look whether that is meant "
-          "(rules/DESIGN.md §3)" if same else "Result: PASS")
 
 
 def probe(path: Path) -> dict:
@@ -361,38 +320,20 @@ def scene_bounds(a) -> tuple[list[tuple[str, float]], float | None]:
     return out + [("end", t0)], None
 
 
-def cut_check(f: Path, bounds: list[tuple[str, float]], dur: float, fails: list, warns: list, last_line: float | None):
-    """Scene lengths against the reel, and a cut near every scene boundary (frame differences on a tiny grey copy)."""
-    import numpy as np
+def cut_check(f: Path, bounds: list[tuple[str, float]], dur: float, fails: list, last_line: float | None):
+    """Scene lengths against the reel, and the reel against the voice's last line."""
     total = bounds[-1][1]
     if abs(total - dur) > 2 / 30:
         fails.append(f"FAIL scenes: the scenes add up to {total:.2f} s, the reel is {dur:.2f} s: a scene was cut, stretched "
                      "or left out (skills/filmcraft-assembly/SKILL.md §2)")
     if last_line is not None and dur + 1 / 30 < last_line:
         fails.append(f"FAIL voice: the reel ends at {dur:.2f} s, before the voice's last line ends at {last_line:.2f} s")
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-vf", "scale=54:96,format=gray", "-f", "rawvideo", "-"],
-                       capture_output=True)
-    if r.returncode or not r.stdout:
-        warns.append("WARN cuts: ffmpeg could not decode the frames for the cut check")
-        return
-    fr = np.frombuffer(r.stdout, np.uint8).reshape(-1, 96, 54).astype(np.float32)
-    diff = np.concatenate([[0.0], np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))])
-    for sid, t in bounds[1:-1]:
-        k = round(t * 30)
-        lo, hi = max(1, k - 3), min(len(diff), k + 4)
-        if lo >= hi:
-            continue
-        near = diff[max(0, k - 15):k + 16]
-        base = float(np.median(near)) if near.size else 0.0
-        if diff[lo:hi].max() < max(4 * base, 6.0):
-            warns.append(f"WARN cuts: no cut seen near {t:.2f} s where {sid} starts (a dissolve, two scenes alike at the "
-                         "cut, or a misplaced scene): look at that moment")
 
 
 def cmd_video(a):
     f = Path(a.file).expanduser()
     info = probe(f)
-    fails, warns = [], []
+    fails = []
     v = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
     au = next((s for s in info["streams"] if s["codec_type"] == "audio"), None)
     if not v:
@@ -414,14 +355,14 @@ def cmd_video(a):
     if prim and prim != "bt709":
         fails.append(f"FAIL colour: primaries {prim}, deliver bt709")
     elif not prim:
-        warns.append("WARN colour: no colour primaries tagged; check the export preset tags bt709")
+        fails.append("FAIL colour: no colour primaries tagged; export with the preset that tags bt709")
     lufs = peak = None
     if au:
         if au.get("codec_name") != "aac":
             fails.append(f"FAIL audio codec: {au.get('codec_name')}, deliver AAC")
         lufs, peak = loudness(f)
         if lufs is None:
-            warns.append("WARN loudness: ffmpeg gave no reading")
+            fails.append("FAIL loudness: ffmpeg gave no reading, so the loudness is unmeasured")
         else:
             if abs(lufs + 14) > 1:
                 fails.append(f"FAIL loudness: {lufs} LUFS integrated, the target is -14 ±1 (stages/08-filmcraft/STAGE.md)")
@@ -435,7 +376,7 @@ def cmd_video(a):
         if len(bounds) < 2:
             fails.append("FAIL scenes: no scene lengths found in --scenes or --timings")
         else:
-            cut_check(f, bounds, dur, fails, warns, last_line)
+            cut_check(f, bounds, dur, fails, last_line)
     o = out_dir(a, f.parent / "qa")
     times = [t for t in range(0, int(dur), 5)] or [0]
     tw, th = 216, 384
@@ -455,7 +396,7 @@ def cmd_video(a):
     sheet.save(o / "contact.png")
     rep = [f"file: {f}", f"{v.get('width')}×{v.get('height')}  {fps:.2f} fps  {dur:.2f} s  {v.get('codec_name')} {v.get('pix_fmt')} "
            f"primaries {prim or '-'}", f"audio: {au.get('codec_name') if au else 'none'}  loudness {lufs} LUFS  peak {peak} dBFS",
-           *fails, *warns, f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
+           *fails, f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
     print("\n".join(rep))
     (o / "video-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
     sys.exit(1 if fails else 0)
@@ -505,13 +446,11 @@ def main():
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
     p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on"],
-                   help="turn one look check into a warning; needs --why")
+    p.add_argument("--allow", action="append", choices=["frozen", "flat", "empty", "static", "all-on", "no-change"],
+                   help="pass one check the scene card gives a reason for; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
     p.add_argument("--calls", help="the scene's AniCraft call log: FAIL under 2 imported library vectors")
     p.set_defaults(fn=cmd_seq)
-    p = sub.add_parser("pair")
-    p.add_argument("a"); p.add_argument("b"); p.set_defaults(fn=cmd_pair)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out")
     p.add_argument("--scenes", help="the approved scene table: scene lengths against the reel, and a cut at each boundary")
