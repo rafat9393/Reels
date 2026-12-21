@@ -8,14 +8,16 @@ also runs in a plain Python sandbox (Gemini web code execution) from this one fi
       [--scenes <video>/script/scenes-v1.md] [--out <video>/script/check-v1.md]
 
 Reads the script's line table rows   | L01-07 | <line> | t-body | نص | ... |   (id, line, size token, type نص/اقتباس)
+  from the section «## 3. الاسكربت» only: the check table and the other tables of the file carry line ids too
 and its header line                  - أسماء وعناوين: <phrase>؛ <phrase>
 and the scene table rows             | S07 | <chapter> | L01-03..L01-07, L01-09 | 35 | ... |   (id, chapter, lines, seconds)
 
 FAIL (binding, exit code 1):
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out)
   marks       harakat other than shadda/tanween, Eastern digits, Latin , ; ? in an Arabic line
-  number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3).
-              Numbers written as words and facts without numbers are checked by reading, not by this tool
+  number      a number (0–9 or ٠–٩) that is not in the summary: no exception (SKILL.md S3). A number the summary writes
+              in Arabic words («خمسة»، «خمسة وعشرون»، «ثلاثة آلاف»، «سبع ساعات ونصف») counts as in the summary, because the
+              screen writes numbers as digits (rules/ARABIC-TEXT.md §4). Facts without numbers are checked by reading
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
   total       the whole script outside 180–210 words (SKILL.md S19); counted here, never estimated
   scenes      a line in no scene or in two, a reel outside 60–90 seconds by the scene table (rules/REELS-FORMAT.md §1;
@@ -96,19 +98,136 @@ def cells(row):
     return [c.strip() for c in row.strip().strip("|").split("|")]
 
 
+SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
+HEADING = re.compile(r"^#{1,6}\s")
+
+
+def script_section(text):
+    """The lines of «## 3. الاسكربت» up to the next heading, and whether that heading was found. The check table
+    (§4.1 of the script template) and the idea map carry line ids too, and are not script lines."""
+    rows = text.splitlines()
+    for i, raw in enumerate(rows):
+        if SCRIPT_HEAD.match(raw.strip()):
+            out = []
+            for r in rows[i + 1:]:
+                if HEADING.match(r.strip()):
+                    break
+                out.append(r)
+            return out, True
+    return rows, False
+
+
 def parse_script(text):
     lines, names = [], []
     for raw in text.splitlines():
-        s = raw.strip()
-        m = re.match(r"^[-*]\s*أسماء وعناوين\s*:(.*)$", s)
+        m = re.match(r"^[-*]\s*أسماء وعناوين\s*:(.*)$", raw.strip())
         if m:
             names += [x.strip() for x in re.split("[؛;]", m.group(1)) if x.strip() and "<" not in x]
-            continue
+    for raw in script_section(text)[0]:
+        s = raw.strip()
         if s.startswith("|"):
             c = cells(s)
             if c and re.fullmatch(r"L[\d-]+", c[0]):
                 lines.append(c)
     return lines, names
+
+
+# numbers the summary writes in words (rules/ARABIC-TEXT.md §4 writes them as digits on screen)
+def _ar(w):
+    w = re.sub("[\u064b-\u0652\u0670\u0640]", "", w)
+    return re.sub("[أإآٱ]", "ا", w).replace("ى", "ي").replace("ة", "ه")
+
+
+_STEMS = {"ثلاث": 3, "اربع": 4, "خمس": 5, "ست": 6, "سبع": 7, "ثمان": 8, "ثماني": 8, "تسع": 9}
+NUM_WORDS = {"واحد": ("unit", 1), "واحده": ("unit", 1), "اثنان": ("unit", 2), "اثنين": ("unit", 2),
+             "اثنتان": ("unit", 2), "اثنتين": ("unit", 2), "ثلاثه": ("unit", 3), "اربعه": ("unit", 4),
+             "خمسه": ("unit", 5), "سته": ("unit", 6), "سبعه": ("unit", 7), "ثمانيه": ("unit", 8), "تسعه": ("unit", 9),
+             "عشر": ("unit", 10), "عشره": ("unit", 10),
+             "احد": ("teen", 1), "احدي": ("teen", 1), "اثنا": ("teen", 2), "اثني": ("teen", 2), "اثنتا": ("teen", 2),
+             "اثنتي": ("teen", 2),
+             "مئه": ("hund", 100), "مائه": ("hund", 100), "مايه": ("hund", 100), "مئتان": ("hund", 200),
+             "مئتين": ("hund", 200), "مائتان": ("hund", 200), "مائتين": ("hund", 200),
+             "مئتي": ("hund", 200), "مائتي": ("hund", 200), "الفي": ("big2", 1000),
+             "الف": ("big", 1000), "الفا": ("big", 1000), "الفان": ("big2", 1000), "الفين": ("big2", 1000),
+             "الاف": ("big", 1000), "مليون": ("big", 10 ** 6), "مليونا": ("big", 10 ** 6), "مليونان": ("big2", 10 ** 6),
+             "مليونين": ("big2", 10 ** 6), "ملايين": ("big", 10 ** 6), "مليار": ("big", 10 ** 9),
+             "مليارا": ("big", 10 ** 9), "مليارات": ("big", 10 ** 9)}
+for _s, _v in _STEMS.items():
+    NUM_WORDS.setdefault(_s, ("unit", _v))
+    NUM_WORDS.update({_s + "ون": ("tens", _v * 10), _s + "ين": ("tens", _v * 10)})
+    NUM_WORDS.update({_s + "مئه": ("hund", _v * 100), _s + "مائه": ("hund", _v * 100)})
+NUM_WORDS.update({"عشرون": ("tens", 20), "عشرين": ("tens", 20), "ستون": ("tens", 60), "ستين": ("tens", 60),
+                  "ثمانون": ("tens", 80), "ثمانين": ("tens", 80)})
+
+
+def _num_word(tok):
+    if tok in NUM_WORDS:
+        return NUM_WORDS[tok]
+    for p in ("و", "وب", "ب", "ل", "وال", "ال", "بال", "لل"):
+        rest = tok[len(p):]
+        if tok.startswith(p) and rest in NUM_WORDS and len(rest) >= 3:
+            if "ال" in p and NUM_WORDS[rest][0] == "hund":     # «بالمئة»، «في المئة»: percent, not a hundred
+                return None
+            return NUM_WORDS[rest]
+    return None
+
+
+def spoken_numbers(text):
+    """Numbers written in Arabic words in the text, as digit strings: «خمسة وعشرون» → 25, «ثلاثة آلاف» → 3000,
+    «بين خمس وسبع» → 5 and 7, «سبع ساعات ونصف» → 7.5."""
+    toks = [_ar(w) for w in re.split(r"[^\w]+", text) if w]
+    found = set()
+    i = 0
+    while i < len(toks):
+        if not _num_word(toks[i]):
+            i += 1
+            continue
+        total, cur, j = 0, 0, i
+        while j < len(toks):
+            k = _num_word(toks[j])
+            if not k:
+                break
+            kind, v = k
+            nxt = _num_word(toks[j + 1]) if j + 1 < len(toks) else None
+            ten_next = nxt is not None and nxt == ("unit", 10)
+            if kind == "teen":
+                if not ten_next or cur % 100:
+                    break
+                cur += v + 10
+                j += 2
+                continue
+            if kind == "unit":
+                if cur % 100:                     # a unit after a unit or a tens starts a new number
+                    break
+                if ten_next and v < 10:           # خمسة عشر
+                    cur += v + 10
+                    j += 2
+                    continue
+                cur += v
+            elif kind == "tens":
+                if cur % 100 >= 10:
+                    break
+                cur += v
+            elif kind == "hund":
+                if v == 100 and 0 < cur < 10:     # ثلاث مئة
+                    cur *= 100
+                elif cur:
+                    break
+                else:
+                    cur = v
+            else:                                 # thousand, million, billion
+                total += (cur or 1) * v * (2 if kind == "big2" and not cur else 1)
+                cur = 0
+            j += 1
+        n = total + cur
+        if n:
+            found.add(str(n))
+            if any(t in ("ونصف", "نصف") for t in toks[j:j + 2]):     # «سبع ساعات ونصف»
+                found.add(f"{n}.5")
+        i = j if j > i else i + 1
+    for m in re.finditer(r"(\d+)\s*(?:ونصف)", western(text)):    # 7 ونصف
+        found.add(m.group(1) + ".5")
+    return found
 
 
 def expand(spec, order):
@@ -218,13 +337,16 @@ def main():
     if (REPO / "WORKFLOW.md").is_file() and any(p.resolve().is_relative_to(REPO) for p in paths):
         die("the summary, the script and the report stay outside the repository (WORKFLOW.md §2)")
     src = Path(a.source).read_text(encoding="utf-8")
-    rows, names = parse_script(Path(a.script).read_text(encoding="utf-8"))
+    script_text_all = Path(a.script).read_text(encoding="utf-8")
+    rows, names = parse_script(script_text_all)
     if not rows:
-        die("no line rows found: script rows look like | L01-07 | <line> | t-body | نص | ... |")
+        die("no line rows found under «## 3. الاسكربت»: script rows look like | L01-07 | <line> | t-body | نص | ... |")
 
     fails, warns, report = [], [], []
     F = lambda kind, msg: fails.append(f"FAIL {kind}: {msg}")
     W = lambda msg: warns.append(f"WARN {msg}")
+    if not script_section(script_text_all)[1]:
+        W("no «## 3. الاسكربت» heading: every L-row of the file was read as a script line (stages/01-script/script-template.md)")
 
     # names and titles are removed from both texts before looking for copied runs
     def strip_names(t):
@@ -233,7 +355,7 @@ def main():
         return t
     src_w = words(strip_names(src))
     src_grams = {tuple(src_w[i:i + N]) for i in range(len(src_w) - N + 1)}
-    src_numbers = set(re.findall(r"\d+(?:\.\d+)?", western(src)))
+    src_numbers = set(re.findall(r"\d+(?:\.\d+)?", western(src))) | spoken_numbers(src)
 
     seen, order, info = set(), [], {}
     for c in rows:

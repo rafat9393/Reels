@@ -8,7 +8,7 @@ AniCraft (stages 06-07) or onto FilmCraft's text track (stage 08) as pictures.
   python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts \
       --out <video>/text/v1 [--surface "#241A3A"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]
 
-Script rows are read as in tools/script_check.py:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
+Script rows are read as in tools/script_check.py, from «## 3. الاسكربت» only:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
   {word}   the keyword: drawn in the accent colour, same weight (rules/ARABIC-TEXT.md §6)
   //       a forced line break at a phrase boundary; otherwise a line that does not fit the safe width is broken
            in two at the most balanced word boundary, never leaving one word alone
@@ -97,9 +97,23 @@ def width(font, text):
     return (r - l) / SS
 
 
+def script_section(text):
+    """«## 3. الاسكربت» up to the next heading, as in tools/script_check.py: the check table carries line ids too."""
+    lines = text.splitlines()
+    for i, raw in enumerate(lines):
+        if re.match(r"^#{1,6}\s*3\s*\.\s*الاسكربت", raw.strip()):
+            out = []
+            for r in lines[i + 1:]:
+                if re.match(r"^#{1,6}\s", r.strip()):
+                    break
+                out.append(r)
+            return out
+    return lines
+
+
 def parse_rows(text):
     rows = []
-    for raw in text.splitlines():
+    for raw in script_section(text):
         s = raw.strip()
         if s.startswith("|"):
             c = [x.strip() for x in s.strip("|").split("|")]
