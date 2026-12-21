@@ -46,7 +46,7 @@ FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e
 TOKENS = {"t-display": ("cairo", 900, 96, 1.30), "t-quote": ("cairo", 700, 72, 1.35),
           "t-body": ("readex", 500, 62, 1.40), "t-label": ("readex", 600, 50, 1.40),
           "t-min": ("readex", 500, 42, 1.40)}
-SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 80, 940, 288, 1480        # rules/REELS-FORMAT.md §2
+SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 150, 930, 220, 1480       # rules/REELS-FORMAT.md §2
 SAFE_W = SAFE_X1 - SAFE_X0
 LTR = re.compile(r"[A-Za-z0-9]")
 SS = 8  # Pillow with raqm already draws a line as one mask, yet at 1x it leaves thin semi-transparent seams where

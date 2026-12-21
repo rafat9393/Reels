@@ -69,7 +69,7 @@ def fill(im: Image.Image) -> Image.Image:
     return im.crop((x0, y0, x0 + W, y0 + H))
 
 
-SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
+SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: both side margins, the button column flips with the app language)
 
 
 def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Image.Image, Image.Image, list]:
@@ -181,7 +181,7 @@ def cmd_draw(a):
     for k, row in enumerate(rows):
         x0 = pad + k * (tw + pad)
         im = Image.open(out / row["file"]).convert("RGB").resize((tw, th), Image.LANCZOS)
-        ImageDraw.Draw(im).rectangle([80 // 3, 288 // 3, 940 // 3, 1480 // 3], outline="#9A93A6")
+        ImageDraw.Draw(im).rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#9A93A6")
         board.paste(im, (x0, pad))
         d.text((x0, pad + th + 8), f"{row['n']}  {row['name']}"[:34], fill="#F6C927", font=font)
         nums = f"luma {row['luma']:.0f}  colour {row['flat']:.0%}  content {row['content']:.0%}"

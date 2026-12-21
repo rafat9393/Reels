@@ -13,8 +13,8 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
-      dead (a third of the frame, top, middle or bottom, holding content in under 5% of its cells in all of 8 frames
-      spread over the scene: the vertical frame is not used), no-change (the scene's end differs from its state a
+      dead (a third of the safe area of rules/REELS-FORMAT.md §2, top, middle or bottom, holding content in under 5% of
+      its cells in all of 8 frames spread over the scene: the vertical frame is not used where the viewer can see it), no-change (the scene's end differs from its state a
       quarter in by under 3 levels: entrances, pulses, sways and camera drift with no change of state; rules/DESIGN.md §4).
       Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
       Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
@@ -54,12 +54,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
+SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: both side margins, the button column flips with the app language)
 # rules/DESIGN.md §7: failure thresholds, not targets. A scene that measures past one of them reads as flat,
 # empty or still on a phone. Mean luma is reported only: dark scenes are allowed (Rafat, 2026-12-20). Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
 # change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
 LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
-# rules/DESIGN.md §3-§4 (Rafat, 2026-12-21): a third of the frame with content in under 5% of its cells in all of 8
+# rules/DESIGN.md §3-§4 (Rafat, 2026-12-21): a third of the safe area with content in under 5% of its cells in all of 8
 # frames spread over the scene is dead; a scene whose end differs from its state a quarter in by under 3 levels (mean
 # change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
 # grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
@@ -157,12 +157,14 @@ def look_metrics(files: list[Path]) -> dict:
     q = stretch(np.asarray(mid.resize((270, 480), Image.BILINEAR), np.float32)).astype(np.int32) >> 3
     _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
     content = content_mask(mid)
-    # dead thirds: a third of the frame (top, middle, bottom) with no content in any of 8 frames spread over the scene
+    # dead thirds: a third of the safe area (top, middle, bottom) with no content in any of 8 frames spread over the scene
     union = np.zeros_like(content)
     for i in range(8):
         with Image.open(files[round(i * (len(files) - 1) / 7)]) as im:
             union |= content_mask(im.convert("RGB"))
-    thirds = [float(union[r0:r1].mean()) for r0, r1 in ((0, 11), (11, 21), (21, 32))]
+    # measured inside the safe area only (60 px cells): YouTube's own icons, buttons and title cover the rest
+    r0, r1, c0, c1 = -(-SAFE[1] // 60), SAFE[3] // 60, -(-SAFE[0] // 60), SAFE[2] // 60
+    thirds = [float(part.mean()) for part in np.array_split(union[r0:r1, c0:c1], 3, axis=0)]
     # transformation: the scene's state at its end against its state a quarter in (rules/DESIGN.md §4)
     def state(i):
         with Image.open(files[i]) as im:
@@ -262,7 +264,7 @@ def cmd_seq(a):
             warns.append("WARN exits: nothing leaves the frame during the scene (rules/DESIGN.md §4)")
         dead = [n for n, v in zip(("top", "middle", "bottom"), look["thirds"]) if v < SYSTEM["dead"]]
         if dead:
-            found.append(("dead", f"the {' and '.join(dead)} third of the frame holds nothing in the whole scene "
+            found.append(("dead", f"the {' and '.join(dead)} third of the safe area holds nothing in the whole scene "
                                   f"(content {', '.join(f'{v:.0%}' for v in look['thirds'])} top to bottom): use the whole "
                                   "vertical frame (rules/DESIGN.md §3)"))
         if look["change"] < SYSTEM["change"]:

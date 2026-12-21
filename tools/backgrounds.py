@@ -8,7 +8,7 @@ for when a lit gradient with depth is the idea; every colour and amount comes fr
   python3 tools/backgrounds.py --out <video>/scenes/S01/bg --top "#2B1A55" --bottom "#0E0A24" \
       [--angle 0] [--glow "#9A6BFF" --glow-at 540,900 --glow-radius 780 --glow-strength 0.6] \
       [--floor 1470] [--vignette 0.25] [--grain 2.4] [--particles 40 --particle-colour "#FFD27A"] \
-      [--margin 0.14] [--ink "#FFFDF9" --accent "#F6C927" --text-box 80,288,940,700] [--seed 1]
+      [--margin 0.14] [--ink "#FFFDF9" --accent "#F6C927" --text-box 150,220,930,700] [--seed 1]
 
 Writes, each (1 + margin) times the 1080×1920 frame so a camera move never shows an edge:
   base.png       a two-colour gradient at --angle (0 = top to bottom), an optional vignette and grain (the grain
@@ -114,7 +114,7 @@ def main():
     ap.add_argument("--particle-colour", help="defaults to the glow colour, else white")
     ap.add_argument("--margin", type=float, default=0.14)
     ap.add_argument("--ink"); ap.add_argument("--accent")
-    ap.add_argument("--text-box", default="80,288,940,700")
+    ap.add_argument("--text-box", default="150,220,930,700")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     out = Path(a.out).expanduser()
@@ -143,7 +143,7 @@ def main():
                 fails.append(f"FAIL contrast: {label} {col} is {c:.2f}:1 against {hexc(px)} in the text box")
     (out / "bg.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     pv = frame_of(lay).convert("RGB").resize((W // 3, H // 3), Image.LANCZOS)
-    ImageDraw.Draw(pv).rectangle([80 // 3, 288 // 3, 940 // 3, 1480 // 3], outline="#FFFFFF")
+    ImageDraw.Draw(pv).rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#FFFFFF")
     pv.save(out / "preview.png")
     print(f"layers: {', '.join(made)} in {out} at {bw}×{bh}")
     print("\n".join(fails) or "Result: PASS")

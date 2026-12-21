@@ -5,7 +5,7 @@ The background is whatever the scene's design made: a light, a gradient, an illu
 measures it. Render the scene's frame with everything but the text (anicraft_render before the text cards are
 placed), then:
 
-  python3 tools/text_contrast.py <frame.png> --ink "#FFFDF9" --accent "#F6C927" [--box 80,288,940,700]
+  python3 tools/text_contrast.py <frame.png> --ink "#FFFDF9" --accent "#F6C927" [--box 150,220,930,700]
 
 --box is where the text will sit on the 1080×1920 frame (default: the top of the safe area, rules/REELS-FORMAT.md §2).
 The frame is blurred a little (text strokes sit on an area, not on one pixel), and the worst contrast of each colour
@@ -62,7 +62,7 @@ def main():
     ap.add_argument("frame")
     ap.add_argument("--ink", required=True)
     ap.add_argument("--accent", required=True)
-    ap.add_argument("--box", default="80,288,940,700")
+    ap.add_argument("--box", default="150,220,930,700")
     a = ap.parse_args()
     im = Image.open(Path(a.frame).expanduser())
     if im.size != (1080, 1920):
