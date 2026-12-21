@@ -10,7 +10,7 @@ placed), then:
 --box is where the text will sit on the 1080×1920 frame (default: the top of the safe area, rules/REELS-FORMAT.md §2).
 The frame is blurred a little (text strokes sit on an area, not on one pixel), and the worst contrast of each colour
 over the box is reported, with the colour it was measured against: give that colour to text_cards.py --surface.
-FAIL (exit 1): ink or accent under 4.5:1 anywhere in the box (rules/DESIGN.md §2). Then change the light, the colour
+FAIL (exit 1): ink or accent under 4.5:1 anywhere in the box (rules/DESIGN.md §6). Then change the light, the colour
 or the text's place; the text cards are not made bigger or given a plate to hide it unless the design wants a plate.
 """
 from __future__ import annotations

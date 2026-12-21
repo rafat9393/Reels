@@ -231,7 +231,7 @@ def main():
     ap.add_argument("--script", required=True)
     ap.add_argument("--fonts", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--surface", default="#241A3A")  # any default; the scene's real colour is passed in (rules/DESIGN.md §2)
+    ap.add_argument("--surface", default="#241A3A")  # any default; the scene's real colour is passed in (rules/DESIGN.md §6)
     ap.add_argument("--ink", default="#FFFDF9")
     ap.add_argument("--accent", default="#F6C927")
     ap.add_argument("--align", choices=["center", "right"], default="center")

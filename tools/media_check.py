@@ -8,19 +8,22 @@
 
 seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
       real alpha range when --alpha is given, and frozen runs (more than --freeze identical frames in a row: a moving
-      hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §5), each a FAIL:
+      hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §7), each a FAIL:
       flat (one colour covers over 45% of the frame), empty (content in under 20% of
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
+      dead (a third of the frame, top, middle or bottom, holding content in under 5% of its cells in all of 8 frames
+      spread over the scene: the vertical frame is not used), no-change (the scene's end differs from its state a
+      quarter in by under 3 levels: entrances, pulses, sways and camera drift with no change of state; rules/DESIGN.md §4).
       Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
       Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
       measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
       most 4.2×), so flat, empty, static and the entrances read a dim scene as they read a lit one. Frames with a full
       range are measured as they are.
-      --allow flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
+      --allow flat|empty|static|all-on|dead|no-change with --why "<the scene card's reason>" turns one of them into a WARN.
       --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
-      a scene is built from several elements (rules/DESIGN.md §3).
+      a scene is built from several elements (rules/DESIGN.md §2).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
 video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
@@ -30,9 +33,9 @@ video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90
       and a cut is seen within 3 frames of every scene boundary (WARN where none is seen: a dissolve, two scenes alike
       at the cut, or a misplaced scene; look at that moment). --timings also FAILs a reel that ends before the voice's
       last line ends.
-pair  (stage 07, rules/REELS-FORMAT.md §3): two consecutive scenes must not share one look. FAIL when their middle
-      frames have both the same palette (colour histogram overlap at least 0.85) and the same layout (correlation of
-      their small greyscale copies at least 0.85).
+pair  (stage 07, rules/DESIGN.md §3): two consecutive scenes must not put their content in the same places. FAIL when
+      their middle frames have the same layout (correlation of their small greyscale copies at least 0.85). The palette
+      overlap is reported only: one visual identity across the reel is wanted (Rafat, 2026-12-21).
 preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
       H.264 file at half size, with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
       which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
@@ -52,11 +55,17 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 SAFE = (80, 288, 940, 1480)  # rules/REELS-FORMAT.md §2
-# rules/DESIGN.md §5: failure thresholds, not targets. A scene that measures past one of them reads as flat,
+# rules/DESIGN.md §7: failure thresholds, not targets. A scene that measures past one of them reads as flat,
 # empty or still on a phone. Mean luma is reported only: dark scenes are allowed (Rafat, 2026-12-20). Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
 # change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
 LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
-# rules/DESIGN.md §4-§5: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
+# rules/DESIGN.md §3-§4 (Rafat, 2026-12-21): a third of the frame with content in under 5% of its cells in all of 8
+# frames spread over the scene is dead; a scene whose end differs from its state a quarter in by under 3 levels (mean
+# change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
+# grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
+# or moving to a new state 7.0-8.9; a third holding only the gradient 0%, one holding a 200 px element 9%.
+SYSTEM = {"dead": 0.05, "change": 3.0}
+# rules/DESIGN.md §4 and §7: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
 # scene where five elements enter and leave with the words (5 moments).
 STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "gap_s": 3.0, "start_s": 0.4}
@@ -147,8 +156,26 @@ def look_metrics(files: list[Path]) -> dict:
         mid = im.convert("RGB")
     q = stretch(np.asarray(mid.resize((270, 480), Image.BILINEAR), np.float32)).astype(np.int32) >> 3
     _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
-    # content: 30 px cells (on a half-size copy) with real detail, plus the cells they enclose
-    a = stretch(np.asarray(mid.convert("L").resize((540, 960), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), np.float32))
+    content = content_mask(mid)
+    # dead thirds: a third of the frame (top, middle, bottom) with no content in any of 8 frames spread over the scene
+    union = np.zeros_like(content)
+    for i in range(8):
+        with Image.open(files[round(i * (len(files) - 1) / 7)]) as im:
+            union |= content_mask(im.convert("RGB"))
+    thirds = [float(union[r0:r1].mean()) for r0, r1 in ((0, 11), (11, 21), (21, 32))]
+    # transformation: the scene's state at its end against its state a quarter in (rules/DESIGN.md §4)
+    def state(i):
+        with Image.open(files[i]) as im:
+            return stretch(np.asarray(im.convert("L").resize((135, 240), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)), np.float32))
+    change = float(np.abs(state(round((len(files) - 1) * 0.97)) - state(round((len(files) - 1) * 0.25))).mean())
+    return {"luma": float(np.median(lum)), "flat": float(counts.max() / q[..., 0].size), "content": float(content.mean()),
+            "motion": float(np.mean(diffs)) if diffs else 0.0, "still_run": worst, "thirds": thirds, "change": change}
+
+
+def content_mask(img):
+    """32 x 18 cells (30 px on a half-size copy) with real detail, plus the cells they enclose: True where there is content."""
+    import numpy as np
+    a = stretch(np.asarray(img.convert("L").resize((540, 960), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), np.float32))
     occ = a.reshape(32, 30, 18, 30).std(axis=(1, 3)) > 6
     outside = np.zeros_like(occ)
     stack = [(r, c) for r in range(32) for c in range(18) if (r in (0, 31) or c in (0, 17)) and not occ[r, c]]
@@ -160,8 +187,7 @@ def look_metrics(files: list[Path]) -> dict:
             if 0 <= nr < 32 and 0 <= nc < 18 and not occ[nr, nc] and not outside[nr, nc]:
                 outside[nr, nc] = True
                 stack.append((nr, nc))
-    return {"luma": float(np.median(lum)), "flat": float(counts.max() / q[..., 0].size), "content": float((~outside).mean()),
-            "motion": float(np.mean(diffs)) if diffs else 0.0, "still_run": worst}
+    return ~outside
 
 
 def out_dir(a, default: Path) -> Path:
@@ -216,7 +242,7 @@ def cmd_seq(a):
         found = []
         if look["flat"] > LOOK["flat"]:
             found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
-                                  "(rules/DESIGN.md §1)"))
+                                  "(rules/DESIGN.md §5)"))
         if look["content"] < LOOK["content"]:
             found.append(("empty", f"content covers {look['content']:.0%} of the frame, under {LOOK['content']:.0%}: "
                                    "the frame is mostly empty (rules/DESIGN.md §3)"))
@@ -234,6 +260,15 @@ def cmd_seq(a):
             warns.append(f"WARN gap: {gap:.1f} s without an element entering or leaving (rules/REELS-FORMAT.md §3)")
         if dur > 4 and not any(d < 0 for _, d in events):
             warns.append("WARN exits: nothing leaves the frame during the scene (rules/DESIGN.md §4)")
+        dead = [n for n, v in zip(("top", "middle", "bottom"), look["thirds"]) if v < SYSTEM["dead"]]
+        if dead:
+            found.append(("dead", f"the {' and '.join(dead)} third of the frame holds nothing in the whole scene "
+                                  f"(content {', '.join(f'{v:.0%}' for v in look['thirds'])} top to bottom): use the whole "
+                                  "vertical frame (rules/DESIGN.md §3)"))
+        if look["change"] < SYSTEM["change"]:
+            found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
+                                       f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
+                                       "transformation; the state of the scene must change (rules/DESIGN.md §4)"))
         if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
             found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
                                     f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
@@ -247,7 +282,7 @@ def cmd_seq(a):
         placed = vectors_placed(Path(a.calls).expanduser())
         if len(placed) < 2:
             fails.append(f"FAIL elements: the scene imports {len(placed)} library vector(s) ({', '.join(sorted(placed)) or 'none'}); "
-                         "a scene is built from several elements (rules/DESIGN.md §3)")
+                         "a scene is built from several elements (rules/DESIGN.md §2)")
     o = out_dir(a, d.parent / "qa")
     picks = [files[round(i * (len(files) - 1) / 7)] for i in range(8)] if len(files) >= 8 else files
     tw, th = want[0] // 6, want[1] // 6
@@ -262,7 +297,8 @@ def cmd_seq(a):
     rep = [f"frames: {len(files)} in {d}", f"modes: {sorted(modes)}  alpha range: {lo}–{hi}"]
     if look:
         rep.append(f"look: luma {look['luma']:.1f}, largest colour {look['flat']:.0%}, content {look['content']:.0%}, "
-                   f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}")
+                   f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}, "
+                   f"thirds {', '.join(f'{v:.0%}' for v in look['thirds'])}, end against a quarter in {look['change']:.1f}")
         rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
     rep += [*fails, *warns,
            f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
@@ -292,10 +328,11 @@ def cmd_pair(a):
         sig.append(look_signature(files))
     palette = float(np.minimum(sig[0][0], sig[1][0]).sum())
     layout = float((sig[0][1] * sig[1][1]).mean())
-    same = palette >= 0.85 and layout >= 0.85
-    print(f"palette overlap {palette:.2f}, layout correlation {layout:.2f}")
-    print("FAIL same look: the two scenes share palette and layout; change one (rules/REELS-FORMAT.md §3)" if same
-          else "Result: PASS")
+    same = layout >= 0.85
+    print(f"palette overlap {palette:.2f} (reported only: one visual identity across the reel is welcome), "
+          f"layout correlation {layout:.2f}")
+    print("FAIL fixed layout: the two scenes put their content in the same places; move the camera in the reel's world or "
+          "recompose the frame (rules/DESIGN.md §3)" if same else "Result: PASS")
     sys.exit(1 if same else 0)
 
 
@@ -479,7 +516,7 @@ def main():
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
     p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on"],
+    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on", "dead", "no-change"],
                    help="turn one look check into a warning; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
     p.add_argument("--calls", help="the scene's AniCraft call log: FAIL under 2 imported library vectors")

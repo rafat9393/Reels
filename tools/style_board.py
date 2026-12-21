@@ -2,7 +2,9 @@
 """Draw four genuinely different looks for a reel on one board, from the reel's own art, before any animation.
 
 Rafat's idea (2026-12-19): instead of slow trial animations, one still board with four looks; the executor picks the
-strongest, writes why, and animates only the winner (rules/DESIGN.md §6). The looks are built from the vectors picked
+strongest, writes why, and animates only the winner (rules/DESIGN.md §8). Since 2026-12-21 the four looks are four
+executions of the reel's one approved visual system (stage 02): the same idea and world, rendered with different light,
+colour, texture, depth, camera distance and background. The looks are built from the vectors picked
 in stages 03-04 and the text cards of stage 05, so the winner can be produced as it looks. No AI-generated picture, and no
 preset: every colour, light, position and size is written by the executor in the spec.
 
@@ -29,8 +31,8 @@ The spec (JSON), paths relative to the spec's folder or absolute:
 
 Writes look-1.png … look-4.png (full 1080×1920), board.png (the four side by side at 1/3, with the safe area, each
 look's name and its numbers) and board.json. FAIL (exit 1): not four looks; two looks that are not genuinely
-different (palette and layout as alike as media_check.py pair fails); a look that is flat or empty
-(rules/DESIGN.md §5, measured on its still); text under 4.5:1 on the background right under its letters; an element
+different (palette overlap and layout correlation both at least 0.85); a look that is flat or empty
+(rules/DESIGN.md §7, measured on its still); text under 4.5:1 on the background right under its letters; an element
 that carries meaning outside the safe area of rules/REELS-FORMAT.md §2. A failing look is
 redrawn or replaced, so the choice is made among four that can work. Needs Pillow, numpy and an SVG renderer.
 """
