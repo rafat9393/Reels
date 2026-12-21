@@ -6,7 +6,7 @@
     python3 tools/tools_check.py --root ~/reels       # where tools/install_tools.sh put them
 
 Each check is a real call, never a guess: AniCraft's and FilmCraft's MCP servers are started and answer initialize and
-tools/list through tools/mcp_call.py; Pillow shapes Arabic with libraqm; an SVG is rendered; each font is hashed against
+tools/list through tools/mcp_call.py (--headless only for VectorCraft; AniCraft and FilmCraft reject it); Pillow shapes Arabic with libraqm; an SVG is rendered; each font is hashed against
 rules/ARABIC-TEXT.md §2; the vector libraries are counted; ffmpeg and ffprobe print their versions.
 Exit code 0 when every checked tool is there, 1 otherwise: a stage whose tool is missing stops.
 """
@@ -115,8 +115,10 @@ def check(tool, root):
         if not ok:
             return False, f"{exe} --version failed: {ver[:120]}"
         tmp = Path(tempfile.mkdtemp(prefix=f"{tool}-check-"))
-        server = (f"{exe} mcp --headless --automation-read-root {tmp} --automation-write-root {tmp}"
-                  if tool in ("vectorcraft", "anicraft") else f"{exe} mcp --headless")
+        # Only VectorCraft takes --headless; AniCraft and FilmCraft run without a window by default and reject the flag.
+        headless = " --headless" if tool == "vectorcraft" else ""
+        roots = f" --automation-read-root {tmp} --automation-write-root {tmp}" if tool in ("vectorcraft", "anicraft") else ""
+        server = f"{exe} mcp{headless}{roots}"
         ok, out = mcp_check(server)
         shutil.rmtree(tmp, ignore_errors=True)
         return ok, f"{ver.splitlines()[0]}; MCP: {out}"

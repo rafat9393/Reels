@@ -3,6 +3,8 @@
 مدخلها ومخرجها ومعيار إنجازها وبوابتها في جدول `WORKFLOW.md` §3. أولًا كل سطر في الاسكربت المعتمد صورة PNG شفافة مشكّلة في Pillow
 مع libraqm، ثم لوحة الأنماط الأربعة للريل من رسومه المعتمدة وبطاقاته، واختيار الأقوى (`rules/DESIGN.md` §6).
 
+- **المهارة (إلزامية):** `skills/anicraft-reels/SKILL.md` §2.1 للوحة الأنماط، ومعها قواعد البطاقات في `rules/ARABIC-TEXT.md` (لا مهارة
+  منفصلة لبطاقات النص: أداتها `tools/text_cards.py` وقواعدها هناك).
 - **اقرأ قبل البدء:** `rules/ARABIC-TEXT.md` كله، و`rules/DESIGN.md` كله، و`rules/REELS-FORMAT.md` §2، و`skills/anicraft-reels/SKILL.md` §2.1.
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 05`): Pillow مع libraqm، والخطان ببصمتيهما، ومُصيِّر SVG، وnumpy (للمساعد الاختياري
   `backgrounds.py`). وAniCraft إن بُني نمط فيه.
