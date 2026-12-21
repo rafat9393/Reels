@@ -23,7 +23,7 @@ FAIL (binding, exit code 1):
   system      the scene file without the reel's visual system (rules/DESIGN.md §1): a filled «طبيعة المعلومة»،
               «الفكرة البصرية الكبرى»، «العالم»، «النظام المختار»، «لحظة الذروة»، «الهوية» and «ما يميزه» line, at least 3
               candidate systems (| V1 | ... |) and at least 1 row of the visual dictionary (| D1 | ... |)
-  visual      a scene card without a filled «ما تقوله الصورة ولا يقوله الصوت»، «التحول»، «الحالة في آخر المشهد» or
+  visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت»، «التحول»، «الحالة في آخر المشهد» or
               «الكاميرا والتكوين» line (rules/DESIGN.md §2-§4)
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §2)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
@@ -131,7 +131,7 @@ ITEM = re.compile(r"\b(N\d{2,3}|L\d{2}-\d{2})\b")
 
 
 SYSTEM_FIELDS = ("طبيعة المعلومة", "الفكرة البصرية الكبرى", "العالم", "النظام المختار", "لحظة الذروة", "الهوية", "ما يميزه")
-SCENE_FIELDS = ("ما تقوله الصورة ولا يقوله الصوت", "التحول", "الحالة في آخر المشهد", "الكاميرا والتكوين")
+SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول", "الحالة في آخر المشهد", "الكاميرا والتكوين")
 
 
 def field(text, label):
