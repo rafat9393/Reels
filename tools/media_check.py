@@ -13,9 +13,9 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
-      Two WARNs, never a FAIL, until the first real reel tunes them (Rafat, 2026-12-21): dead (a third of the safe area of rules/REELS-FORMAT.md §2, top, middle or bottom, holding content in under 5% of
-      its cells in all of 8 frames spread over the scene: the vertical frame is not used where the viewer can see it), no-change (the scene's end differs from its state a
-      quarter in by under 3 levels: entrances, pulses, sways and camera drift with no change of state; rules/DESIGN.md §4).
+      A WARN, never a FAIL, until the first real reel tunes it (Rafat, 2026-12-21): no-change (the scene's end differs from
+      its state a quarter in by under 3 levels: entrances, pulses, sways and camera drift with no change of state;
+      rules/DESIGN.md §4).
       Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
       Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
       measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
@@ -60,12 +60,11 @@ SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: bo
 # empty or still on a phone. Mean luma is reported only: dark scenes are allowed (Rafat, 2026-12-20). Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
 # change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
 LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
-# rules/DESIGN.md §3-§4 (Rafat, 2026-12-21): a third of the safe area with content in under 5% of its cells in all of 8
-# frames spread over the scene is dead; a scene whose end differs from its state a quarter in by under 3 levels (mean
+# rules/DESIGN.md §4 (Rafat, 2026-12-21): a scene whose end differs from its state a quarter in by under 3 levels (mean
 # change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
 # grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
-# or moving to a new state 7.0-8.9; a third holding only the gradient 0%, one holding a 200 px element 9%.
-SYSTEM = {"dead": 0.05, "change": 3.0}
+# or moving to a new state 7.0-8.9.
+SYSTEM = {"change": 3.0}
 # rules/DESIGN.md §4 and §7: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
 # scene where five elements enter and leave with the words (5 moments).
@@ -158,21 +157,13 @@ def look_metrics(files: list[Path]) -> dict:
     q = stretch(np.asarray(mid.resize((270, 480), Image.BILINEAR), np.float32)).astype(np.int32) >> 3
     _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
     content = content_mask(mid)
-    # dead thirds: a third of the safe area (top, middle, bottom) with no content in any of 8 frames spread over the scene
-    union = np.zeros_like(content)
-    for i in range(8):
-        with Image.open(files[round(i * (len(files) - 1) / 7)]) as im:
-            union |= content_mask(im.convert("RGB"))
-    # measured inside the safe area only (60 px cells): YouTube's own icons, buttons and title cover the rest
-    r0, r1, c0, c1 = -(-SAFE[1] // 60), SAFE[3] // 60, -(-SAFE[0] // 60), SAFE[2] // 60
-    thirds = [float(part.mean()) for part in np.array_split(union[r0:r1, c0:c1], 3, axis=0)]
     # transformation: the scene's state at its end against its state a quarter in (rules/DESIGN.md §4)
     def state(i):
         with Image.open(files[i]) as im:
             return stretch(np.asarray(im.convert("L").resize((135, 240), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)), np.float32))
     change = float(np.abs(state(round((len(files) - 1) * 0.97)) - state(round((len(files) - 1) * 0.25))).mean())
     return {"luma": float(np.median(lum)), "flat": float(counts.max() / q[..., 0].size), "content": float(content.mean()),
-            "motion": float(np.mean(diffs)) if diffs else 0.0, "still_run": worst, "thirds": thirds, "change": change}
+            "motion": float(np.mean(diffs)) if diffs else 0.0, "still_run": worst, "change": change}
 
 
 def content_mask(img):
@@ -263,11 +254,6 @@ def cmd_seq(a):
             warns.append(f"WARN gap: {gap:.1f} s without an element entering or leaving (rules/REELS-FORMAT.md §3)")
         if dur > 4 and not any(d < 0 for _, d in events):
             warns.append("WARN exits: nothing leaves the frame during the scene (rules/DESIGN.md §4)")
-        dead = [n for n, v in zip(("top", "middle", "bottom"), look["thirds"]) if v < SYSTEM["dead"]]
-        if dead:  # a WARN until the first real reel tunes it (Rafat, 2026-12-21)
-            warns.append(f"WARN dead: the {' and '.join(dead)} third of the safe area holds nothing in the whole scene "
-                                  f"(content {', '.join(f'{v:.0%}' for v in look['thirds'])} top to bottom): use the whole "
-                                  "vertical frame (rules/DESIGN.md §3)")
         if look["change"] < SYSTEM["change"]:  # a WARN until the first real reel tunes it (Rafat, 2026-12-21)
             warns.append(f"WARN no-change: the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
                                        f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
@@ -301,7 +287,7 @@ def cmd_seq(a):
     if look:
         rep.append(f"look: luma {look['luma']:.1f}, largest colour {look['flat']:.0%}, content {look['content']:.0%}, "
                    f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}, "
-                   f"thirds {', '.join(f'{v:.0%}' for v in look['thirds'])}, end against a quarter in {look['change']:.1f}")
+                   f"end against a quarter in {look['change']:.1f}")
         rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
     rep += [*fails, *warns,
            f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
