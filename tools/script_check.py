@@ -23,8 +23,8 @@ FAIL (binding, exit code 1):
   system      the scene file without the reel's visual system (rules/DESIGN.md §1): a filled «النظام المختار» line (the
               one visual system and why) and «الهوية» line (one identity for the whole reel). The other questions in
               scenes-template §0 guide the executor and are not checked (Rafat, 2026-12-21)
-  visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت»، «التحول»، «الحالة في آخر المشهد» or
-              «الكاميرا والتكوين» line (rules/DESIGN.md §2-§4)
+  visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت» or «التحول» line (rules/DESIGN.md §2 and §4);
+              the card's other lines guide the executor and are not checked (Rafat, 2026-12-21)
   elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §2)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
@@ -131,7 +131,7 @@ ITEM = re.compile(r"\b(N\d{2,3}|L\d{2}-\d{2})\b")
 
 
 SYSTEM_FIELDS = ("النظام المختار", "الهوية")
-SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول", "الحالة في آخر المشهد", "الكاميرا والتكوين")
+SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول")
 
 
 def field(text, label):
@@ -173,7 +173,7 @@ def stage_cards(text, scenes, F, W, report):
             dur = 0.0
         for f in SCENE_FIELDS:
             if not filled(field(body, f)):
-                F("visual", f"{sid}: «{f}» is missing or empty (rules/DESIGN.md §2-§4)")
+                F("visual", f"{sid}: «{f}» is missing or empty (rules/DESIGN.md §2 and §4)")
         if len(needs) < 2:
             F("elements", f"{sid}: {len(needs)} vector need(s); a scene is built from several elements: what carries the "
                           "idea, what supports it, where it happens (rules/DESIGN.md §2)")

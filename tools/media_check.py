@@ -13,7 +13,7 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
-      dead (a third of the safe area of rules/REELS-FORMAT.md §2, top, middle or bottom, holding content in under 5% of
+      Two WARNs, never a FAIL, until the first real reel tunes them (Rafat, 2026-12-21): dead (a third of the safe area of rules/REELS-FORMAT.md §2, top, middle or bottom, holding content in under 5% of
       its cells in all of 8 frames spread over the scene: the vertical frame is not used where the viewer can see it), no-change (the scene's end differs from its state a
       quarter in by under 3 levels: entrances, pulses, sways and camera drift with no change of state; rules/DESIGN.md §4).
       Gaps over 3 s between such moments, and a scene over 4 s where nothing leaves, are WARN.
@@ -21,7 +21,7 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
       most 4.2×), so flat, empty, static and the entrances read a dim scene as they read a lit one. Frames with a full
       range are measured as they are.
-      --allow flat|empty|static|all-on|dead|no-change with --why "<the scene card's reason>" turns one of them into a WARN.
+      --allow flat|empty|static|all-on with --why "<the scene card's reason>" turns one of them into a WARN.
       --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
       a scene is built from several elements (rules/DESIGN.md §2).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
@@ -33,9 +33,10 @@ video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90
       and a cut is seen within 3 frames of every scene boundary (WARN where none is seen: a dissolve, two scenes alike
       at the cut, or a misplaced scene; look at that moment). --timings also FAILs a reel that ends before the voice's
       last line ends.
-pair  (stage 07, rules/DESIGN.md §3): two consecutive scenes must not put their content in the same places. FAIL when
-      their middle frames have the same layout (correlation of their small greyscale copies at least 0.85). The palette
-      overlap is reported only: one visual identity across the reel is wanted (Rafat, 2026-12-21).
+pair  (stage 07, rules/DESIGN.md §3): WARN when two consecutive scenes put their content in the same places (their middle
+      frames' small greyscale copies correlate at 0.85 or more). Never a FAIL: where the camera sits from scene to scene
+      is the executor's choice, and one visual identity across the reel is wanted (Rafat, 2026-12-21). The palette
+      overlap is reported only.
 preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
       H.264 file at half size, with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
       which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
@@ -263,14 +264,14 @@ def cmd_seq(a):
         if dur > 4 and not any(d < 0 for _, d in events):
             warns.append("WARN exits: nothing leaves the frame during the scene (rules/DESIGN.md §4)")
         dead = [n for n, v in zip(("top", "middle", "bottom"), look["thirds"]) if v < SYSTEM["dead"]]
-        if dead:
-            found.append(("dead", f"the {' and '.join(dead)} third of the safe area holds nothing in the whole scene "
+        if dead:  # a WARN until the first real reel tunes it (Rafat, 2026-12-21)
+            warns.append(f"WARN dead: the {' and '.join(dead)} third of the safe area holds nothing in the whole scene "
                                   f"(content {', '.join(f'{v:.0%}' for v in look['thirds'])} top to bottom): use the whole "
-                                  "vertical frame (rules/DESIGN.md §3)"))
-        if look["change"] < SYSTEM["change"]:
-            found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
+                                  "vertical frame (rules/DESIGN.md §3)")
+        if look["change"] < SYSTEM["change"]:  # a WARN until the first real reel tunes it (Rafat, 2026-12-21)
+            warns.append(f"WARN no-change: the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
                                        f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
-                                       "transformation; the state of the scene must change (rules/DESIGN.md §4)"))
+                                       "transformation; look whether the state of the scene changes (rules/DESIGN.md §4)")
         if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
             found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
                                     f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
@@ -333,9 +334,9 @@ def cmd_pair(a):
     same = layout >= 0.85
     print(f"palette overlap {palette:.2f} (reported only: one visual identity across the reel is welcome), "
           f"layout correlation {layout:.2f}")
-    print("FAIL fixed layout: the two scenes put their content in the same places; move the camera in the reel's world or "
-          "recompose the frame (rules/DESIGN.md §3)" if same else "Result: PASS")
-    sys.exit(1 if same else 0)
+    # a WARN only: where the camera sits from scene to scene is the executor's choice (Rafat, 2026-12-21)
+    print("WARN same layout: the two scenes put their content in the same places; look whether that is meant "
+          "(rules/DESIGN.md §3)" if same else "Result: PASS")
 
 
 def probe(path: Path) -> dict:
@@ -518,7 +519,7 @@ def main():
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
     p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on", "dead", "no-change"],
+    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on"],
                    help="turn one look check into a warning; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
     p.add_argument("--calls", help="the scene's AniCraft call log: FAIL under 2 imported library vectors")
