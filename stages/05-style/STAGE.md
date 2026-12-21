@@ -6,7 +6,9 @@
 
 - **المهارة (إلزامية):** `skills/anicraft-reels/SKILL.md` §2.1 للوحة الأنماط، ومعها قواعد البطاقات في `rules/ARABIC-TEXT.md` (لا مهارة
   منفصلة لبطاقات النص: أداتها `tools/text_cards.py` وقواعدها هناك).
-- **اقرأ قبل البدء:** `rules/ARABIC-TEXT.md` كله، و`rules/DESIGN.md` كله، و`rules/REELS-FORMAT.md` §2، و`skills/anicraft-reels/SKILL.md` §2.1.
+- **اقرأ قبل البدء:** `rules/ARABIC-TEXT.md` كله؛ ومن `rules/DESIGN.md` §1 «النظام البصري للريل»، و§2 «المشهد يشرح بالعين»، و§3 «التكوين»، و§5 «اللون والضوء»، و§6 «النص على
+  الخلفية»، و§7 «حدود الفشل»، و§8 «لوحة الأنماط الأربعة»؛ و`rules/REELS-FORMAT.md` §2 «المنطقة الآمنة»؛ و`skills/anicraft-reels/SKILL.md` §2.1
+  «لوحة الأنماط الأربعة»؛ والنظام البصري المعتمد (`script/scenes-v<k>.md` §0).
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 05`): Pillow مع libraqm، والخطان ببصمتيهما، ومُصيِّر SVG، وnumpy (للمساعد الاختياري
   `backgrounds.py`). وAniCraft إن بُني نمط فيه.
 - **مجلد العمل:** `<video>/text/v<k>/` للبطاقات، و`<video>/style/` للوحة.
