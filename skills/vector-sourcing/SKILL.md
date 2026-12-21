@@ -20,8 +20,8 @@ description: Find, preview and pick a library vector (or, for a real subject, a 
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- بطاقة المرحلة `stages/03-vectors/STAGE.md`، و`rules/DESIGN.md` §1–§3، والنظام البصري المعتمد (`script/scenes-v<k>.md` §0): العالم،
-  والقاموس، والهوية.
+- بطاقة المرحلة `stages/03-vectors/STAGE.md`، و`rules/DESIGN.md` §1–§3، والنظام البصري المعتمد (`script/scenes-v<k>.md` §0): الهوية،
+  وما كُتب عن العالم.
 - `rules/REELS-FORMAT.md` §2 (المنطقة الآمنة)، ووصف المشاهد المعتمد (`script/scenes-v<k>.md`) وقائمة الحاجات فيه.
 
 ## 1. السجل أولًا
