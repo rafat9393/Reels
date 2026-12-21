@@ -511,7 +511,7 @@ def cmd_preview(a):
         # 1. phone frame at 1/3 scale, with the safe area of rules/REELS-FORMAT.md §2
         ph = Image.new("RGB", (phone_w, phone_h), surf)
         pd = ImageDraw.Draw(ph)
-        pd.rectangle([80 // 3, 288 // 3, 940 // 3, 1480 // 3], outline="#6E6A75")
+        pd.rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#6E6A75")
         small = im.resize((max(1, im.width // 3), max(1, im.height // 3)), Image.LANCZOS)
         ph.paste(small, ((phone_w - small.width) // 2, int(phone_h * 0.42) - small.height // 2), small)
         nx = 10

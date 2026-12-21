@@ -20,7 +20,12 @@ FAIL (binding, exit code 1):
   total       the whole script outside 180–210 words (SKILL.md S19); counted here, never estimated
   scenes      a line in no scene or in two, a reel outside 60–90 seconds by the scene table (rules/REELS-FORMAT.md §1;
               the lengths are the executor's plan until Rafat's voice timings replace them, stage 06)
-  elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §3)
+  system      the scene file without the reel's visual system (rules/DESIGN.md §1): a filled «النظام المختار» line (the
+              one visual system and why) and «الهوية» line (one identity for the whole reel). The other questions in
+              scenes-template §0 guide the executor and are not checked (Rafat, 2026-12-21)
+  visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت» or «التحول» line (rules/DESIGN.md §2 and §4);
+              the card's other lines guide the executor and are not checked (Rafat, 2026-12-21)
+  elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §2)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s (rules/DESIGN.md §4)
@@ -125,6 +130,30 @@ def expand(spec, order):
 ITEM = re.compile(r"\b(N\d{2,3}|L\d{2}-\d{2})\b")
 
 
+SYSTEM_FIELDS = ("النظام المختار", "الهوية")
+SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول")
+
+
+def field(text, label):
+    """The text after the colon of a «**label** (hint): text» line, or None when there is no such line."""
+    m = re.search(r"^\s*(?:-\s*)?\*\*" + re.escape(label) + r"\*\*[^:\n]*:[ \t]*(.*)$", text, flags=re.M)
+    return None if m is None else m.group(1).strip()
+
+
+def filled(value):
+    return value is not None and len(words(value)) >= 3
+
+
+def visual_system(text, F, report):
+    """The reel's visual system at the head of the scene file (rules/DESIGN.md §1, scenes-template §0): the chosen system
+    with its reason and the reel's identity are required; the other questions are not checked."""
+    head = re.split(r"^###\s+S\d{2,3}\b", text, maxsplit=1, flags=re.M)[0]
+    missing = [f for f in SYSTEM_FIELDS if not filled(field(head, f))]
+    for f in missing:
+        F("system", f"«{f}» is missing or empty in the reel's visual system (rules/DESIGN.md §1)")
+    report.append(f"visual system: {len(SYSTEM_FIELDS) - len(missing)}/{len(SYSTEM_FIELDS)} required lines written")
+
+
 def stage_cards(text, scenes, F, W, report):
     """The scene cards (### S01: ...): their vector needs (| N01 | ...) and staging table (| 1.6 | N02 | | ... |)."""
     parts = re.split(r"^###\s+(S\d{2,3})\b.*$", text, flags=re.M)
@@ -142,9 +171,12 @@ def stage_cards(text, scenes, F, W, report):
             dur = float(western(dur))
         except ValueError:
             dur = 0.0
+        for f in SCENE_FIELDS:
+            if not filled(field(body, f)):
+                F("visual", f"{sid}: «{f}» is missing or empty (rules/DESIGN.md §2 and §4)")
         if len(needs) < 2:
             F("elements", f"{sid}: {len(needs)} vector need(s); a scene is built from several elements: what carries the "
-                          "idea, what supports it, where it happens (rules/DESIGN.md §3)")
+                          "idea, what supports it, where it happens (rules/DESIGN.md §2)")
         if not moments:
             F("staging", f"{sid}: no staging table (time | enters | leaves | with which word or moment | sound)")
             report.append(f"| {sid} | {len(needs)} | 0 | – | – |")
@@ -306,6 +338,7 @@ def main():
         for i in order:
             if i not in owner:
                 F("scenes", f"{i}: in no scene")
+        visual_system(Path(a.scenes).read_text(encoding="utf-8"), F, report)
         stage_cards(Path(a.scenes).read_text(encoding="utf-8"), {c[0]: (expand(c[2], order) or [], c[3]) for c in srows
                                                                    if len(c) >= 4}, F, W, report)
         report.insert(1, f"reel length from the scene table: {video:g} s")
