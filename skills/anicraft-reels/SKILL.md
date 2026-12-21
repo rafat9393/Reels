@@ -26,9 +26,10 @@ AniCraft يبني **المشهد كله**: الخلفية، والرسوم ال�
 ## 1. الخادم
 
 ```bash
-anicraft-cli mcp --headless --automation-read-root <video> --automation-write-root <video>/scenes/S03
+anicraft-cli mcp --automation-read-root <video> --automation-write-root <video>/scenes/S03
 ```
 
+- بلا `--headless`: AniCraft يعمل بلا نافذة افتراضيًا ويرفض هذه الراية.
 - الجذران مساران مطلقان موجودان. القراءة من مجلد الفيديو كله (الرسوم والبطاقات)، والكتابة في مجلد المشهد وحده، فترفض الأداة كتابة خارجه.
 - الأدوات: `anicraft_commands`، و`anicraft_run` (أمر واحد)، و`anicraft_run_script` (أوامر متتالية، تتوقف عند أول خطأ وتسمّي خطوته)،
   و`anicraft_document` (المسرح والطبقات والمفاتيح والمكتبة والتحديد)، و`anicraft_render` (إطار PNG «كما يُصدَّر»).
