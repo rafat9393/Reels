@@ -11,8 +11,8 @@ cairosvg and Pillow. The SVG and every output stay outside the repository (in th
       [--shared-pivot "hand-hour,hand-minute"] [--outside-pivot "pendulum"] [--walk]
 
   --size          largest on-screen width in px at 1080p, camera push-in included
-  --min-size      smallest on-screen width in px (thin strokes are checked here)
-  --angle         rotation tried on every part around its pivot (motion room test)
+  --min-size      smallest on-screen width in px: look at thin strokes at this size on the pose sheet
+  --angle         rotation shown for every part around its pivot on the pose sheet
   --colors        optional: the reel's colours (from its style board); a colour outside them fails. Without it no
                   colour gate runs: the design is free (rules/DESIGN.md)
   --sheet         pose sheet PNG: rest pose, then every part at -angle and +angle (needs cairosvg)
@@ -24,7 +24,7 @@ cairosvg and Pillow. The SVG and every output stay outside the repository (in th
                   Write each in the need's pick.json note; without it two pivots at one point fail
   --outside-pivot parts whose pivot is truly off the part (a pendulum, an orbit): comma-separated.
                   Write each in the need's pick.json note; without it a pivot off its part fails
-  --walk          the element is a walking character: warn when its root part is not the hip or pelvis
+  --walk          the element is a walking character: fail when its root part is not the hip or pelvis
                   (skills/anicraft-parts/SKILL.md §3)
 
 Anatomical pivots (gates, skills/vectorcraft-editing/SKILL.md §5): a pivot sits at the part's own joint, so it fails when
@@ -41,7 +41,11 @@ Convention (VectorCraft layer and object names; exported with SVG option objectI
 Writes to --out: report.txt, rig.json (pivots, parents, order, sizes), <name>.clean.svg (pivots
 removed, everything else untouched), rig.html (every part swings around its pivot in a browser,
 pivots drawn as cross-hairs), and with the flags rig-sheet.png and parts/<part>.png.
-Exit code 1 when a gate fails.
+Exit code 1 when a gate fails. There are no warnings (Rafat, 2026-12-21): besides the pivot gates, a gate also fails
+an SVG with no viewBox, a shape with no fill set anywhere (SVG paints it black), a non-scaling stroke, art past the
+canvas, a part that leaves the canvas when turned by --angle, a joint whose pivot is not inside both parts' shapes, and
+with --walk a root part that is not the hip or pelvis. Style (stroke widths, nesting, artboard size) is judged on the
+pose sheet, not here.
 """
 import argparse
 import copy
@@ -282,7 +286,7 @@ def name_list(s):
     return {x.strip().removeprefix("part-") for x in (s or "").replace(";", ",").split(",") if x.strip()}
 
 
-def pivot_gates(parts, vw, vh, a, gate, warn, report):
+def pivot_gates(parts, vw, vh, a, gate, report):
     """Reject cosmetic pivots: shared positions, pivots off their part, child joints off their parent."""
     by = {p["name"]: p for p in parts}
     outside_ok = name_list(a.outside_pivot)
@@ -324,16 +328,9 @@ def pivot_gates(parts, vw, vh, a, gate, warn, report):
                      "meets its parent, so the child would swing loose. Move the pivot to the joint, or un-nest "
                      "the part if it does not hang from that parent")
                 continue
-        long_, short = max(w, h), min(w, h)
-        if short > 0 and long_ / short >= 2:
-            cx, cy = (ob[0] + ob[2]) / 2, (ob[1] + ob[3]) / 2
-            along = abs(x - cx) if w >= h else abs(y - cy)
-            if along < 0.15 * long_:
-                warn(f"pivot-{n} sits in the middle of a long part: limbs, hands and levers turn at one end. "
-                     "Keep it only for a propeller, a needle or a seesaw")
 
 
-def joint_warnings(parts, vw, vh, a, warn):
+def joint_gates(parts, vw, vh, a, gate):
     """Coarse joint checks from boxes only (skills/core/anicraft-part-animation/SKILL.md P3 and P5).
     The pose sheet and motion_check.py R5 are the real tests of a joint."""
     by = {p["name"]: p for p in parts}
@@ -348,19 +345,18 @@ def joint_warnings(parts, vw, vh, a, warn):
         if not (near_box(pv, ob, margin(ob)) and near_box(pv, pb, margin(pb))):
             continue   # a pivot gate already failed for this joint
         if not (inside(pv, ob) and inside(pv, pb)):
-            warn(f"joint of part-{n} on part-{p['parent']} is not inside both parts' shapes: draw a round overlap "
-                 "around the pivot so a turn shows no gap (P5). A box check only: look at the pose sheet")
+            gate(f"joint of part-{n} on part-{p['parent']}: the pivot is not inside both parts' shapes, so a turn opens a "
+                 "gap. Draw a round overlap around the pivot (P5)")
     if a.walk:
         roots = [n for n, p in by.items() if not p["parent"]]
         if not any(re.search(r"(^|-)(hip|hips|pelvis|waist)($|-)", n) for n in roots):
-            warn(f"--walk: the root part is {', '.join('part-' + r for r in roots) or 'missing'}, not the hip or "
+            gate(f"--walk: the root part is {', '.join('part-' + r for r in roots) or 'missing'}, not the hip or "
                  "pelvis. A walker's chains start at the hip: hip > torso > head, hip > thigh > shin > foot (P3)")
 
 
 def check(svg_path, a):
-    report, gates, warns = [], [], []
+    report, gates = [], []
     gate = lambda msg: gates.append(msg)
-    warn = lambda msg: warns.append(msg)
     raw = Path(svg_path).read_bytes()
     try:
         root = ET.fromstring(raw)
@@ -373,13 +369,12 @@ def check(svg_path, a):
         w, h = nums(root.get("width")), nums(root.get("height"))
         if w and h:
             vb = [0, 0, w[0], h[0]]
-            warn("no viewBox: export with a viewBox so every tool scales the element the same way")
+            gate("no viewBox: export with a viewBox so every tool scales the element the same way")
         else:
             gate("no viewBox and no width/height")
             vb = [0, 0, 1, 1]
     vx, vy, vw, vh = vb
     px = a.size / vw                       # output px per viewBox unit at the largest size
-    pxmin = a.min_size / vw
     nodes = walk(root)
 
     # forbidden content
@@ -420,8 +415,6 @@ def check(svg_path, a):
             if not re.fullmatch(r"part-" + NAME, i):
                 gate(f"bad part name {i!r}: lower-case a-z, digits, hyphens, starting with a letter")
                 continue
-            if tag(el) != "g":
-                warn(f"{i} is a <{tag(el)}>, not a group: fine for one shape, but a group keeps the pivot inside it")
             parent = None
             for x in reversed(anc):
                 mm = re.fullmatch(r"part-(" + NAME + ")", x.get("id") or "")
@@ -483,14 +476,6 @@ def check(svg_path, a):
             gate(f"part-{name} draws nothing")
             continue
         ob = box(own) or pb   # the part's own shapes; a pure container part falls back to everything in it
-        room = []
-        for ang in (-a.angle, a.angle):
-            rb = box([rotate_about(q, pv, ang) for q in allp])
-            if rb[0] < vx or rb[1] < vy or rb[2] > vx + vw or rb[3] > vy + vh:
-                room.append(ang)
-        if room:
-            warn(f"part-{name} leaves the canvas when turned {', '.join(f'{r:+g}°' for r in room)}: "
-                 "add room around the artboard so the turned part stays inside the drawing box")
         rig_parts.append({
             "name": name, "id": f"part-{name}", "parent": p["parent"], "order": order.index(p["el"]),
             "pivot": [round(pv[0], 3), round(pv[1], 3)],
@@ -502,12 +487,10 @@ def check(svg_path, a):
                                 if part == name and tag(el) in SHAPES and not (el.get("id") or "").startswith("pivot-")),
                                default=order.index(p["el"])),
         })
-        if p["depth"] > 3:
-            warn(f"part-{name} is nested {p['depth'] + 1} parts deep: keep chains short (body > arm > forearm > hand)")
 
     notes = []
-    pivot_gates(rig_parts, vw, vh, a, gate, warn, notes)
-    joint_warnings(rig_parts, vw, vh, a, warn)
+    pivot_gates(rig_parts, vw, vh, a, gate, notes)
+    joint_gates(rig_parts, vw, vh, a, gate)
 
     # colours and strokes
     palette = {c.strip().upper() for c in (a.colors or "").split(",") if c.strip()}
@@ -545,30 +528,14 @@ def check(svg_path, a):
             scale = math.sqrt(abs(m[0] * m[3] - m[1] * m[2])) or 1
             widths.append(round((sw[0] if sw else 1) * scale, 3))
         if st.get("vector-effect") == "non-scaling-stroke":
-            warn("vector-effect: non-scaling-stroke: strokes would keep their width while the element scales, "
+            gate("vector-effect: non-scaling-stroke: strokes would keep their width while the element scales, "
                  "and AniCraft may not read it the same way. Expand or drop it")
     if palette:
         off = sorted(used - palette)
         if off:
             gate("colours outside --colors: " + ", ".join(off) + " (recolour in VectorCraft, or add them to --colors)")
     if defaults:
-        warn(f"{defaults} shape(s) with no fill set anywhere: SVG paints them black. Set the fill on purpose")
-    if widths:
-        ws = sorted(set(widths))
-        thin = [w for w in ws if w * pxmin < 1.5]
-        if thin:
-            warn(f"stroke {thin[0]:g} becomes {thin[0] * pxmin:.2f} px at --min-size {a.min_size}px: thinner than "
-                 "1.5 px flickers in motion. Thicken it or show the element larger")
-        if len(ws) > 3:
-            warn(f"{len(ws)} different stroke widths ({', '.join(map(str, ws[:6]))}): one drawing keeps one or two")
-    for el, m, st, part, anc in nodes:
-        if tag(el) in SHAPES and not (el.get("id") or "").startswith("pivot-"):
-            if st.get("display") == "none" or st.get("visibility") == "hidden" or st.get("opacity") in ("0", "0.0"):
-                warn(f"hidden shape {el.get('id') or tag(el)}: delete what is not used, or name it as a state part")
-                break
-    if any(st.get("mask") not in (None, "none") or st.get("clip-path") not in (None, "none")
-           for _, _, st, _, _ in nodes):
-        warn("mask or clip-path in use: check it in AniCraft (anicraft_render) after the split, before animating")
+        gate(f"{defaults} shape(s) with no fill set anywhere: SVG paints them black. Set the fill on purpose")
 
     # content against canvas
     allpts = []
@@ -578,11 +545,8 @@ def check(svg_path, a):
             allpts += [apply(m, q) for q in shape_points(el)]
     cb = box(allpts)
     if cb:
-        cover = (cb[2] - cb[0]) * (cb[3] - cb[1]) / (vw * vh)
-        if cover < 0.25:
-            warn(f"art covers {cover:.0%} of the canvas: trim the artboard to the art plus motion room")
         if cb[0] < vx or cb[1] < vy or cb[2] > vx + vw or cb[3] > vy + vh:
-            warn("art reaches past the canvas: it is clipped in every tool")
+            gate("art reaches past the canvas: it is clipped in every tool. Enlarge the artboard in VectorCraft")
 
     rig = {
         "element": a.id or Path(svg_path).stem,
@@ -598,7 +562,6 @@ def check(svg_path, a):
                              "outside": sorted(name_list(a.outside_pivot))},
         "walk": bool(a.walk),
         "gates_failed": gates,
-        "warnings": warns,
         "how_to_use": {
             "anicraft": "run --split; import each anicraft/<part>.svg as its own symbol on its own layer, "
                         "transformation point at pivot_px, layer.set_parent at frame 0 (skills/anicraft-parts/SKILL.md §2)",
@@ -611,8 +574,6 @@ def check(svg_path, a):
     report += notes
     for g in gates:
         report.append("GATE  " + g)
-    for w in warns:
-        report.append("warn  " + w)
     report.append("PASS: all gates" if not gates else f"FAIL: {len(gates)} gate(s)")
     return root, rig, report
 
@@ -667,8 +628,7 @@ def html(root, rig, angle):
     svg = svg.replace("</svg>", "".join(marks) + "</svg>", 1)
     rows = "".join(f"<tr><td>part-{p['name']}</td><td>{p['parent'] or '-'}</td><td>{p['pivot']}</td></tr>"
                    for p in rig["parts"])
-    issues = "".join(f"<li class=g>{g}</li>" for g in rig["gates_failed"]) + \
-        "".join(f"<li>{w}</li>" for w in rig["warnings"])
+    issues = "".join(f"<li class=g>{g}</li>" for g in rig["gates_failed"])
     return f"""<!doctype html><meta charset=utf-8><title>{rig['element']} rig</title>
 <style>body{{background:#1A1225;color:#FFFDF9;font:14px system-ui;margin:24px}}
 .s{{display:inline-block;margin:8px;padding:12px;border-radius:12px}} .s svg{{width:{min(rig['size_px'], 520)}px;height:auto;overflow:visible}}

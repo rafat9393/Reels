@@ -172,7 +172,8 @@ def draw_line(font, text, ink, accent, px, frame=None):
     note = None
     m = re.search(r"\{([^}]+)\}", text)
     if m and LTR.search(plain):
-        note = "keyword not coloured: the line mixes Latin letters or digits, so word positions move (colour it by hand)"
+        note = ("keyword not coloured: the line mixes Latin letters or digits, so word positions move; mark as keyword a "
+                "line without them, or leave this line without one")
     elif m:
         before = text[: m.start()].replace("{", "").replace("}", "")
         # Arabic letters never join across a space, so the words before the keyword sit at the right edge of the line
@@ -261,7 +262,7 @@ def main():
         die("text cards stay outside the repository (WORKFLOW.md §2)")
     out.mkdir(parents=True, exist_ok=True)
     fonts_dir = Path(a.fonts).expanduser()
-    fails, warns, cards = [], [], []
+    fails, cards = [], []
     for label, col in (("ink", a.ink), ("accent", a.accent)):
         c = contrast(col, a.surface)
         if c < 4.5:
@@ -280,13 +281,11 @@ def main():
         font, fname, sha = load_font(fonts_dir, fam, wgt, px)
         n = len([w for w in row["text"].replace("//", " ").replace("{", "").replace("}", "").split() if re.search(r"\w", w)])
         lines = split_lines(font, row["text"])
-        if len(lines) > 1 and "//" not in row["text"]:
-            warns.append(f"WARN {row['id']}: broken automatically after «{lines[0].split()[-1]}»; check it is a phrase boundary, or place // yourself")
         imgs, frames = [], []
         for ln in lines:
             im, note = draw_line(font, ln, a.ink, a.accent, px)
             if note:
-                warns.append(f"WARN {row['id']}: {note}")
+                fails.append(f"FAIL {row['id']}: {note}")
             imgs.append(im)
             frames.append(font.getbbox(ln.replace("{", "").replace("}", ""), anchor="ra", direction="rtl", language="ar"))
         step = round(px * lh)
@@ -348,7 +347,7 @@ def main():
         sheet.paste(fr.convert("RGB"), (x0, y0))
         dr.text((x0, y0 + fh + 8), f"{c['id']}  {c['token']}  {c['words']}w", fill="#FFFDF9")
     sheet.save(out / "sheet.png")
-    report = [f"cards: {len(cards)} in {out}", *fails, *warns, f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
+    report = [f"cards: {len(cards)} in {out}", *fails, f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
     (out / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     sys.exit(1 if fails else 0)

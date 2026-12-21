@@ -33,8 +33,8 @@ silently. Candidates are taken in turn from each source, so no library crowds ou
 carries its source and its upstream path or page. The sheet labels each candidate with its detail (shapes and
 colours in the SVG): the pick goes by quality, not by simplicity (skills/vector-sourcing/SKILL.md §5).
 board also checks the reel's picks (board-check.txt, exit 1 on FAIL): all picks from one source, or a need searched
-without the web and without a reason, FAIL; one source with over 60% of the picks, a need whose candidates came from
-fewer than 3 sources, or a web search that failed everywhere, WARN.
+without the web and without a reason, FAIL. Needs whose web search failed everywhere are a report line, for gate 3.
+There are no warnings (Rafat, 2026-12-21): which library wins is decided on the sheet, by quality.
 SVG rendering needs cairosvg (pip) or rsvg-convert; Pillow draws the sheet.
 """
 from __future__ import annotations
@@ -632,19 +632,13 @@ def cmd_board(a):
     out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
     sheet.save(out)
     # the reel's picks: quality across libraries and the web, not the first library's simplest drawings
-    fails, warns = [], []
+    fails = []
     # a vector edited in VectorCraft counts as its library's; a drawn one as VectorCraft's
     srcs = [(rec.get("from") or {}).get("source") or rec["source"] for _, rec in picks]
-    drawn = sum(1 for _, rec in picks if rec.get("how") == "drawn")
-    if drawn and drawn > len(picks) // 2:
-        warns.append(f"WARN drawn: {drawn} of {len(picks)} picks drawn from scratch; drawing is the last resort after "
-                     "using or editing a library vector (skills/vectorcraft-editing/SKILL.md §1)")
     top = max(set(srcs), key=srcs.count)
     if len(picks) >= 3 and len(set(srcs)) == 1:
         fails.append(f"FAIL one library: all {len(picks)} picks come from {top}; search every library and the web and "
                      "pick the best drawing for each need (skills/vector-sourcing/SKILL.md §5)")
-    elif len(picks) >= 3 and srcs.count(top) / len(picks) > 0.6:
-        warns.append(f"WARN {top}: {srcs.count(top)} of {len(picks)} picks; check each won on quality, not on habit")
     web_failed = 0
     for p, rec in picks:
         meta = json.loads((p.parent / "candidates.json").read_text(encoding="utf-8")) if (p.parent / "candidates.json").is_file() else {}
@@ -655,15 +649,11 @@ def cmd_board(a):
             lines = [r for r in meta.get("report", []) if r.split(":")[0] in ("iconify", "openverse", "wikimedia")]
             if lines and all("FAILED" in r for r in lines):
                 web_failed += 1
-        seen = {c["source"] for c in meta.get("candidates", []) if "candidate" in c}
-        if seen and len(seen) < 3:
-            warns.append(f"WARN {rec['need']}: candidates from {len(seen)} source(s) only ({', '.join(sorted(seen))}); "
-                         "try other words to reach more libraries")
-    if web_failed:
-        warns.append(f"WARN web: every web source failed for {web_failed} need(s); say so at gate 3")
     rep = [f"board: {out} ({len(picks)} picks from {len(set(srcs))} source(s): "
-           + ", ".join(f"{s} {srcs.count(s)}" for s in sorted(set(srcs))) + ")", *fails, *warns,
-           f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail, {len(warns)} warn)"]
+           + ", ".join(f"{s} {srcs.count(s)}" for s in sorted(set(srcs))) + ")"]
+    if web_failed:
+        rep.append(f"web search failed everywhere for {web_failed} need(s): say so at gate 3")
+    rep += [*fails, f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
     (out.parent / "board-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
     print("\n".join(rep))
     sys.exit(1 if fails else 0)
