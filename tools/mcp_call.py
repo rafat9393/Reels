@@ -25,6 +25,16 @@ Standard library only, Python 3.9+, Linux or macOS (Unix socket).
     python3 mcp_call.py tools --name ani --dir <video>/tmp/mcp
     python3 mcp_call.py stop --name ani --dir <video>/tmp/mcp
 
+    # an earlier answer, whole, from the call log by its entry number (the number after # in the call's first line)
+    python3 mcp_call.py show --log <video>/scenes/S03/anicraft-calls.jsonl 12
+
+What a call prints. Every answer stays whole in the call log; the screen gets what the next call needs:
+- a successful edit: one line, `ok #N tool: ` and the whole answer as compact JSON (ids, paths, counts, revision all kept).
+  An edit is a tool whose own annotation says it is not read-only; for anicraft_run and anicraft_run_script, a command
+  that AniCraft's own command list (anicraft_commands, read once when the session starts) marks as changing the document.
+- a read (the tool's annotation says read-only, or every AniCraft command in the call changes nothing), a failure, a partial
+  output, an answer that carries warnings, a note, skipped or missing items, and any call whose kind cannot be told:
+  the whole answer as the tool gave it, never cut.
 A call whose answer says its output is not whole (AniCraft's left_out, a frame "Not the whole frame", FilmCraft's
 offlineMedia) prints FAIL partial and exits 1, though the tool itself answered without an error.
 
@@ -48,7 +58,7 @@ from pathlib import Path
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "reels-mcp-call", "version": "2"}
-LIMIT = 4000   # characters of an answer printed; the call log keeps it whole
+FLAGS = ("warning", "warnings", "note", "skipped", "missing", "unpainted")   # keys a tool uses to say something needs a look
 
 
 class McpError(Exception):
@@ -123,14 +133,17 @@ class Session:
         self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         return self.server_info
 
-    def list_tools(self) -> list[str]:
-        names, cursor = [], None
+    def tool_specs(self) -> list[dict]:
+        specs, cursor = [], None
         while True:
             res = self.request("tools/list", {"cursor": cursor} if cursor else {})
-            names += [t.get("name", "?") for t in res.get("tools", [])]
+            specs += res.get("tools", [])
             cursor = res.get("nextCursor")
             if not cursor:
-                return names
+                return specs
+
+    def list_tools(self) -> list[str]:
+        return [t.get("name", "?") for t in self.tool_specs()]
 
     def close(self) -> None:
         try:
@@ -205,6 +218,62 @@ def unpack(result: dict, images: Path | None, stem: str) -> dict:
     return out
 
 
+def parsed(text: str):
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def flagged(out: dict) -> list[str]:
+    """The keys in an answer by which the tool says something needs a look (FLAGS, non-empty, at any depth)."""
+    found: set[str] = set()
+
+    def walk(v) -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k in FLAGS and x not in (None, False, 0, "", [], {}):
+                    found.add(k)
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(out.get("structured"))
+    walk(parsed(out.get("text") or ""))
+    return sorted(found)
+
+
+def one_line(text: str) -> str | None:
+    """The whole answer on one line: JSON made compact, a single line of text as it is; None when that cannot be done
+    without changing it (text over several lines that is not JSON)."""
+    v = parsed(text)
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(v, str):
+        text = v
+    return text if "\n" not in text.strip() else None
+
+
+def call_kind(tool: str, args: dict, read_only: dict, mutates: dict) -> str:
+    """edit, read or unknown, from the server's own word: the tool's readOnlyHint, and for AniCraft's command tools each
+    command's `mutates` in anicraft_commands. Anything else is unknown, and an unknown call prints whole."""
+    if tool in ("anicraft_run", "anicraft_run_script"):
+        steps = [args] if tool == "anicraft_run" else args.get("steps")
+        if not isinstance(steps, list) or not steps:
+            return "unknown"
+        marks = [mutates.get(st.get("command")) if isinstance(st, dict) else None for st in steps]
+        if None in marks:
+            return "unknown"
+        return "edit" if any(marks) else "read"
+    hint = read_only.get(tool)
+    return "unknown" if hint is None else ("read" if hint else "edit")
+
+
+def entry_text(e: dict) -> str:
+    return e.get("text") or ""
+
+
 def paths(a) -> tuple[Path, Path]:
     d = Path(a.dir).expanduser().resolve()
     return d / f"{a.name}.sock", d / f"{a.name}.json"
@@ -218,14 +287,28 @@ def serve(a) -> int:
     info = sess.initialize()
     log, images = Path(a.log), Path(a.images) if a.images else None
     log.parent.mkdir(parents=True, exist_ok=True)
-    state = {"n": 0, "last_end": 0.0}
+    state = {"n": 0, "last_end": 0.0, "calls": 0}
     lock = threading.Lock()
 
     def write_log(entry: dict) -> None:
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
+    state["n"] = last_number(log)   # numbers go on across sessions on one log, so #N names one answer and one image
     write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "start", "server": a.server, **info})
+    read_only, mutates = {}, {}
+    try:
+        specs = sess.tool_specs()
+        read_only = {t["name"]: t["annotations"]["readOnlyHint"] for t in specs
+                     if isinstance((t.get("annotations") or {}).get("readOnlyHint"), bool)}
+        if "anicraft_commands" in {t.get("name") for t in specs}:   # which commands change the document
+            res = sess.request("tools/call", {"name": "anicraft_commands", "arguments": {}})
+            cmds = parsed(unpack(res, None, "catalog")["text"])
+            mutates = {c["id"]: c["mutates"] for c in cmds or [] if isinstance(c, dict) and isinstance(c.get("mutates"), bool)}
+    except McpError as exc:
+        write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "catalog-error", "error": str(exc)})
+    write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "catalog", "read_only_tools": sorted(k for k, v in read_only.items() if v),
+               "edit_tools": sorted(k for k, v in read_only.items() if not v), "commands_with_mutates": len(mutates)})
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
@@ -245,17 +328,19 @@ def serve(a) -> int:
                 return {"ok": False, "error": f"unknown op {op}"}
             now, stamp = time.monotonic(), time.strftime("%Y-%m-%d %H:%M:%S")
             gap = now - state["last_end"]
-            if state["n"] and gap < a.min_gap:
+            if state["calls"] and gap < a.min_gap:
                 write_log({"time": stamp, "event": "refused", "tool": req.get("tool"), "arguments": req.get("arguments"),
                            "reason": f"{gap:.2f} s after the previous call; calls are written live, one at a time"})
                 return {"ok": False, "error": f"refused: {gap:.2f} s after the previous call (minimum {a.min_gap} s). "
                                               "No loops or scripts feed this session; write each call yourself."}
             state["n"] += 1
+            state["calls"] += 1
             try:
                 res = unpack(sess.request("tools/call", {"name": req["tool"], "arguments": req.get("arguments") or {}}),
                              Path(req["images"]) if req.get("images") else images, f"call{state['n']:04d}")
                 entry = {"time": stamp, "event": "call", "n": state["n"], "tool": req["tool"],
-                         "arguments": req.get("arguments") or {}, **res}
+                         "arguments": req.get("arguments") or {},
+                         "kind": call_kind(req["tool"], req.get("arguments") or {}, read_only, mutates), **res}
                 write_log(entry)
                 return {"ok": not res["isError"] and not res.get("partial"), **entry}
             except McpError as exc:
@@ -276,6 +361,39 @@ def serve(a) -> int:
         for p in (sock, meta):
             if p.exists():
                 p.unlink()
+    return 0
+
+
+def log_entries(log: Path) -> list[dict]:
+    out = []
+    if log.is_file():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return out
+
+
+def last_number(log: Path) -> int:
+    return max((e["n"] for e in log_entries(log) if e.get("event") == "call" and isinstance(e.get("n"), int)), default=0)
+
+
+def show(a) -> int:
+    hits = [e for e in log_entries(Path(a.log)) if e.get("event") == "call" and e.get("n") == a.number]
+    if not hits:
+        print(f"no call #{a.number} in {a.log}", file=sys.stderr)
+        return 2
+    e = hits[-1]
+    status = "FAIL" if e.get("isError") or e.get("partial") else "ok"
+    print(f"{status} #{e['n']} {e.get('tool')} at {e.get('time')}  arguments: "
+          + json.dumps(e.get("arguments") or {}, ensure_ascii=False, separators=(",", ":")))
+    if e.get("images"):
+        print("images: " + ", ".join(e["images"]))
+    for gap in e.get("partial", []):
+        print(f"FAIL partial: {gap}")
+    if entry_text(e):
+        print(entry_text(e))
     return 0
 
 
@@ -319,6 +437,9 @@ def main() -> int:
     k.add_argument("tool")
     k.add_argument("arguments", nargs="?", default="{}", help="a JSON object written inline (no file, no stdin)")
     k.add_argument("--images", help="folder for this call's image blocks")
+    w = sub.add_parser("show", help="print an earlier answer whole from the call log, by its entry number")
+    w.add_argument("--log", required=True, help="the session's call log")
+    w.add_argument("number", type=int, help="the entry number, as after # in the call's first line")
     sub.add_parser("tools", parents=[common], help="list the session's tools")
     sub.add_parser("stop", parents=[common], help="stop the session")
     a = ap.parse_args()
@@ -336,6 +457,8 @@ def main() -> int:
             return 0 if tools else 1
         if a.cmd == "_serve":
             return serve(a)
+        if a.cmd == "show":
+            return show(a)
         if a.cmd == "start":
             sock, meta = paths(a)
             sock.parent.mkdir(parents=True, exist_ok=True)
@@ -375,16 +498,19 @@ def main() -> int:
         if out.get("error"):
             print(out["error"], file=sys.stderr)
         else:
-            print(("FAIL " if out.get("isError") or out.get("partial") else "ok ") + f"#{out.get('n')} {a.tool}"
-                  + (f" -> {', '.join(out['images'])}" if out.get("images") else ""))
-            for gap in out.get("partial", []):   # the tool said ok, but its output is not whole
-                print(f"FAIL partial: {gap}")
+            failed = out.get("isError") or out.get("partial")
+            head = ("FAIL " if failed else "ok ") + f"#{out.get('n')} {a.tool}" \
+                + (f" -> {', '.join(out['images'])}" if out.get("images") else "")
             text = out.get("text") or ""
-            if text:
-                print(text[:LIMIT])
-                if len(text) > LIMIT:
-                    print(f"[{len(text) - LIMIT} more characters of this answer are in the call log, entry #{out.get('n')}; "
-                          "read them there before relying on what is cut]")
+            line = one_line(text) if text and not failed and out.get("kind") == "edit" and not flagged(out) else None
+            if line is not None:   # a plain successful edit: one line, the whole answer kept
+                print(f"{head}: {line}")
+            else:                  # a read, a failure, a partial output, a flag, or a kind not told: whole, never cut
+                print(head)
+                for gap in out.get("partial", []):   # the tool said ok, but its output is not whole
+                    print(f"FAIL partial: {gap}")
+                if text:
+                    print(text)
     else:
         print("ok" if out.get("ok") else out.get("error", "failed"))
     return 0 if out.get("ok") else 1

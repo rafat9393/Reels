@@ -43,7 +43,8 @@ vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automati
 
 - الجذران مساران مطلقان موجودان، والكتابة في مجلد تعديل الحاجة وحده، فترفض الأداة كتابة خارجه. أدوات Craft لا تبدأ دونهما.
 - إن لم يُربط الخادم في العميل: `tools/mcp_call.py start --name vec --server "<الأمر أعلاه>" --log <video>/vectors/N03/edit/vectorcraft-calls.jsonl --images <video>/vectors/N03/edit/renders`،
-  ثم نداء واحد في كل أمر (`WORKFLOW.md` §3.2).
+  ثم نداء واحد في كل أمر (`WORKFLOW.md` §3.2). التعديل الناجح يُطبع سطرًا واحدًا بالرد كله (معرّف ما رُسم، و`created` في الدفعة)،
+  والقراءة كاملة، فحدّدها: `command_list` مع `filter` و`brief`، و`inspect_document` كما في البند التالي. ورد سابق كاملًا: `mcp_call.py show`.
 - الأدوات التي يحتاجها التعديل: `open_file`، و`inspect_document` (الطبقات والمعرّفات والحدود والألوان)، و`command_list` و`run_command`
   (أي أمر)، و`draw_shape` و`draw_path` (شكل واحد في كل نداء)، و`command_batch` (خطوات متتالية تكتبها بيدك: §2.1)، و`render_preview`
   (صورة اللوح دون تعديل)، و`export`، و`save_file`.
