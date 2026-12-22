@@ -2,7 +2,7 @@
 
 مدخلها ومخرجها ومعيار إنجازها وبوابتها في جدول `WORKFLOW.md` §3. مشهد بعد مشهد بترتيب الريل، كل منها حالة من عالم الريل الواحد
 (`rules/DESIGN.md` §1): يبدأ من حالة آخر المشهد الذي قبله، ويحول العالم كما تقول بطاقته، ويضع الكاميرا حيث يقول سطر «الكاميرا والتكوين»،
-ويبني على ما ثبت في المشهد المعتمد في البوابة 6 (`scenes/model.md`). وتتبع مدده وأسطره `voice/timings.json` (`stages/06-first-scene/STAGE.md` §0). لكل مشهد مشروع AniCraft واحد وتسلسل PNG واحد.
+ويبني على ما ثبت في المشهد المعتمد في البوابة 6 (`scenes/model.md`). وتتبع مدده وأسطره `voice/timings.json` (`stages/02-scenes/STAGE.md` §0). لكل مشهد مشروع AniCraft واحد وتسلسل PNG واحد.
 
 - **المهارة (إلزامية):** `skills/anicraft-reels/SKILL.md`، ومنها «اقرأ قبل البدء»، و`skills/anicraft-parts/SKILL.md` إن تحرك جزء من رسم.
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 07`): AniCraft بخادم MCP يجيب، وPillow، ومُصيِّر SVG، وnumpy، وffmpeg (للمعاينة).

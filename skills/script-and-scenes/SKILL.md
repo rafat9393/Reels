@@ -1,6 +1,6 @@
 ---
 name: script-and-scenes
-description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, optionally voiced later by Rafat, the most information in the least time) from a text file about any topic (Rafat's summary or notes), with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
+description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, voiced by Rafat after gate 1, the most information in the least time) from a text file about any topic (Rafat's summary or notes), with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
 ---
 
 # الاسكربت (المرحلة 01)، والنظام البصري للريل ثم المشاهد ووصفها والمراجع المصورة (المرحلة 02)
@@ -8,7 +8,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 اسكربت جديد لا نسخ، ومصدر واحد هو الملخص، ومن 180 إلى 210 كلمة، وجولات؛ لريل واحد من 60 إلى 90 ثانية، فيه أكبر قدر من المعلومات في
 أقصر وقت. الأسلوب والبنية يقررهما المنفذ (§3).
 
-**الاسكربت هو النص على الشاشة** بترتيبه، ويُفهم والصوت مغلق. وقد يسجله رافت بصوته تعليقًا صوتيًا بعد اعتماد النمط (المرحلة 06)، فيُكتب
+**الاسكربت هو النص على الشاشة** بترتيبه، ويُفهم والصوت مغلق. ويسجله رافت بصوته تعليقًا صوتيًا بعد اعتماده في البوابة 1، فيُكتب
 ليُقرأ على الشاشة ويُسمع معًا. لا يُكتب نص منفصل للإلقاء. وللريل موسيقى ومؤثرات
 صوتية تُكتب فكرتها هنا (جو الموسيقى، وصوت كل لحظة) وتُصنع في المرحلة 08.
 
@@ -38,7 +38,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 
 ## 2. الحدود الملزمة [ملزم]
 
-ولا معادلة لزمن القراءة: كل ريل بصوت رافت، وتوقيتاته تحكم من المرحلة 06 (`rules/ARABIC-TEXT.md` §5).
+ولا معادلة لزمن القراءة: كل ريل بصوت رافت، يسجله بعد البوابة 1، وتوقيتاته تحكم من المرحلة 02 (`rules/ARABIC-TEXT.md` §5).
 
 ### 2.1 حدود الاسكربت (المرحلة 01)
 
@@ -121,7 +121,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
    ملزمان. وقبلهما أسئلة يفكر فيها ويكتب منها ما يفيده: طبيعة المعلومة، وأنظمة أخرى ممكنة، والعالم وحالاته، والمعاني المتكررة، واللحظة
    التي تُتذكر إن احتاجها الريل، وما يميزه. هذا أهم قرار في الريل: كل مشهد ورسم
    وحركة بعده يُبنى عليه. فكّر فيه قبل أن تقسم شيئًا، ولا تقبل أول ما يخطر.
-1. **التقسيم**: عدد المشاهد ومددها يقررهما المنفذ من الاسكربت وإيقاعه (المدد خطة تحلّ محلها توقيتات صوت رافت في المرحلة 06). لكل مشهد: ما يقوله، ولحظاته بأزمنتها داخل المشهد، وجوه وألوان
+1. **التقسيم**: عدد المشاهد ومددها يقررهما المنفذ من الاسكربت وإيقاعه (المدد من توقيتات صوت رافت: `stages/02-scenes/STAGE.md` §0). لكل مشهد: ما يقوله، ولحظاته بأزمنتها داخل المشهد، وجوه وألوان
    نصه، و**كيف تساعد الصورة على فهم الصوت** و**تحوله** من حالة إلى حالة (ملزمان)، وما يفيده من حالته في آخره والكاميرا والتكوين (أين نحن من
    العالم)، ومرجعه المصوّر (§6)، و**حاجاته من الرسوم** (§7)، و**تسلسل ظهوره** (§7.1). المشاهد حالات متتالية للعالم نفسه، تتراكم فيها
    المعلومة، لا لوحات منفصلة (`rules/DESIGN.md` §1–§4).
@@ -160,7 +160,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 لكل مشهد جدول في بطاقته (القالب): متى يدخل كل سطر وكل رسم، ومتى يخرج، ومع أي كلمة، وما يُسمع. الرسم يدخل مع الكلمة التي تسميه،
 والسطر يُكتب أمام العين حين يأتي دوره (`rules/ARABIC-TEXT.md` §6)، وما انتهى دوره يخرج أو يتحول. مؤثرات دخول الرسوم وخروجها لا
 تُكتب هنا؛ يختارها المنفذ في المرحلتين 06 و07. الأزمنة داخل مدة المشهد،
-وتصير من توقيتات صوت رافت في المرحلة 06. `script_check.py` يفشل مشهدًا بلا جدول، أو حاجة أو سطرًا لا يدخل، أو مشهدًا يدخل كل ما فيه في أول نصف ثانية،
+ومن توقيتات صوت رافت (`voice/timings.json`). `script_check.py` يفشل مشهدًا بلا جدول، أو حاجة أو سطرًا لا يدخل، أو مشهدًا يدخل كل ما فيه في أول نصف ثانية،
 أو مشهدًا أطول من 4 ثوانٍ لا يخرج منه شيء ولا يتحول قبل آخره (يُكتب التحول في عمود الخروج).
 
 ## 8. التسليم
