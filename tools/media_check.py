@@ -64,7 +64,7 @@ LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "stil
 SYSTEM = {"change": 3.0}
 # rules/DESIGN.md §4 and §7: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
-# scene where five elements enter and leave with the words (5 moments).
+# scene where five elements enter and leave as the voice says their meaning (5 moments).
 STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "start_s": 0.4}
 # Dark scenes (Rafat, 2026-12-20): a frame whose luma spans under REF_RANGE levels is stretched toward it before the
 # look and staging checks, by at most REF_RANGE / MIN_RANGE (grain alone is never blown up into detail).
@@ -273,7 +273,7 @@ def cmd_seq(a):
         if len(later) < STAGE["min_events"]:
             found.append(("all-on", f"{len(later)} moment(s) after the first {STAGE['start_s']} s where an element or a "
                                     "line enters or leaves: everything stays on screen from start to end. Bring text and "
-                                    "elements in and out during the scene, in the order of its words (rules/DESIGN.md §4)"))
+                                    "elements in and out during the scene, each when the voice says its meaning (rules/DESIGN.md §4)"))
         if look["change"] < SYSTEM["change"]:
             found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
                                        f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
