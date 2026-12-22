@@ -319,7 +319,7 @@ def stage_cards(text, scenes, F, report):
         early_exit = any(t < dur - 0.05 for t in leaves.values())
         if enters and not late:
             F("staging", f"{sid}: everything enters in the first 0.5 s and stays; bring lines and elements in during the "
-                         "scene, in the order of its words (rules/DESIGN.md §4)")
+                         "scene, each when the voice says its meaning (rules/DESIGN.md §4)")
         if dur > 4 and not early_exit:
             F("staging", f"{sid}: a scene over 4 s where nothing leaves before its end; what has done its part leaves or "
                          "turns into its next state (write the turn in the leaves column) (rules/DESIGN.md §4)")
