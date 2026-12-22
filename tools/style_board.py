@@ -48,8 +48,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import backgrounds  # noqa: E402
-from media_check import LOOK, look_metrics, look_signature  # noqa: E402
-from text_contrast import contrast, hexc, rgb  # noqa: E402
+from media_check import LOOK, look_metrics  # noqa: E402
+from text_contrast import hexc, rgb, worst  # noqa: E402
 from vectors import render_svg  # noqa: E402
 
 REPO = HERE.parent
@@ -114,16 +114,17 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
     return plain, fr, boxes
 
 
-def worst_under(plain: Image.Image, mask: Image.Image, colour) -> float:
-    """Lowest contrast of colour against the (slightly blurred) background right under the letters."""
-    bg = plain.convert("RGB").filter(ImageFilter.GaussianBlur(4)).resize((W // 4, H // 4), Image.BILINEAR)
-    m = mask.resize((W // 4, H // 4), Image.BILINEAR)
-    best = 99.0
-    for yy in range(H // 4):
-        for xx in range(W // 4):
-            if m.getpixel((xx, yy)) > 127:
-                best = min(best, contrast(colour, bg.getpixel((xx, yy))))
-    return best
+def look_signature(path: Path):
+    """Palette (a 108-bin hue, saturation and value histogram) and layout (an 18 x 32 grey map, normalised) of one look,
+    to tell two looks that differ only by a shade from four genuinely different ones."""
+    import numpy as np
+    with Image.open(path) as im:
+        rgb = im.convert("RGB")
+    hsv = np.asarray(rgb.resize((135, 240), Image.BILINEAR).convert("HSV"), np.int32)
+    key = (hsv[..., 0] * 12 // 256) * 9 + (hsv[..., 1] * 3 // 256) * 3 + hsv[..., 2] * 3 // 256
+    hist = np.bincount(key.ravel(), minlength=108).astype(np.float64)
+    grey = np.asarray(rgb.convert("L").resize((18, 32), Image.BILINEAR), np.float64).ravel()
+    return hist / hist.sum(), (grey - grey.mean()) / (grey.std() + 1e-6)
 
 
 def cmd_draw(a):
@@ -154,14 +155,14 @@ def cmd_draw(a):
             row["fails"].append(f"outside the safe area: {o} (or say in \"crosses\" why its meaning stays inside)")
         if boxes and look.get("ink") and look.get("accent"):
             for label in ("ink", "accent"):
-                c = min(worst_under(plain, b, rgb(look[label])) for b in boxes)
+                c = min(worst(plain, None, rgb(look[label]), b)[0] for b in boxes)
                 row[f"{label}_contrast"] = round(c, 2)
                 if c < 4.5:
                     row["fails"].append(f"{label} {look[label]} contrast {c:.2f}:1")
         for f in row["fails"]:
             fails.append(f"FAIL look {i} ({row['name']}): {f}")
         rows.append(row)
-        sigs.append(look_signature([path]))
+        sigs.append(look_signature(path))
     import numpy as np
     for i in range(len(sigs)):
         for j in range(i + 1, len(sigs)):

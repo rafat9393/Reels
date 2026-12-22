@@ -515,7 +515,8 @@ def check(svg_path, a):
             if v in (None, "none", "transparent"):
                 continue
             if v.startswith("url("):
-                if v[5:-1] not in grads:
+                ref = re.match(r"url\(\s*['\"]?#([^'\")\s]+)", v)
+                if not ref or ref.group(1) not in grads:
                     gate(f"{k} refers to {v}, which is not in the file")
                 continue
             c = norm_colour(v)

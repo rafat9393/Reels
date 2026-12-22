@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
-STAGES = {"01": ["python", "git"], "02": ["python"], "03": ["python", "svg", "pillow", "libraries", "git"],
+STAGES = {"01": ["python", "git"], "02": ["python", "ffmpeg"], "03": ["python", "svg", "pillow", "libraries", "git"],
           "04": ["vectorcraft", "python", "svg", "pillow"], "05": ["pillow", "fonts", "svg", "numpy"],
           "06": ["anicraft", "pillow", "svg", "numpy", "ffmpeg"], "07": ["anicraft", "pillow", "svg", "numpy", "ffmpeg"],
           "08": ["filmcraft", "ffmpeg", "numpy"]}

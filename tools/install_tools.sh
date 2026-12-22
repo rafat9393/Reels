@@ -13,7 +13,7 @@
 #   Pillow, cairosvg and numpy (PyPI) in a venv; ffmpeg/ffprobe from the system package manager.
 #   Vector libraries: tools/vectors.py fetch-libs (git, sparse, the commits pinned in tools/libraries.json).
 # A step that fails is reported as missing, and the stages that need that tool stop (WORKFLOW.md §3.1).
-set -u
+set -u -o pipefail   # no -e: every step runs and reports; pipefail keeps a check's status through tee
 
 ROOT="${REELS_ROOT:-$HOME/reels}"
 T="$ROOT/tools"
@@ -126,3 +126,4 @@ fi
 
 say ""
 "$PY" "$HERE/tools_check.py" --root "$ROOT" | tee -a "$REPORT"
+exit $?   # tools_check.py's status: 1 when a tool is missing, so a failed install never reads as done

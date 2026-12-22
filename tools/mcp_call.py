@@ -25,7 +25,10 @@ Standard library only, Python 3.9+, Linux or macOS (Unix socket).
     python3 mcp_call.py tools --name ani --dir <video>/tmp/mcp
     python3 mcp_call.py stop --name ani --dir <video>/tmp/mcp
 
-Exit code: 0 ok, 1 a tool error or a refused call, 2 bad arguments, no session, or the server failed.
+A call whose answer says its output is not whole (AniCraft's left_out, a frame "Not the whole frame", FilmCraft's
+offlineMedia) prints FAIL partial and exits 1, though the tool itself answered without an error.
+
+Exit code: 0 ok, 1 a tool error, a partial output or a refused call, 2 bad arguments, no session, or the server failed.
 """
 from __future__ import annotations
 
@@ -45,6 +48,7 @@ from pathlib import Path
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "reels-mcp-call", "version": "2"}
+LIMIT = 4000   # characters of an answer printed; the call log keeps it whole
 
 
 class McpError(Exception):
@@ -136,6 +140,46 @@ class Session:
             self.proc.kill()
 
 
+def partial(result: dict, text: str) -> list[str]:
+    """What a successful answer says was left out of its output: AniCraft's left_out (a frame drawn in part, ADR 0128) and
+    FilmCraft's offlineMedia (missing media drawn as a placeholder). Read from the structured content and from JSON in
+    the text, at any depth: the call succeeded, but its picture or file is not whole."""
+    found: list[str] = []
+
+    def walk(v) -> None:
+        if isinstance(v, dict):
+            if v.get("left_out") is True:
+                found.append("left_out: part of the artwork was not drawn")
+            if isinstance(v.get("offlineMedia"), list) and v["offlineMedia"]:
+                names = ", ".join(str(m.get("name") or m.get("path") or m) if isinstance(m, dict) else str(m)
+                                  for m in v["offlineMedia"][:5])
+                found.append(f"offlineMedia: drawn as a placeholder: {names}")
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(result.get("structuredContent"))
+    for block in result.get("content") or []:
+        chunks = [block.get("text", "")] if block.get("type") == "text" else []
+        try:
+            walk(json.loads(chunks[0])) if chunks else None   # a JSON answer, compact or indented
+            continue
+        except json.JSONDecodeError:
+            pass
+        for chunk in chunks[0].split("\n") if chunks else []:   # JSON lines inside a longer text
+            chunk = chunk.strip()
+            if chunk.startswith(("{", "[")):
+                try:
+                    walk(json.loads(chunk))
+                except json.JSONDecodeError:
+                    pass
+    if "Not the whole frame" in text:   # anicraft_render's caption for a frame cut short
+        found.append("left_out: the rendered frame is not whole")
+    return sorted(set(found))
+
+
 def unpack(result: dict, images: Path | None, stem: str) -> dict:
     texts, saved = [], []
     for i, block in enumerate(result.get("content") or []):
@@ -149,7 +193,16 @@ def unpack(result: dict, images: Path | None, stem: str) -> dict:
             saved.append(str(path))
         else:
             texts.append(f"[{block.get('type')} block not saved]")
-    return {"isError": bool(result.get("isError")), "text": "\n".join(texts), "images": saved}
+    text = "\n".join(texts)
+    out = {"isError": bool(result.get("isError")), "text": text, "images": saved}
+    if "structuredContent" in result:   # kept whole: a tool may answer with it alone
+        out["structured"] = result["structuredContent"]
+        if not text.strip():
+            out["text"] = json.dumps(result["structuredContent"], ensure_ascii=False)
+    gaps = partial(result, text)
+    if gaps:
+        out["partial"] = gaps
+    return out
 
 
 def paths(a) -> tuple[Path, Path]:
@@ -204,7 +257,7 @@ def serve(a) -> int:
                 entry = {"time": stamp, "event": "call", "n": state["n"], "tool": req["tool"],
                          "arguments": req.get("arguments") or {}, **res}
                 write_log(entry)
-                return {"ok": not res["isError"], **entry}
+                return {"ok": not res["isError"] and not res.get("partial"), **entry}
             except McpError as exc:
                 write_log({"time": stamp, "event": "protocol-error", "tool": req.get("tool"), "error": str(exc)})
                 return {"ok": False, "error": str(exc)}
@@ -322,10 +375,16 @@ def main() -> int:
         if out.get("error"):
             print(out["error"], file=sys.stderr)
         else:
-            print(("FAIL " if out.get("isError") else "ok ") + f"#{out.get('n')} {a.tool}"
+            print(("FAIL " if out.get("isError") or out.get("partial") else "ok ") + f"#{out.get('n')} {a.tool}"
                   + (f" -> {', '.join(out['images'])}" if out.get("images") else ""))
-            if out.get("text"):
-                print(out["text"][:4000])
+            for gap in out.get("partial", []):   # the tool said ok, but its output is not whole
+                print(f"FAIL partial: {gap}")
+            text = out.get("text") or ""
+            if text:
+                print(text[:LIMIT])
+                if len(text) > LIMIT:
+                    print(f"[{len(text) - LIMIT} more characters of this answer are in the call log, entry #{out.get('n')}; "
+                          "read them there before relying on what is cut]")
     else:
         print("ok" if out.get("ok") else out.get("error", "failed"))
     return 0 if out.get("ok") else 1

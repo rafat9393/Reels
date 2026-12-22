@@ -26,7 +26,7 @@ FAIL (binding, exit code 1):
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
   total       the whole script outside 180–210 words (SKILL.md S19); counted here, never estimated
   scenes      a line in no scene or in two, a reel outside 60–90 seconds by the scene table (rules/REELS-FORMAT.md §1;
-              the lengths are the executor's plan until Rafat's voice timings replace them, stage 06)
+              the lengths come from Rafat's voice, recorded after gate 1: tools/voice_check.py --scenes checks them, stage 02)
   system      the scene file without the reel's visual system (rules/DESIGN.md §1): a filled «النظام المختار» line (the
               one visual system and why) and «الهوية» line (one identity for the whole reel). The other questions in
               scenes-template §0 guide the executor and are not checked (Rafat, 2026-12-21)
@@ -277,7 +277,9 @@ def visual_system(text, F, report):
 def stage_cards(text, scenes, F, report):
     """The scene cards (### S01: ...): their vector needs (| N01 | ...) and staging table (| 1.6 | N02 | | ... |)."""
     parts = re.split(r"^###\s+(S\d{2,3})\b.*$", text, flags=re.M)
-    cards = dict(zip(parts[1::2], parts[2::2]))
+    # a card ends at the next scene card or at the next section heading (## 3. the gathered needs, ## 4. the check),
+    # so the last card never takes in the tables after it
+    cards = {sid: re.split(r"^#{1,2}\s", body, maxsplit=1, flags=re.M)[0] for sid, body in zip(parts[1::2], parts[2::2])}
     report.append("\n| scene | needs | moments | first entrance after 0.5 s | exits before the end |\n|---|---|---|---|---|")
     for sid, (lines, dur) in scenes.items():
         body = cards.get(sid)
@@ -405,7 +407,7 @@ def main():
 
     total_words = sum(count_words(re.sub(r"\s+", " ", c[1].replace("{", "").replace("}", "").replace("//", " "))) for c in rows if len(c) > 1)
     report.append(f"words: {total_words} (the script is {WORDS_MIN}–{WORDS_MAX} words)")
-    report.append(f"lines: {len(order)}   (timing comes from Rafat's voice-over and timing file, stage 06: no estimate here)")
+    report.append(f"lines: {len(order)}   (timing comes from Rafat's voice-over and timing file, recorded after gate 1: no estimate here)")
     if not WORDS_MIN <= total_words <= WORDS_MAX:
         F("total", f"the script has {total_words} words; a reel script is {WORDS_MIN}–{WORDS_MAX} words (SKILL.md S19)")
     report.append(f"declared names left out of the copy check: {len(names)}")

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Read Rafat's voice-over (his own recording of the approved script) and his text-timing file, match every timed cue to
-a script line, and work out when each line and each scene starts and ends (stage 06, stages/06-first-scene/STAGE.md §0).
+a script line, and work out when each line and each scene starts and ends (stage 02, stages/02-scenes/STAGE.md §0).
+Rafat records right after gate 1 (his decision, 2026-12-22), so the scenes are planned on his real timings.
 
-  python3 tools/voice_check.py --script <video>/script/script-v2.md --scenes <video>/script/scenes-v1.md \
-      --audio <video>/voice/voice.wav --timings <video>/voice/<his timing file> --out <video>/voice
+  # start of stage 02, before the scenes: the lines' times
+  python3 tools/voice_check.py --script <video>/script/script-v2.md --audio <video>/voice/voice.wav \
+      --timings <video>/voice/<his timing file> --out <video>/voice
+  # end of stage 02 (and after any new recording): the same with the scenes, whose lengths must be the voice's
+  python3 tools/voice_check.py ... --scenes <video>/script/scenes-v1.md
 
 Timing files it reads, as Rafat sends them:
   SRT or WebVTT       00:00:01,200 --> 00:00:03,050 then the spoken text (a cue may start with a line id: L01-02)
@@ -13,14 +17,18 @@ Timing files it reads, as Rafat sends them:
 Cues are matched to script lines by their id when they carry one, otherwise in order, one cue per line, and each match
 is checked by the words it shares with its line.
 
+A scene starts where its first line starts in the voice (the first scene at 0) and ends where the next scene starts (the
+last at the end of the audio). The voice is never cut, stretched or re-timed: a scene that needs a longer pause for a
+visual moment is planned on a pause already in the recording, or Rafat records again.
+
 FAIL (exit 1): a script line with no cue, more or fewer cues than lines when cues carry no ids, a cue whose words share
 less than a third with its line, a cue ending before it starts, cues out of order or overlapping by more than 0.1 s,
-cues ending after the audio, a voice outside 60–90 s (rules/REELS-FORMAT.md §1), an audio file ffprobe cannot read.
-There are no warnings (Rafat, 2026-12-21): line length is held in the script (script_check.py, 12 words at most), a
-short line is typed within its spoken time (rules/ARABIC-TEXT.md §6), and the voice's scene lengths are written into a
-new scenes version as stage 06 §0 says.
-Writes <out>/timings.json (lines and scenes with start, end and length in seconds) and <out>/voice-check.txt.
-Needs ffprobe for the audio length.
+cues ending after the audio, a voice outside 60–90 s (rules/REELS-FORMAT.md §1), an audio file ffprobe cannot read;
+with --scenes, a scene whose seconds in the scenes file differ from its length in the voice by more than 0.05 s.
+There are no warnings (Rafat, 2026-12-21): line length is held in the script (script_check.py, 12 words at most), and a
+short line is typed within its spoken time (rules/ARABIC-TEXT.md §6).
+Writes <out>/timings.json (lines, and scenes when --scenes is given, with start, end and length in seconds) and
+<out>/voice-check.txt. Needs ffprobe for the audio length.
 """
 from __future__ import annotations
 
@@ -105,8 +113,8 @@ def read_cues(path: Path) -> list[dict]:
 
 def overlap(a: str, b: str) -> float:
     wa, wb = words(clean(a)), words(clean(b))
-    if not wb:
-        return 1.0
+    if not wb:   # a line with no words matches nothing
+        return 0.0
     pool = list(wa)
     hit = 0
     for w in wb:
@@ -129,7 +137,7 @@ def audio_length(path: Path) -> float | None:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--script", required=True); ap.add_argument("--scenes", required=True)
+    ap.add_argument("--script", required=True); ap.add_argument("--scenes", help="the scenes file: each scene's length from the voice, against its seconds there")
     ap.add_argument("--audio", required=True); ap.add_argument("--timings", required=True); ap.add_argument("--out", required=True)
     a = ap.parse_args()
     fails, report = [], []
@@ -184,7 +192,7 @@ def main():
     if not VIDEO_MIN <= length <= VIDEO_MAX:
         F(f"the voice is {length:.2f} s; a reel is {VIDEO_MIN}–{VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
 
-    srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")]
+    srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")] if a.scenes else []
     srows = [c for c in srows if c and ID_SCENE.fullmatch(c[0])]
     scenes = {}
     starts = []
@@ -192,17 +200,28 @@ def main():
         ids = [i for i in (expand(c[2], order) or []) if i in timed]
         if ids:
             starts.append((c[0], min(timed[i]["start"] for i in ids), c[3] if len(c) > 3 else ""))
-    report.append("\n| scene | start (s) | end (s) | length from voice (s) | length in scenes file (s) |\n|---|---|---|---|---|")
+    if a.scenes:
+        if not starts:
+            F("no scene rows with timed lines in the scenes file: | S01 | <chapter> | L01-01..L01-03 | 6.4 | ... |")
+        report.append("\n| scene | start (s) | end (s) | length from voice (s) | length in scenes file (s) |\n|---|---|---|---|---|")
     for k, (sid, st, declared) in enumerate(starts):
         st = 0.0 if k == 0 else st
         en = starts[k + 1][1] if k + 1 < len(starts) else length
         scenes[sid] = {"start": round(st, 3), "end": round(en, 3), "length": round(en - st, 3)}
         report.append(f"| {sid} | {st:.2f} | {en:.2f} | {en - st:.2f} | {declared} |")
+        try:
+            off = abs(float(re.sub(r"[^\d.]", "", declared.translate({c: str(i) for i, c in enumerate(range(0x0660, 0x066A))}))) - (en - st))
+        except ValueError:
+            off = None
+        if off is None or off > 0.05:
+            F(f"{sid}: the scenes file gives {declared or 'no length'} s, the voice gives {en - st:.2f} s: write the voice's "
+              "length in the scene table (the scenes follow Rafat's timing, stages/02-scenes/STAGE.md §0)")
 
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     data = {"audio": {"file": str(Path(a.audio)), "length": round(length, 3)},
-            "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in seq},
-            "scenes": scenes}
+            "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in seq}}
+    if a.scenes:
+        data["scenes"] = scenes
     (out / "timings.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     result = "FAIL" if fails else "PASS"
     text = "\n".join(report + ["", f"Result: {result} ({len(fails)} fail)", ""] + fails) + "\n"
