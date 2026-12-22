@@ -27,7 +27,7 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       import commands that ran; a call that only reads or renders does not count): a scene is built from several
       elements (rules/DESIGN.md §2).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
-video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
+video (stage 08, rules/REELS-FORMAT.md §1 and §4): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
       a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
       --scenes (the approved scene table) or --timings (voice/timings.json, which wins when both are given): the scene
