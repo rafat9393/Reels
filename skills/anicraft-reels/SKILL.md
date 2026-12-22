@@ -40,6 +40,8 @@ anicraft-cli mcp --automation-read-root <video> --automation-write-root <video>/
   `anicraft_render`. هذا عيب يمنع التسليم: بسّط ما سبّبه (فك رمز متداخل، أو قلّل التكرار) ثم صدّر من جديد. `tools/mcp_call.py` يكتب
   `FAIL partial` ويخرج بالرمز 1 عند ذلك.
 - إن لم يُربط الخادم في العميل: `tools/mcp_call.py start --name ani ... --log <video>/scenes/S03/anicraft-calls.jsonl --images <video>/scenes/S03/renders`.
+  كل رد يُطبع كاملًا في سطر واحد، والقراءة (`anicraft_document`، و`camera.info`، و`layer.depths`) كاملة كذلك، فاطلب منها ما تحتاجه
+  (`anicraft_commands` مع `filter`). ورد سابق كما أعطته الأداة: `mcp_call.py show --log <السجل> <رقمه>` (`WORKFLOW.md` §3.2).
 
 ## 2. التصميم ثم المسرح والطبقات
 
