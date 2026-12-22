@@ -28,13 +28,13 @@ Standard library only, Python 3.9+, Linux or macOS (Unix socket).
     # an earlier answer, whole, from the call log by its entry number (the number after # in the call's first line)
     python3 mcp_call.py show --log <video>/scenes/S03/anicraft-calls.jsonl 12
 
-What a call prints. Every answer stays whole in the call log; the screen gets what the next call needs:
-- a successful edit: one line, `ok #N tool: ` and the whole answer as compact JSON (ids, paths, counts, revision all kept).
-  An edit is a tool whose own annotation says it is not read-only; for anicraft_run and anicraft_run_script, a command
-  that AniCraft's own command list (anicraft_commands, read once when the session starts) marks as changing the document.
-- a read (the tool's annotation says read-only, or every AniCraft command in the call changes nothing), a failure, a partial
-  output, an answer that carries warnings, a note, skipped or missing items, and any call whose kind cannot be told:
-  the whole answer as the tool gave it, never cut.
+What a call prints. Every answer is printed whole, never cut, and stays whole in the call log:
+- an answer that is JSON (edits, reads and failures alike): `ok #N tool: ` or `FAIL #N tool: ` and the answer on one line,
+  with only the spaces and line breaks between JSON tokens taken out. Nothing inside a string changes (Arabic stays as
+  letters, as the tool wrote it), and numbers and keys keep their exact text: the line is checked to parse to the same
+  value, key by key and number by number, and if it does not, the answer prints as the tool gave it.
+- an answer that carries warnings, a note, skipped, missing or unpainted items names them in its first line: (note).
+- an answer that is not JSON prints as the tool gave it.
 A call whose answer says its output is not whole (AniCraft's left_out, a frame "Not the whole frame", FilmCraft's
 offlineMedia) prints FAIL partial and exits 1, though the tool itself answered without an error.
 
@@ -59,6 +59,7 @@ from pathlib import Path
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "reels-mcp-call", "version": "2"}
 FLAGS = ("warning", "warnings", "note", "skipped", "missing", "unpainted")   # keys a tool uses to say something needs a look
+JSON_SPACE = " \t\n\r"   # the only whitespace JSON allows between tokens
 
 
 class McpError(Exception):
@@ -244,30 +245,48 @@ def flagged(out: dict) -> list[str]:
     return sorted(found)
 
 
+def minify(text: str) -> str:
+    """The JSON text with the whitespace between its tokens taken out, character by character: what is inside a string
+    (spaces, tabs, escapes, Arabic letters) and the text of every number stays exactly as the tool wrote it."""
+    out, in_str, esc = [], False, False
+    for ch in text:
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+            out.append(ch)
+        elif ch not in JSON_SPACE:
+            out.append(ch)
+    return "".join(out)
+
+
+def exact(text: str):
+    """The JSON value with nothing lost in reading it: keys in order with repeats kept, and numbers as their own text."""
+    return json.loads(text, object_pairs_hook=lambda pairs: ("obj", pairs),
+                      parse_float=lambda t: ("num", t), parse_int=lambda t: ("num", t), parse_constant=lambda t: ("num", t))
+
+
 def one_line(text: str) -> str | None:
-    """The whole answer on one line: JSON made compact, a single line of text as it is; None when that cannot be done
-    without changing it (text over several lines that is not JSON)."""
-    v = parsed(text)
-    if isinstance(v, (dict, list)):
-        return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
-    if isinstance(v, str):
-        text = v
-    return text if "\n" not in text.strip() else None
-
-
-def call_kind(tool: str, args: dict, read_only: dict, mutates: dict) -> str:
-    """edit, read or unknown, from the server's own word: the tool's readOnlyHint, and for AniCraft's command tools each
-    command's `mutates` in anicraft_commands. Anything else is unknown, and an unknown call prints whole."""
-    if tool in ("anicraft_run", "anicraft_run_script"):
-        steps = [args] if tool == "anicraft_run" else args.get("steps")
-        if not isinstance(steps, list) or not steps:
-            return "unknown"
-        marks = [mutates.get(st.get("command")) if isinstance(st, dict) else None for st in steps]
-        if None in marks:
-            return "unknown"
-        return "edit" if any(marks) else "read"
-    hint = read_only.get(tool)
-    return "unknown" if hint is None else ("read" if hint else "edit")
+    """The whole answer on one line when it is JSON over several lines, checked to read back to the same value; None when
+    the answer is not JSON, already one line, or would not read back the same (it then prints as the tool gave it)."""
+    body = text.strip()
+    if not body or "\n" not in body:
+        return None
+    try:
+        whole = exact(body)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    line = minify(body)
+    try:
+        return line if exact(line) == whole else None
+    except (json.JSONDecodeError, ValueError):
+        return None
 
 
 def entry_text(e: dict) -> str:
@@ -296,19 +315,6 @@ def serve(a) -> int:
 
     state["n"] = last_number(log)   # numbers go on across sessions on one log, so #N names one answer and one image
     write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "start", "server": a.server, **info})
-    read_only, mutates = {}, {}
-    try:
-        specs = sess.tool_specs()
-        read_only = {t["name"]: t["annotations"]["readOnlyHint"] for t in specs
-                     if isinstance((t.get("annotations") or {}).get("readOnlyHint"), bool)}
-        if "anicraft_commands" in {t.get("name") for t in specs}:   # which commands change the document
-            res = sess.request("tools/call", {"name": "anicraft_commands", "arguments": {}})
-            cmds = parsed(unpack(res, None, "catalog")["text"])
-            mutates = {c["id"]: c["mutates"] for c in cmds or [] if isinstance(c, dict) and isinstance(c.get("mutates"), bool)}
-    except McpError as exc:
-        write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "catalog-error", "error": str(exc)})
-    write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "catalog", "read_only_tools": sorted(k for k, v in read_only.items() if v),
-               "edit_tools": sorted(k for k, v in read_only.items() if not v), "commands_with_mutates": len(mutates)})
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
@@ -339,8 +345,7 @@ def serve(a) -> int:
                 res = unpack(sess.request("tools/call", {"name": req["tool"], "arguments": req.get("arguments") or {}}),
                              Path(req["images"]) if req.get("images") else images, f"call{state['n']:04d}")
                 entry = {"time": stamp, "event": "call", "n": state["n"], "tool": req["tool"],
-                         "arguments": req.get("arguments") or {},
-                         "kind": call_kind(req["tool"], req.get("arguments") or {}, read_only, mutates), **res}
+                         "arguments": req.get("arguments") or {}, **res}
                 write_log(entry)
                 return {"ok": not res["isError"] and not res.get("partial"), **entry}
             except McpError as exc:
@@ -499,16 +504,19 @@ def main() -> int:
             print(out["error"], file=sys.stderr)
         else:
             failed = out.get("isError") or out.get("partial")
+            flags = flagged(out)
             head = ("FAIL " if failed else "ok ") + f"#{out.get('n')} {a.tool}" \
-                + (f" -> {', '.join(out['images'])}" if out.get("images") else "")
+                + (f" -> {', '.join(out['images'])}" if out.get("images") else "") + (f" ({', '.join(flags)})" if flags else "")
+            for gap in out.get("partial", []):   # the tool said ok, but its output is not whole
+                head += f"\nFAIL partial: {gap}"
             text = out.get("text") or ""
-            line = one_line(text) if text and not failed and out.get("kind") == "edit" and not flagged(out) else None
-            if line is not None:   # a plain successful edit: one line, the whole answer kept
+            line = one_line(text)
+            if line is not None:     # JSON: the whole answer on one line
                 print(f"{head}: {line}")
-            else:                  # a read, a failure, a partial output, a flag, or a kind not told: whole, never cut
+            elif text.strip() and "\n" not in text.strip() and not out.get("partial"):
+                print(f"{head}: {text.strip()}")
+            else:                    # not JSON over several lines, or nothing: as the tool gave it
                 print(head)
-                for gap in out.get("partial", []):   # the tool said ok, but its output is not whole
-                    print(f"FAIL partial: {gap}")
                 if text:
                     print(text)
     else:

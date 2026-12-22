@@ -31,8 +31,8 @@ filmcraft-cli mcp
   و`sequence_inspect`، و`media_import`، و`render_frame` (إطار PNG عند ثانية).
 - الوقت بالثواني في المعطيات (`seconds`)، أو بإطار (`frame`). الوحدة الداخلية tick: 254,016,000,000 في الثانية.
 - إن لم يُربط الخادم في العميل: `tools/mcp_call.py start --name film ... --log <video>/edit/filmcraft-calls.jsonl --images <video>/edit/renders`.
-  التعديل الناجح يُطبع سطرًا واحدًا بالرد كله، والقراءة والفشل وما فيه `warnings` تُطبع كاملة؛ و`command_list` مع `filter`.
-  ورد سابق كاملًا: `mcp_call.py show --log <السجل> <رقمه>` (`WORKFLOW.md` §3.2).
+  كل رد يُطبع كاملًا في سطر واحد، والرد الذي فيه `warnings` يُسمّيها في أوله؛ و`command_list` مع `filter`.
+  ورد سابق كما أعطته الأداة: `mcp_call.py show --log <السجل> <رقمه>` (`WORKFLOW.md` §3.2).
 
 ## 2. التسلسل والمشاهد
 
