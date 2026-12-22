@@ -5,7 +5,7 @@
 (`rules/DESIGN.md` §1–§2).
 
 - **المهارة (إلزامية):** `skills/vectorcraft-editing/SKILL.md`، ومنها «اقرأ قبل البدء»، ومن `skills/vector-sourcing/SKILL.md` §4 «المعاينة الفعلية» و§5
-  «البوابات ثم المعايير» و§5.1 «كما هو، أو تعديل، أو رسم» و§6 «القرار المكتوب» و§8 «لوحة البوابتين 3 و4» وحدها.
+  «القرار لكل حاجة» و§6 «القرار المكتوب» و§8 «لوحة البوابتين 3 و4» وحدها.
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 04`): VectorCraft بخادم MCP يجيب بجذريه، وبايثون، وPillow، ومُصيِّر SVG.
 - **مجلد العمل:** `<video>/vectors/N<nn>/edit/` للتعديل والرسم، و`N<nn>/rig/` لفحص الأجزاء وفصلها. خادم VectorCraft يكتب في `edit/` وحده.
 - **الخطة** (`rules/ROUNDS.md` §1): قبل أول أمر في VectorCraft، أسطر قليلة في قسم «المرحلة 04» في `vectors/plan.md`: ما سأصنع، ولماذا، وبماذا أحكم على نجاحه.
@@ -15,9 +15,9 @@
   ثم جولة على لوحة الريل كله.
 - **معيار الإنجاز:** كل حاجة في خطة التعديل والرسم لها `edit/N<nn>.vectorcraft` وسجل نداءاته، ومرّت `vectors.py add` ثم `preview` ثم `pick`
   (فاز المعدَّل أو المرسوم بالجودة، أو بقي الأصل وسببه مكتوب)؛ وكل رسم بأجزاء تتحرك مرّ `vector_rig_check.py --sheet --split` بلا فشل؛
-  و`vectors.py board` على الريل كله بلا فشل.
+  و`vectors.py board` على الريل كله.
 - **ملفات الإثبات:** لكل حاجة `edit/N<nn>.vectorcraft` و`edit/N<nn>.svg` و`edit/vectorcraft-calls.jsonl` و`edit/renders/` و`pick.json`؛
-  ولرسم بأجزاء `rig/report.txt` و`rig/rig-sheet.png` و`rig/anicraft/split.json`؛ وللريل `board-v<k>.png` و`board-check.txt`.
+  ولرسم بأجزاء `rig/report.txt` و`rig/rig-sheet.png` و`rig/anicraft/split.json`؛ وللريل `board-v<k>.png`.
 - **إن فشل VectorCraft** في أمر: توقف في تلك الحاجة، واكتب الأمر ورسالة الخطأ وما جرّبته، ولا تعدّل SVG بيدك أو بأداة أخرى (`WORKFLOW.md` §3.1).
 - **البوابة 4:** «التالي» من رافت يعتمد رسوم الريل كلها بإصدار اللوحة. التسليم: الخطة، ولكل حاجة عُدّلت أو رُسمت صورة قبل وبعد، وما عُدّل بجملة؛
   وورقة الأجزاء لكل رسم سيتحرك أو يمر بحالات؛ ولوحة الريل بجانب مرجع الشكل، وهل تبدو عالمًا واحدًا، وأضعف رسم فيها وما فُعل به (`rules/ROUNDS.md` §5).

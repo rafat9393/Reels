@@ -13,7 +13,7 @@ Candidate files and the output stay outside the repository.
 
 For each file it measures what the eye misses, and draws every candidate at its real size on the
 real surfaces, plus a 3x zoom of an edge. The measures only flag problems: the choice is made on the
-sheet with the criteria of skills/vector-sourcing/SKILL.md §5. A watermark or logo cannot be detected reliably here: look for it
+sheet (skills/vector-sourcing/SKILL.md §7). A watermark or logo cannot be detected reliably here: look for it
 on the sheet and in the full-size file.
 """
 import argparse
@@ -142,7 +142,7 @@ def main():
               f"halo gap {r['halo_luma_gap']}" + (" | " + "; ".join(r["flags"]) if r["flags"] else ""))
     (out / "report.json").write_text(json.dumps([r for r, _ in items], ensure_ascii=False, indent=2), encoding="utf8")
     sheet(items, o.size, [t.strip() for t in o.surface.split(",")], out)
-    print(f"sheet: {out / 'sheet.png'}  (check watermarks and logos by eye; judge with skills/vector-sourcing/SKILL.md §5)")
+    print(f"sheet: {out / 'sheet.png'}  (check watermarks and logos by eye; skills/vector-sourcing/SKILL.md §7)")
 
 
 if __name__ == "__main__":
