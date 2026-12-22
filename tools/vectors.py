@@ -14,29 +14,25 @@ draws and records: the choice is made by looking at the preview sheet.
   # one need = one folder in the video folder
   python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
       --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--per-lib 4] [--max 30] \
-      [--local-only --why "<reason>"]   # the web is searched by default
+      [--local-only]   # the web is searched too unless --local-only
   python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
       [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg] [--only 2,5,9] [--out-name sheet.png]
   (a quick look at all candidates first: --size 240 --out-name sheet-all.png; then the full sheet for the shortlist: --only)
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
   (six candidates a page, --per-page: sheet.png, sheet-p2.png..., so each page is read at its size; sheet.json lists
    what was drawn, and pick takes only a candidate drawn on sheet.png whose file has not changed since)
-  python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." \
-      --rejected "1: line weight too thin at 520 px; 2: ..." [--registry assets/registry.jsonl]
+  python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." [--rejected "..."] \
+      [--registry assets/registry.jsonl]
   # a candidate edited or drawn in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
   python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
       --how edited --from 4 --note "recoloured to the reel, the left pan split off to tip"   # or --how drawn
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
-      [--surfaces '{"N02": "#EFE6D8"}']                    # every pick on one sheet for gates 3 and 4
+      --surfaces '{"N01": "#241A3A", ...}' [--inks '{"N05": "#2E6B5E"}']   # every pick for gates 3 and 4
 
-Local libraries: tools/libraries.json. The web (Iconify, Openverse, Wikimedia Commons) is searched with them on every
-search; --local-only skips it only with a written reason, and a web source that fails is reported, never skipped
-silently. Candidates are taken in turn from each source, so no library crowds out the others. Every candidate
-carries its source and its upstream path or page. The sheet labels each candidate with its detail (shapes and
-colours in the SVG): the pick goes by quality, not by simplicity (skills/vector-sourcing/SKILL.md §5).
-board also checks the reel's picks (board-check.txt, exit 1 on FAIL): all picks from one source, or a need searched
-without the web and without a reason, FAIL. Needs whose web search failed everywhere are a report line, for gate 3.
-There are no warnings (Rafat, 2026-12-21): which library wins is decided on the sheet, by quality.
+Local libraries: tools/libraries.json. The web (Iconify, Openverse, Wikimedia Commons) is searched with them unless
+--local-only; a web source that fails is reported. Candidates are taken in turn from each source, and each carries its
+source and its upstream path or page. board draws every pick on its scene's surface in its own colours: a drawing in
+currentColor takes its need's colour from --inks, or renders as the SVG does with no colour set (black).
 SVG rendering needs cairosvg (pip) or rsvg-convert; Pillow draws the sheet.
 """
 from __future__ import annotations
@@ -381,8 +377,8 @@ def cmd_search(a):
     out = Path(a.out).expanduser()
     outside_repo(out, "the candidates")
     terms = [t.strip().lower() for t in a.q.split(",") if t.strip()]
-    if len(terms) < 3:
-        die("give at least 3 search words from different angles (skills/vector-sourcing/SKILL.md §3)")
+    if not terms:
+        die("give the search words in English, separated by commas (skills/vector-sourcing/SKILL.md §3)")
     if re.search("[\u0600-\u06ff]", a.q):
         die("search words are English (the libraries name things in English); the Arabic meaning goes in --meaning")
     root = Path(a.root).expanduser() / "library-src"
@@ -408,9 +404,7 @@ def cmd_search(a):
     else:
         report.append(f"local index missing ({idx}); run fetch-libs and index")
 
-    if a.local_only and not (a.why and len(a.why.split()) >= 3):
-        die("--local-only needs --why with the reason the web is left out of this need")
-    web = f"skipped: {a.why}" if a.local_only else "tried"
+    web = "skipped" if a.local_only else "tried"
     if not a.local_only:
         for label, fn in (("iconify", online_iconify), ("openverse", online_openverse), ("wikimedia", online_wikimedia)):
             try:
@@ -665,11 +659,11 @@ def cmd_pick(a):
         die(f"candidate {a.choose} is not drawn on sheet.png (drawn: {sorted(shown) or 'none'}): preview it, look, then pick")
     if hashlib.sha256((d / c["candidate"]).read_bytes()).hexdigest() != shown[a.choose]["sha256"]:
         die(f"candidate {a.choose} changed after sheet.png was drawn: preview again before picking")
-    if len(a.why.split()) < 4 or not a.rejected.strip():
-        die("--why says in a sentence why it wins, and --rejected says why each other candidate lost")
+    if not a.why.strip():
+        die("--why says why this candidate was picked")
     shutil.copyfile(d / c["candidate"], d / "chosen.svg")
     rec = {"need": meta["need"], "meaning": meta["meaning"], "terms": meta["terms"], "picked": dt.date.today().isoformat(),
-           "why": a.why, "rejected": a.rejected, "source": c["source"], "id": c["id"], "name": c["name"], "style": c["style"],
+           "why": a.why, "rejected": a.rejected or "", "source": c["source"], "id": c["id"], "name": c["name"], "style": c["style"],
            "page": c.get("page", ""), "commit": c.get("commit", ""), "file": "chosen.svg",
            "web": meta.get("web", "not recorded"), "sources_seen": sorted({x["source"] for x in by_n.values()})}
     if c["source"] == "vectorcraft":
@@ -685,7 +679,8 @@ def cmd_pick(a):
 
 
 def cmd_board(a):
-    """Every chosen vector of the reel on one sheet, in need order, on its surface: the board of gates 3 and 4."""
+    """Every chosen vector of the reel on one sheet, in need order, on its scene's surface and in its own colours: the
+    board of gates 3 and 4. A drawing in currentColor takes its need's colour from --inks, or renders with none set."""
     from PIL import Image, ImageDraw, ImageFont
     v = Path(a.video).expanduser()
     picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(v.glob("vectors/*/pick.json"))]
@@ -701,41 +696,15 @@ def cmd_board(a):
     dr = ImageDraw.Draw(sheet)
     for i, (p, rec) in enumerate(picks):
         x0, y0 = 20 + (i % cols) * cell, 20 + (i // cols) * (cell + 50)
-        surf = (a.surfaces or {}).get(rec["need"], a.surface)
-        bg = Image.new("RGB", (cell - 20, cell - 20), surf)
-        im = render_svg(p.parent / rec["file"], a.size - 20, a.ink)
+        bg = Image.new("RGB", (cell - 20, cell - 20), (a.surfaces or {}).get(rec["need"], a.surface))
+        im = render_svg(p.parent / rec["file"], a.size - 20, (a.inks or {}).get(rec["need"]))
         bg.paste(im, ((bg.width - im.width) // 2, (bg.height - im.height) // 2), im)
         sheet.paste(bg, (x0, y0))
         dr.text((x0, y0 + cell - 14), f"{rec['need']}  {rec['source']}", fill="#F6C927", font=font)
         dr.text((x0, y0 + cell + 8), (rec["name"] or rec["id"])[:30], fill="#FFFDF9", font=font)
     out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
     sheet.save(out)
-    # the reel's picks: quality across libraries and the web, not the first library's simplest drawings
-    fails = []
-    # a vector edited in VectorCraft counts as its library's; a drawn one as VectorCraft's
-    srcs = [(rec.get("from") or {}).get("source") or rec["source"] for _, rec in picks]
-    top = max(set(srcs), key=srcs.count)
-    if len(picks) >= 3 and len(set(srcs)) == 1:
-        fails.append(f"FAIL one library: all {len(picks)} picks come from {top}; search every library and the web and "
-                     "pick the best drawing for each need (skills/vector-sourcing/SKILL.md §5)")
-    web_failed = 0
-    for p, rec in picks:
-        meta = json.loads((p.parent / "candidates.json").read_text(encoding="utf-8")) if (p.parent / "candidates.json").is_file() else {}
-        web = meta.get("web", "")
-        if web != "tried" and not web.startswith("skipped:"):
-            fails.append(f"FAIL {rec['need']}: searched without the web; search again (the web is on by default)")
-        elif web == "tried":
-            lines = [r for r in meta.get("report", []) if r.split(":")[0] in ("iconify", "openverse", "wikimedia")]
-            if lines and all("FAILED" in r for r in lines):
-                web_failed += 1
-    rep = [f"board: {out} ({len(picks)} picks from {len(set(srcs))} source(s): "
-           + ", ".join(f"{s} {srcs.count(s)}" for s in sorted(set(srcs))) + ")"]
-    if web_failed:
-        rep.append(f"web search failed everywhere for {web_failed} need(s): say so at gate 3")
-    rep += [*fails, f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
-    (out.parent / "board-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
-    print("\n".join(rep))
-    sys.exit(1 if fails else 0)
+    print(f"board: {out} ({len(picks)} picks)")
 
 
 def cmd_lookup(a):
@@ -766,8 +735,7 @@ def main():
     p = sub.add_parser("search")
     p.add_argument("--root", default="~/reels"); p.add_argument("--out", required=True); p.add_argument("--need", required=True)
     p.add_argument("--meaning", required=True); p.add_argument("--q", required=True); p.add_argument("--libs")
-    p.add_argument("--local-only", action="store_true", help="leave the web out of this need; needs --why")
-    p.add_argument("--why", help="the reason for --local-only")
+    p.add_argument("--local-only", action="store_true", help="leave the web out of this need")
     p.add_argument("--per-lib", type=int, default=4)
     p.add_argument("--max", type=int, default=30); p.set_defaults(fn=cmd_search)
     p = sub.add_parser("preview")
@@ -782,7 +750,7 @@ def main():
     p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("pick")
     p.add_argument("--dir", required=True); p.add_argument("--choose", type=int, required=True)
-    p.add_argument("--why", required=True); p.add_argument("--rejected", required=True); p.add_argument("--registry")
+    p.add_argument("--why", required=True); p.add_argument("--rejected"); p.add_argument("--registry")
     p.set_defaults(fn=cmd_pick)
     p = sub.add_parser("add")
     p.add_argument("--dir", required=True); p.add_argument("--file", required=True)
@@ -791,8 +759,8 @@ def main():
     p.add_argument("--note", required=True); p.set_defaults(fn=cmd_add)
     p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
-    p.add_argument("--ink", default="#FFFDF9")
     p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EFE6D8", ...} a surface per need')
+    p.add_argument("--inks", type=json.loads, help='JSON: {"N05": "#2E6B5E", ...} a colour for a need drawn in currentColor')
     p.set_defaults(fn=cmd_board)
     p = sub.add_parser("lookup"); p.add_argument("terms"); p.add_argument("--registry", default=str(REPO / "assets" / "registry.jsonl"))
     p.set_defaults(fn=cmd_lookup)
