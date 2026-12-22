@@ -277,7 +277,9 @@ def visual_system(text, F, report):
 def stage_cards(text, scenes, F, report):
     """The scene cards (### S01: ...): their vector needs (| N01 | ...) and staging table (| 1.6 | N02 | | ... |)."""
     parts = re.split(r"^###\s+(S\d{2,3})\b.*$", text, flags=re.M)
-    cards = dict(zip(parts[1::2], parts[2::2]))
+    # a card ends at the next scene card or at the next section heading (## 3. the gathered needs, ## 4. the check),
+    # so the last card never takes in the tables after it
+    cards = {sid: re.split(r"^#{1,2}\s", body, maxsplit=1, flags=re.M)[0] for sid, body in zip(parts[1::2], parts[2::2])}
     report.append("\n| scene | needs | moments | first entrance after 0.5 s | exits before the end |\n|---|---|---|---|---|")
     for sid, (lines, dur) in scenes.items():
         body = cards.get(sid)

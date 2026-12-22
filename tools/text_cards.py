@@ -22,7 +22,8 @@ than 24 steps FAILs (type it word by word instead), and cards.json gives each li
 
 Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
 sha256, lines, words, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
-area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider or taller than the safe area, a keyword that
+area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider or taller than the safe area,
+letters touching the card's edge (cut off), a keyword that
 cannot be isolated, a font whose sha256 differs from rules/ARABIC-TEXT.md §2, ink or accent under contrast 4.5:1 on
 the surface, Pillow without raqm. The output stays outside the repository.
 """
@@ -108,7 +109,8 @@ def script_section(text):
                     break
                 out.append(r)
             return out
-    return lines
+    die("no «## 3. الاسكربت» heading: the script's lines are read from that section alone, as tools/script_check.py "
+        "does (stages/01-script/script-template.md)")
 
 
 def parse_rows(text):
@@ -281,13 +283,17 @@ def main():
         font, fname, sha = load_font(fonts_dir, fam, wgt, px)
         n = len([w for w in row["text"].replace("//", " ").replace("{", "").replace("}", "").split() if re.search(r"\w", w)])
         lines = split_lines(font, row["text"])
-        imgs, frames = [], []
-        for ln in lines:
-            im, note = draw_line(font, ln, a.ink, a.accent, px)
+        # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so each
+        # line keeps its whole height and all lines sit on baselines one step apart
+        boxes = [font.getbbox(ln.replace("{", "").replace("}", ""), anchor="ra", direction="rtl", language="ar") for ln in lines]
+        top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
+        frames = [(b[0], top, b[2], bottom) for b in boxes]
+        imgs = []
+        for ln, fr in zip(lines, frames):
+            im, note = draw_line(font, ln, a.ink, a.accent, px, frame=fr)
             if note:
                 fails.append(f"FAIL {row['id']}: {note}")
             imgs.append(im)
-            frames.append(font.getbbox(ln.replace("{", "").replace("}", ""), anchor="ra", direction="rtl", language="ar"))
         step = round(px * lh)
         W = max(i.width for i in imgs)
         H = imgs[0].height + step * (len(imgs) - 1)
@@ -317,7 +323,11 @@ def main():
                              f"at one frame a step at most: type it word by word (rules/ARABIC-TEXT.md §6)")
             typed = {"unit": a.type, "steps": len(cuts), "dir": tdir.name, "max_frames_per_step": max(1, budget // max(1, len(cuts))),
                      "max_type_s": TYPE_MAX_S}
-        sc, low = seam_columns(card.getchannel("A"))
+        alpha = card.getchannel("A")
+        edges = [alpha.crop(b).getextrema()[1] for b in ((0, 0, W, 1), (0, H - 1, W, H), (0, 0, 1, H), (W - 1, 0, W, H))]
+        if max(edges):
+            fails.append(f"FAIL {row['id']}: letters touch the card's edge, so part of a letter or a mark is cut off")
+        sc, low = seam_columns(alpha)
         if sc:
             fails.append(f"FAIL {row['id']}: {sc} seam column(s) at letter joins, alpha down to {low} (rules/ARABIC-TEXT.md §1)")
         bbox = card.getchannel("A").getbbox()

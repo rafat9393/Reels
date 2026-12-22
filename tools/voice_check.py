@@ -105,8 +105,8 @@ def read_cues(path: Path) -> list[dict]:
 
 def overlap(a: str, b: str) -> float:
     wa, wb = words(clean(a)), words(clean(b))
-    if not wb:
-        return 1.0
+    if not wb:   # a line with no words matches nothing
+        return 0.0
     pool = list(wa)
     hit = 0
     for w in wb:

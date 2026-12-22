@@ -5,9 +5,10 @@
   python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--scenes <video>/script/scenes-v2.md] [--timings <video>/voice/timings.json] [--out <qa folder>]
   python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5]
 
-seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, RGBA with a
-      real alpha range when --alpha is given, and frozen (more than --freeze identical frames in a row: a moving
-      hold is never frozen). Unless --alpha, also the look of the scene (rules/DESIGN.md §7), each a FAIL:
+seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, and frozen (more than --freeze identical frames in a row: a moving
+      hold is never frozen). --alpha: an overlay layer exported with background false has transparent pixels and
+      something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also the look of the
+      scene (rules/DESIGN.md §7), each a FAIL:
       flat (one colour covers over 45% of the frame), empty (content in under 20% of
       the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
@@ -22,8 +23,9 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       range are measured as they are.
       --allow frozen|flat|empty|static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
       report keeps it as an ALLOWED line with the reason.
-      --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/):
-      a scene is built from several elements (rules/DESIGN.md §2).
+      --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/ in the
+      import commands that ran; a call that only reads or renders does not count): a scene is built from several
+      elements (rules/DESIGN.md §2).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
 video (stage 08, rules/REELS-FORMAT.md §1 and §5): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
@@ -115,16 +117,38 @@ def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
     return [(round(g[0][0], 2), sum(d for _, d in g)) for g in groups if abs(sum(d for _, d in g)) >= STAGE["net_cells"]]
 
 
+IMPORTS = ("file.import", "file.import_to_library", "file.drop")   # AniCraft commands that bring a file into the scene
+
+
 def vectors_placed(calls: Path) -> set[str]:
-    """Library vectors (vectors/N<nn>/...) the scene imported, read from the AniCraft call log."""
+    """Library vectors (vectors/N<nn>/...) the scene imported, read from the AniCraft call log: only from the import
+    commands that ran (anicraft_run, or the steps of anicraft_run_script up to the one that failed), never from a
+    call that only reads or renders."""
     found = set()
+
+    def take(step) -> None:
+        if isinstance(step, dict) and str(step.get("command", "")) in IMPORTS:
+            found.update(re.findall(r"vectors/(N\d+)/", json.dumps(step.get("params", {}), ensure_ascii=False)))
+
     for line in calls.read_text(encoding="utf-8").splitlines():
         try:
             e = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if e.get("event") == "call" and not e.get("isError"):
-            found |= set(re.findall(r"vectors/(N\d+)/", json.dumps(e.get("arguments", {}), ensure_ascii=False)))
+        if e.get("event") != "call":
+            continue
+        args = e.get("arguments") or {}
+        if e.get("tool") == "anicraft_run" and not e.get("isError"):
+            take(args)
+        elif e.get("tool") == "anicraft_run_script":
+            steps = args.get("steps") or []
+            if e.get("isError"):  # the steps before the failed one ran (anicraft_run_script stops at the first error)
+                try:
+                    steps = steps[: int(json.loads(e.get("text") or "{}").get("failed_step", 1)) - 1]
+                except (ValueError, TypeError, AttributeError):
+                    steps = []
+            for st in steps:
+                take(st)
     return found
 
 
@@ -179,6 +203,12 @@ def content_mask(img):
     return ~outside
 
 
+def frame_key(p: Path):
+    """Frames in the order of their number (frame2 before frame10), whatever the zero padding."""
+    m = re.search(r"(\d+)\.png$", p.name, re.I)
+    return (int(m.group(1)) if m else -1, p.name)
+
+
 def out_dir(a, default: Path) -> Path:
     o = Path(a.out).expanduser() if a.out else default
     o.mkdir(parents=True, exist_ok=True)
@@ -187,11 +217,11 @@ def out_dir(a, default: Path) -> Path:
 
 def cmd_seq(a):
     d = Path(a.dir).expanduser()
-    files = sorted(p for p in d.iterdir() if p.suffix.lower() == ".png")
+    files = sorted((p for p in d.iterdir() if p.suffix.lower() == ".png"), key=frame_key)
     fails, notes = [], []
     if not files:
         sys.exit(f"media_check: no PNG in {d}")
-    nums = [int(m.group(1)) for m in (re.search(r"(\d+)\.png$", p.name) for p in files) if m]
+    nums = [int(m.group(1)) for m in (re.search(r"(\d+)\.png$", p.name, re.I) for p in files) if m]
     if len(nums) != len(files) or nums != list(range(nums[0], nums[0] + len(nums))):
         fails.append("FAIL numbering: frames are not numbered one after another without gaps")
     if a.frames and len(files) != a.frames:
@@ -212,8 +242,10 @@ def cmd_seq(a):
     if a.alpha:
         if modes != {"RGBA"}:
             fails.append(f"FAIL alpha: modes {sorted(modes)}; export with background false")
-        elif not (lo == 0 and hi == 255):
-            fails.append(f"FAIL alpha: range {lo}–{hi}; a transparent layer has both 0 and 255")
+        elif lo > 0:
+            fails.append(f"FAIL alpha: the lowest alpha is {lo}, so nothing is transparent; export with background false")
+        elif hi == 0:
+            fails.append("FAIL alpha: every pixel is transparent, so the layer is empty")
     run, worst = 1, (1, 0)
     for i in range(1, len(digests)):
         run = run + 1 if digests[i] == digests[i - 1] else 1
@@ -320,8 +352,9 @@ def scene_bounds(a) -> tuple[list[tuple[str, float]], float | None]:
     return out + [("end", t0)], None
 
 
-def cut_check(f: Path, bounds: list[tuple[str, float]], dur: float, fails: list, last_line: float | None):
-    """Scene lengths against the reel, and the reel against the voice's last line."""
+def length_check(bounds: list[tuple[str, float]], dur: float, fails: list, last_line: float | None):
+    """Scene lengths against the reel, and the reel against the voice's last line. The order of the clips on the
+    timeline is read in FilmCraft itself (sequence_inspect, skills/filmcraft-assembly/SKILL.md §2), not here."""
     total = bounds[-1][1]
     if abs(total - dur) > 2 / 30:
         fails.append(f"FAIL scenes: the scenes add up to {total:.2f} s, the reel is {dur:.2f} s: a scene was cut, stretched "
@@ -376,7 +409,7 @@ def cmd_video(a):
         if len(bounds) < 2:
             fails.append("FAIL scenes: no scene lengths found in --scenes or --timings")
         else:
-            cut_check(f, bounds, dur, fails, last_line)
+            length_check(bounds, dur, fails, last_line)
     o = out_dir(a, f.parent / "qa")
     times = [t for t in range(0, int(dur), 5)] or [0]
     tw, th = 216, 384
@@ -418,7 +451,7 @@ def cmd_preview(a):
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         n, lines = 0, []
         for name in names:
-            files = sorted((root / "scenes" / name / "frames").glob("*.png"))
+            files = sorted((root / "scenes" / name / "frames").glob("*.png"), key=frame_key)
             if not files:
                 sys.exit(f"FAIL {name}: no PNG frames")
             for f in files:
@@ -429,7 +462,8 @@ def cmd_preview(a):
         if a.audio:
             cmd += ["-ss", f"{a.audio_start:.3f}", "-i", str(Path(a.audio).expanduser())]
         cmd += ["-vf", f"scale={w}:{h}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23"]
-        cmd += ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-shortest"] if a.audio else ["-an"]
+        cmd += ["-map", "0:v", "-map", "1:a", "-c:a", "aac"] if a.audio else ["-an"]
+        cmd += ["-t", f"{n / 30:.3f}"]   # every frame shows; the voice is cut to the pictures, never the pictures to the voice
         cmd.append(str(out))
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
@@ -453,7 +487,7 @@ def main():
     p.set_defaults(fn=cmd_seq)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out")
-    p.add_argument("--scenes", help="the approved scene table: scene lengths against the reel, and a cut at each boundary")
+    p.add_argument("--scenes", help="the approved scene table: the scene lengths add up to the reel's length")
     p.add_argument("--timings", help="voice/timings.json: scene starts from Rafat's voice (wins over --scenes)")
     p.set_defaults(fn=cmd_video)
     p = sub.add_parser("preview")

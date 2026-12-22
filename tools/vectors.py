@@ -19,6 +19,8 @@ draws and records: the choice is made by looking at the preview sheet.
       [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg] [--only 2,5,9] [--out-name sheet.png]
   (a quick look at all candidates first: --size 240 --out-name sheet-all.png; then the full sheet for the shortlist: --only)
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
+  (six candidates a page, --per-page: sheet.png, sheet-p2.png..., so each page is read at its size; sheet.json lists
+   what was drawn, and pick takes only a candidate drawn on sheet.png whose file has not changed since)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." \
       --rejected "1: line weight too thin at 520 px; 2: ..." [--registry assets/registry.jsonl]
   # a candidate edited or drawn in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
@@ -48,6 +50,7 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -259,35 +262,77 @@ def cmd_index(a):
 # ---------------------------------------------------------------- search
 
 def score(entry: dict, terms: list[str]) -> int:
-    name = entry["name"].lower().replace("-", " ").replace("_", " ")
+    """A candidate's match to the search words: the whole name (12), a word of the name or its plural (9), a phrase of
+    whole words in the name (6), a tag (7). A term inside a longer word ("car" in "carrot" or "scar") or inside a tag
+    scores 2, and a word of a longer tag 5, so neither reaches the threshold of 6 alone."""
+    name = " ".join(entry["name"].lower().replace("-", " ").replace("_", " ").split())
     words = set(name.split())
+    tags = set(entry["tags"])
     best = 0
     for t in terms:
         s = 0
         if t == name:
             s = 12
-        elif t in words:
+        elif t in words or t + "s" in words or t + "es" in words or (t.endswith("s") and t[:-1] in words):
             s = 9
-        elif t in name:
+        elif " " in t and f" {t} " in f" {name} ":
             s = 6
-        if t in entry["tags"]:
+        elif t in name:
+            s = 2
+        if t in tags:
             s = max(s, 7)
-        elif any(t in tag for tag in entry["tags"]):
-            s = max(s, 3)
+        elif any(t in tag.split() for tag in tags):
+            s = max(s, 5)
+        elif any(t in tag for tag in tags):
+            s = max(s, 2)
         best += s
     return best
 
 
+CACHE: Path | None = None        # <root>/cache/web, set by search: the same query or file is fetched once a week
+CACHE_DAYS = 7
+
+
+def _fetch(url: str, timeout: int) -> bytes:
+    """GET with the cache, and up to two retries when a source answers 429 or 503 (its Retry-After, at most 30 s)."""
+    import hashlib
+    import time
+    hit = CACHE / hashlib.sha256(url.encode()).hexdigest() if CACHE else None
+    if hit and hit.is_file() and time.time() - hit.stat().st_mtime < CACHE_DAYS * 86400:
+        return hit.read_bytes()
+    for attempt in range(3):
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or attempt == 2:
+                raise
+            wait = e.headers.get("Retry-After", "")
+            time.sleep(min(30.0, float(wait) if wait.replace(".", "", 1).isdigit() else 5.0 * (attempt + 1)))
+    if hit:
+        hit.parent.mkdir(parents=True, exist_ok=True)
+        hit.write_bytes(data)
+    return data
+
+
 def http_json(url: str, timeout: int = 25):
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return json.loads(_fetch(url, timeout).decode("utf-8"))
 
 
 def http_bytes(url: str, timeout: int = 40) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    return _fetch(url, timeout)
+
+
+def is_svg(data: bytes) -> bool:
+    """Whether the bytes parse as XML whose root element is <svg> (an HTML error page that mentions <svg> is not)."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(plain_svg(data))
+    except ET.ParseError:
+        return False
+    return root.tag.rsplit("}", 1)[-1].lower() == "svg"
 
 
 def online_iconify(terms, per):
@@ -341,6 +386,8 @@ def cmd_search(a):
     if re.search("[\u0600-\u06ff]", a.q):
         die("search words are English (the libraries name things in English); the Arabic meaning goes in --meaning")
     root = Path(a.root).expanduser() / "library-src"
+    global CACHE
+    CACHE = Path(a.root).expanduser() / "cache" / "web"
     idx = root / "index.jsonl"
     cand_dir = out / "candidates"
     cand_dir.mkdir(parents=True, exist_ok=True)
@@ -385,13 +432,10 @@ def cmd_search(a):
         safe = re.sub(r"[^\w.-]+", "_", f"{c['source']}-{c['id']}")[:80]
         dest = cand_dir / f"{i:02d}-{safe}.svg"
         try:
-            if "file" in c:
-                dest.write_bytes(local_candidate(c["source"], Path(c["file"]).read_bytes()))
-            else:
-                data = http_bytes(c["download"])
-                if b"<svg" not in data[:4000]:
-                    raise ValueError("not an SVG")
-                dest.write_bytes(data)
+            data = local_candidate(c["source"], Path(c["file"]).read_bytes()) if "file" in c else http_bytes(c["download"])
+            if not is_svg(data):
+                raise ValueError("not an SVG (its root element is not <svg>)")
+            dest.write_bytes(data)
             c["n"], c["candidate"] = i, str(dest.relative_to(out))
         except Exception as e:  # noqa: BLE001
             c["n"], c["error"] = i, f"{type(e).__name__}: {e}"
@@ -480,6 +524,33 @@ def cmd_preview(a):
         font = ImageFont.truetype("DejaVuSans.ttf", 18)
     except OSError:
         font = ImageFont.load_default()
+    import hashlib
+    per = max(1, a.per_page)
+    pages = [cands[i:i + per] for i in range(0, len(cands), per)]
+    stem, ext = Path(a.out_name).stem, Path(a.out_name).suffix or ".png"
+    for old in d.glob(f"{stem}-p*{ext}"):  # pages of an earlier, longer sheet
+        old.unlink()
+    drawn, failed, names = [], [], []
+    for k, page in enumerate(pages, 1):
+        name = a.out_name if k == 1 else f"{stem}-p{k}{ext}"
+        ok, bad = draw_sheet(a, d, page, d / name, font)
+        names.append(name)
+        drawn += [{"n": c["n"], "candidate": c["candidate"],
+                   "sha256": hashlib.sha256((d / c["candidate"]).read_bytes()).hexdigest()} for c in ok]
+        failed += [c["n"] for c in bad]
+    (d / f"{stem}.json").write_text(json.dumps({"pages": names, "size": a.size, "surface": a.surface, "alt": a.alt,
+                                                "drawn": drawn, "failed": failed}, ensure_ascii=False, indent=2),
+                                    encoding="utf-8")
+    print(f"sheet: {', '.join(str(d / n) for n in names)}  ({len(drawn)} candidates drawn"
+          + (f", {len(failed)} could not be drawn: {', '.join(map(str, failed))}" if failed else "")
+          + f"; size {a.size} px, surface {a.surface}{', alt ' + a.alt if a.alt else ''})")
+
+
+def draw_sheet(a, d: Path, cands: list, out: Path, font):
+    """One page of the preview sheet: up to --per-page candidates side by side, each in the rows below. Returns the
+    candidates drawn and those that could not be drawn."""
+    from PIL import Image, ImageDraw, ImageFilter
+    ok, bad = [], []
     size, surf, alt = a.size, a.surface, a.alt
     phone_w, phone_h = 1080 // 3, 1920 // 3
     cell = max(size, phone_w) + 40
@@ -503,7 +574,9 @@ def cmd_preview(a):
             dr.text((x0, 8), lab, fill="#F6C927", font=font)
             dr.text((x0, 32), f"cannot draw: {type(e).__name__}"[:34], fill="#FF7A7A", font=font)
             print(f"preview: candidate {c['n']} cannot be drawn ({type(e).__name__}: {e}); leave it out")
+            bad.append(c)
             continue
+        ok.append(c)
         sh, co = detail(d / c["candidate"])
         dr.text((x0, 8), f"{lab}  ·  {sh} shapes, {co} colours", fill="#F6C927", font=font)
         dr.text((x0, 32), (c["name"] or c["id"])[:34], fill="#FFFDF9", font=font)
@@ -540,9 +613,8 @@ def cmd_preview(a):
             ab = Image.new("RGB", (cell - 20, size), alt)
             ab.paste(im2, ((ab.width - im2.width) // 2, (size - im2.height) // 2), im2)
             sheet.paste(ab, (x0, y))
-    out = d / a.out_name
     sheet.save(out)
-    print(f"sheet: {out}  ({len(cands)} candidates, size {size} px, surface {surf}{', alt ' + alt if alt else ''})")
+    return ok, bad
 
 
 # ---------------------------------------------------------------- pick, lookup
@@ -552,7 +624,7 @@ def cmd_add(a):
     d = Path(a.dir).expanduser()
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     src = Path(a.file).expanduser()
-    if not src.is_file() or b"<svg" not in src.read_bytes()[:4000]:
+    if not src.is_file() or not is_svg(src.read_bytes()):
         die(f"{src} is not an SVG; export SVG from VectorCraft (skills/vectorcraft-editing/SKILL.md §4)")
     if not (src.parent / f"{src.stem}.vectorcraft").is_file():
         die(f"no {src.stem}.vectorcraft beside {src.name}: the VectorCraft file is the source and the proof (WORKFLOW.md §3.1)")
@@ -584,8 +656,15 @@ def cmd_pick(a):
     c = by_n.get(a.choose)
     if not c:
         die(f"no candidate {a.choose}; the sheet shows {sorted(by_n)}")
-    if not (d / "sheet.png").is_file():
+    import hashlib
+    man = d / "sheet.json"
+    if not (d / "sheet.png").is_file() or not man.is_file():
         die("preview first: a pick is made on the sheet, never from a name (skills/vector-sourcing/SKILL.md §4)")
+    shown = {x["n"]: x for x in json.loads(man.read_text(encoding="utf-8")).get("drawn", [])}
+    if a.choose not in shown:
+        die(f"candidate {a.choose} is not drawn on sheet.png (drawn: {sorted(shown) or 'none'}): preview it, look, then pick")
+    if hashlib.sha256((d / c["candidate"]).read_bytes()).hexdigest() != shown[a.choose]["sha256"]:
+        die(f"candidate {a.choose} changed after sheet.png was drawn: preview again before picking")
     if len(a.why.split()) < 4 or not a.rejected.strip():
         die("--why says in a sentence why it wins, and --rejected says why each other candidate lost")
     shutil.copyfile(d / c["candidate"], d / "chosen.svg")
@@ -698,6 +777,8 @@ def main():
     p.add_argument("--with", dest="with_", action="append")
     p.add_argument("--only", help="comma-separated candidate numbers: the shortlist to draw in full")
     p.add_argument("--out-name", default="sheet.png", help="file name in --dir (sheet-all.png for the quick look)")
+    p.add_argument("--per-page", type=int, default=6,
+                   help="candidates on one page; more go on <name>-p2.png, -p3.png... so each page is read at its size")
     p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("pick")
     p.add_argument("--dir", required=True); p.add_argument("--choose", type=int, required=True)
