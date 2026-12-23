@@ -1,11 +1,11 @@
 ---
 name: anicraft-parts
-description: Move parts inside one drawing in an AniCraft reel scene (a scale's beam tilts, a hand waves, a page turns, a door opens). Takes the per-part SVGs that tools/vector_rig_check.py wrote, builds one layer and symbol per part inside the scene's own AniCraft document, sets each pivot at its joint, parents the parts at frame 0, then animates. Stages 06 and 07 of WORKFLOW.md, called from skills/anicraft-reels/SKILL.md §4.
+description: Move parts inside one drawing in an AniCraft reel scene (a scale's beam tilts, a hand waves, a page turns, a door opens). Takes the per-part SVGs that tools/vector_rig_check.py wrote, builds one layer and symbol per part inside the scene's own AniCraft script, sets each pivot at its joint, parents the parts at frame 0, then animates. Stages 06 and 07 of WORKFLOW.md, called from skills/anicraft-reels/SKILL.md §4.
 ---
 
 # تحريك أجزاء الرسم في AniCraft (المرحلتان 06 و07)
 
-حين يتحرك جزء من رسم، يُبنى الرسم في مستند المشهد (`scene.anicraft`) طبقةً لكل جزء، ويدور كل جزء حول مفصله ويتبع أباه.
+حين يتحرك جزء من رسم، يُبنى الرسم في سكربت المشهد (`scene.json`) طبقةً لكل جزء، ويدور كل جزء حول مفصله ويتبع أباه.
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
@@ -20,20 +20,19 @@ description: Move parts inside one drawing in an AniCraft reel scene (a scale's 
 
 إن لم يتجزأ الرسم، أو ظهرت فجوة عند مفصل: عُد إلى VectorCraft ثم افصله من جديد، لا تقصّه في AniCraft ولا بأداة أخرى.
 
-## 2. البناء داخل مستند المشهد
+## 2. البناء في سكربت المشهد
 
 مركز الرسم على الإطار (X، Y) ومقياسه s، ولوحه W×H من `artboard`. رسم المشهد بلوح الإطار: X = 540، وY = 960، وs = 1.
 
 1. **طبقة ورمز لكل جزء**، بترتيب `layers_bottom_to_top`، وتحتها طبقة `static.svg` إن وُجد:
-   - `layer.new {"name": "N03-<part>"}`
-   - `file.import_to_library {"path": "<video>/vectors/N03/rig/anicraft/<part>.svg", "name": "N03-<part>"}` يصنع رمزًا مركزه مركز اللوح.
-   - `library.place {"symbol": <id من library.items>, "x": X, "y": Y}` لكل الأجزاء بالموضع نفسه، ثم `element.set_transform {"sx": s, "sy": s}` إن لم يكن 1.
-2. **المحور**، بعد الحجم: على كل جزء `modify.transformation_point` عند `pivot` في رسم المشهد، وإلا `X + (pivot.x - W/2)·s` و`Y + (pivot.y - H/2)·s`. تحقق: دوّر كل
-   جزء ±15° (`element.set_transform {"rotation": 15}`)، و`anicraft_render`، وقارن بـ`rig-sheet.png`، ثم أعد الدوران إلى 0.
+   - في الأصول: `layer.new {"name": "N03-<part>"}`، و`file.import_to_library {"path": "<video>/vectors/N03/rig/anicraft/<part>.svg", "name": "N03-<part>"}`
+     يصنع رمزًا مركزه مركز اللوح.
+   - `library.place` لكل جزء على طبقته، كلها على X وY، ثم `element.set_transform {"sx": s, "sy": s}` إن لم يكن 1.
+2. **المحور**، بعد الحجم: على كل جزء `modify.transformation_point` عند `pivot` في رسم المشهد، وإلا `X + (pivot.x - W/2)·s` و`Y + (pivot.y - H/2)·s`. تحقق في جلسة MCP: دوّر كل
+   جزء ±15° (`element.set_transform {"rotation": 15}`)، و`anicraft_render`، وقارن بـ`rig-sheet.png`.
 3. **الربط**: `layer.set_parent {"parent": <طبقة الأب>, "layer": <طبقة الابن>}` لكل جزء له أب في `split.json`، **في الإطار 0 قبل أي
    مفتاح**، لأن الربط بعد المفاتيح يثبّت الجزء في وضعية عشوائية. تحقق: `layer.parents {"frame": 0}` يطابق `split.json`،
-   و`anicraft_render` للإطار 0 يطابق الرسم.
-4. **احفظ**: `file.save {"path": "<video>/scenes/S03/scene.anicraft", "confirm": true}`.
+   ولقطة الإطار 0 تطابق الرسم.
 
 ## 3. الربط أم الهيكل العظمي
 

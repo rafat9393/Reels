@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check that text colours stay readable on the real background of a scene (stages 06 and 07), before the text goes on.
+"""Check that text colours stay readable on the real background of a scene (stages 06 and 07).
 
 The background is whatever the scene's design made: a light, a gradient, an illustration, a photo. This tool only
-measures it. Render the scene's frame with everything but the text (anicraft_render before the text cards are
-placed), then:
+measures it. Export the scene's frame at full size with the text layers hidden (skills/anicraft-reels/SKILL.md §2),
+then:
 
   python3 tools/text_contrast.py <frame.png> --ink "#FFFDF9" --accent "#F6C927" [--box 150,220,930,700]
   python3 tools/text_contrast.py <frame.png> --ink ... --accent ... --card <video>/text/v1/g1/L01-02.png@540,440 [--card ...]
