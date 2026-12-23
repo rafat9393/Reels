@@ -1,6 +1,6 @@
 ---
 name: anicraft-reels
-description: Build and animate one reel scene in AniCraft over MCP, at 1080×1920 and 30 fps, from the scene card, the approved library vectors (SVG) and the text cards (PNG), then export a PNG sequence for FilmCraft. Use in stage 06 for the model scene and in stage 07 for every other scene, and when a scene's motion is changed after gate 6 or 7.
+description: Build and animate one reel scene in AniCraft over MCP, at 1080×1920 and 30 fps, from the scene card, the approved drawings and icons (SVG) and the text cards (PNG), then export a PNG sequence for FilmCraft. Use in stage 06 for the model scene and in stage 07 for every other scene, and when a scene's motion is changed after gate 6 or 7.
 ---
 
 # تحريك مشهد الريل في AniCraft (المرحلتان 06 و07)
@@ -41,7 +41,7 @@ anicraft-cli mcp --automation-read-root <video> --automation-write-root <video>/
 0. المشهد النموذج (المرحلة 06) يبدأ من النمط المعتمد في البوابة 5، وبقية المشاهد (المرحلة 07) من `scenes/model.md`. وكل مشهد يبدأ من حالة
    آخر المشهد الذي قبله: ما بقي من العالم يوضع كما انتهى هناك، إلا إن كتبت البطاقة قطعًا وسببه.
 1. **المستند**: `file.new {"width": 1080, "height": 1920, "fps": 30}`، ثم `doc.set_stage {"background": "<لون>"}`.
-2. **الطول**: إطارات المشهد = مدته × 30. تُمدّ كل طبقة إلى آخر إطار بـ`timeline.insert_frame`.
+2. **الطول**: إطارات المشهد `frames` في `voice/timings.json`. تُمدّ كل طبقة إلى آخر إطار بـ`timeline.insert_frame`.
 3. **طبقة لكل عنصر**، وبطاقات النص فوق الكل.
    - الخلفية: أشكال في AniCraft، أو رسم أو صورة من المرحلتين 03 و04، أو طبقات من `tools/backgrounds.py`. أي صورة:
      `file.import_to_library` ثم `library.place {"bitmap": <id>, "x": 540, "y": 960}`.
@@ -109,7 +109,7 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
 ## 6. التصدير والفحص
 
 1. `file.export_png_sequence {"dir": "<video>/scenes/S03/frames/", "background": true}` (`false` فقط لطبقة شفافة فوق مشهد آخر في FilmCraft).
-2. `python3 tools/media_check.py seq <video>/scenes/S03/frames --frames <المدة × 30> --calls <video>/scenes/S03/anicraft-calls.jsonl`: العدد
+2. `python3 tools/media_check.py seq <video>/scenes/S03/frames --frames <frames من timings.json>`: العدد
    والترقيم والمقاس، وحدود الفشل (`rules/DESIGN.md` §7)، ولحظات الدخول (+) والخروج (−) لتُقارن بتسلسل الظهور. فشل مقصود في بطاقة المشهد
    يمر بـ`--allow <الفحص> --why "<السبب>"`.
 3. `python3 tools/media_check.py preview <video> --scenes S03 --audio <video>/voice/<الملف> --out <video>/scenes/S03/qa/preview.mp4`. وبعد آخر

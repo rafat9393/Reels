@@ -54,7 +54,8 @@ def mcp_check(server):
 
 def check(tool, root):
     if tool == "python":
-        return sys.version_info >= (3, 9), sys.version.split()[0]
+        ok = sys.version_info >= (3, 12)
+        return ok, sys.version.split()[0] + ("" if ok else ": the tools run in tools/venv, Python 3.12 or newer (WORKFLOW.md §6)")
     if tool == "git":
         ok, out = run(["git", "--version"])
         return ok, out
@@ -70,7 +71,7 @@ def check(tool, root):
         try:
             import numpy  # type: ignore
         except ImportError:
-            return False, "numpy not installed (python3 -m pip install numpy)"
+            return False, "numpy not installed (tools/install_tools.sh)"
         return True, f"numpy {numpy.__version__}"
     if tool == "svg":
         svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#f00"/></svg>'

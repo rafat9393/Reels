@@ -1,12 +1,11 @@
 ---
 name: vector-sourcing
-description: Find, preview and pick a library vector (or, for a real subject, a raster image) for every need in the approved scenes of a reel. Searches the registry, the eleven local open libraries and the web (Iconify, Openverse, Wikimedia Commons); draws the candidates on the 9:16 frame at their real size; per need decides use as-is, edit in VectorCraft, or draw from scratch, one need per step; records the pick with its source. Stage 03 of WORKFLOW.md, before gate 3; its preview and pick also serve stage 04.
+description: Find, preview and pick a library icon (or, for a real subject, a raster image) for every small icon in the approved scenes of a reel; the scenes' drawings are made in VectorCraft, never taken from a library. Searches the registry, the local open libraries and the web (Iconify, Openverse, Wikimedia Commons); draws the candidates on the 9:16 frame at their real size; per icon decides use as-is or edit in VectorCraft, one need per step; records the pick with its source. Stage 03 of WORKFLOW.md, before gate 3; its preview and pick also serve stage 04.
 ---
 
-# اختيار الرسوم (المرحلة 03)
+# اختيار الأيقونات (المرحلة 03)
 
-**الرسوم أجزاء عالم الريل** (`rules/DESIGN.md` §1–§2): النظام البصري المعتمد في البوابة 2 يقرر العالم وهويته، ورسوم المكتبات والويب
-مادة خام لأجزائه: تُستعمل كما هي، أو تُعدَّل، أو يُرسم غيرها في VectorCraft (§5). **حاجة واحدة في كل خطوة**.
+المكتبات والويب للأيقونات الصغيرة داخل رسم المشهد، والرسم نفسه يُرسم في المرحلة 04 (`rules/DESIGN.md` §2). **حاجة واحدة في كل خطوة**.
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
@@ -19,7 +18,7 @@ description: Find, preview and pick a library vector (or, for a real subject, a 
 python3 tools/vectors.py lookup "<كلمات المعنى>"
 ```
 
-رسم اختير من قبل لمعنى قريب يُعاين مع مرشحي الحاجة.
+أيقونة اختيرت من قبل لمعنى قريب تُعاين مع مرشحي الحاجة.
 
 ## 2. سطر الحاجة
 
@@ -38,7 +37,6 @@ python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need 
   وتنسخ المرشحين إلى `candidates/`، وتكتب `candidates.json` بمصدر كل مرشح وصفحته. ترتيبها يقيس مطابقة الاسم لا الجودة.
 - ما يجده المنفذ في مكان آخر ينزّله SVG إلى `candidates/` ليُعاين مع البقية.
 - مصدر فشل (الشبكة مثلًا) يُكتب في التسليم باسمه، ولا يُقال إنه بُحث فيه.
-- **Open Peeps** بلا وسوم معنى: ابحث بالوضعية (`person,standing,sitting` أو `bust`) مع `--libs open-peeps --per-lib 8`.
 
 ## 4. المعاينة الفعلية
 
@@ -50,24 +48,23 @@ python3 tools/vectors.py preview --dir <video>/vectors/N03 --size <الحجم> -
 `sheet.png` يرسم لكل مرشح: في الإطار 9:16 مع المنطقة الآمنة وما اختير للمشهد (`--with`)، وبحجمه على سطحه، ومغبّشًا، وبنصف الحجم،
 وعلى السطح الثاني. صفحات من ستة (`-p2`…)؛ افتحها كلها. نظرة سريعة على الكل بحجم صغير (`--out-name sheet-all.png`) ثم الكاملة للقائمة
 القصيرة (`--only`) توفر الجهد. ما رسمه SVG بـ`currentColor` يُلوَّن بـ`--ink` (و`--alt-ink` على الثاني) ليُرى شكله، والملون يبقى بألوانه؛
-وOpen Doodles وOpenMoji بأسلوب `black` وOpen Peeps بخطوط سوداء ثابتة لا تُلوَّن. `pick` لا يقبل إلا مرشحًا رُسم في `sheet.png` ولم
+وOpenMoji بأسلوب `black` بخطوط سوداء ثابتة لا تُلوَّن. `pick` لا يقبل إلا مرشحًا رُسم في `sheet.png` ولم
 يتغير بعدها (`sheet.json`). والرسم نفسه يُعاد في مشهد آخر حيث يقول المعنى نفسه، برقم الحاجة نفسه.
 
-## 5. القرار لكل حاجة
+## 5. القرار لكل أيقونة
 
 | القرار | متى |
 |---|---|
-| **كما هو** | رسم يحمل دوره في العالم وينتمي إلى هويته كما هو |
-| **تعديل في VectorCraft** | رسم قريب يحتاج ألوان الهوية، أو حذف جزء أو إضافته، أو دمجه برسم آخر، أو فصل أجزائه لتتحرك |
-| **رسم من الصفر في VectorCraft** | لم يقترب منه أي مرشح |
+| **كما هي** | تنتمي إلى هوية الريل كما هي |
+| **تعديل في VectorCraft** | قريبة تحتاج ألوان الهوية، أو حذف جزء أو إضافته، أو فصل أجزائها لتتحرك |
 
-- التعديل والرسم في المرحلة 04 (`skills/vectorcraft-editing/SKILL.md`)، والناتج يدخل ورقة الحاجة مرشحًا:
+- ما لم يوجد يُرسم. التعديل في المرحلة 04 (`skills/vectorcraft-editing/SKILL.md`)، والأيقونة المعدلة تدخل ورقة حاجتها مرشحًا:
 
 ```bash
 python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --how edited --from 4 --note "<ما عُدّل>"
 ```
 
-  `add` يرفض SVG ليس بجانبه ملف `.vectorcraft`، ويطلب `--from` للتعديل. ورسم بأجزاء تتحرك يمر `vector_rig_check.py --sheet --split` قبل `add`.
+  `add` يرفض SVG ليس بجانبه ملف `.vectorcraft`. ورسم بأجزاء تتحرك يمر `vector_rig_check.py --sheet --split` قبل `add`.
 
 ## 6. القرار المكتوب
 

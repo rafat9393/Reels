@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find, preview and pick open-library vectors for a reel (stages 03 and 04, stages/03-vectors/STAGE.md and stages/04-vectorcraft/STAGE.md).
+"""Find, preview and pick open-library icons for a reel, and take in the drawings made in VectorCraft (stages 03 and 04, stages/03-vectors/STAGE.md and stages/04-vectorcraft/STAGE.md).
 
 The method is skills/vector-sourcing/SKILL.md. This tool only gathers,
 draws and records: the choice is made by looking at the preview sheet.
@@ -23,9 +23,12 @@ draws and records: the choice is made by looking at the preview sheet.
    what was drawn, and pick takes only a candidate drawn on sheet.png whose file has not changed since)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." [--rejected "..."] \
       [--registry assets/registry.jsonl]
-  # a candidate edited or drawn in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
+  # an icon edited in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
   python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
-      --how edited --from 4 --note "recoloured to the reel, the left pan split off to tip"   # or --how drawn
+      --how edited --from 4 --note "recoloured to the reel"
+  # a drawing made in VectorCraft needs no search: it is the need's choice (chosen.svg and pick.json)
+  python3 tools/vectors.py add --dir <video>/vectors/N01 --file <video>/vectors/N01/edit/N01.svg \
+      --how drawn --meaning "..." --note "..."
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
       --surfaces '{"N01": "#241A3A", ...}' [--inks '{"N05": "#2E6B5E"}']   # every pick for gates 3 and 4
 
@@ -159,10 +162,6 @@ def _emoji_entry(codes: list[str], words: dict) -> tuple[str, list[str]] | None:
     return (" ".join(names) or key), names
 
 
-def _split_camel(s: str) -> list[str]:
-    return [w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", s)]
-
-
 def index_library(name: str, base: Path) -> list[dict]:
     lib = LIBS["local"][name]
     rows = []
@@ -202,15 +201,6 @@ def index_library(name: str, base: Path) -> list[dict]:
         for style in lib["styles"]:
             for s in sorted(base.glob(f"optimized/24/{style}/*.svg")):
                 add(s, f"{style}/{s.stem}", s.stem, style, [])
-    elif name == "open-peeps":
-        for style in lib["styles"]:
-            for s in sorted(base.glob(f"Flat Assets/{style}/*.svg")):
-                add(s, f"{style}/{s.stem}", s.stem, style.lower(),
-                    ["person", "people", "character", "human", "hand drawn", style.lower()])
-    elif name == "open-doodles":
-        for s in sorted(base.glob("web/assets/images/open-doodles/svg/*.svg")):
-            words = [w for w in _split_camel(s.stem) if w != "doodle"]
-            add(s, s.stem, " ".join(words), "doodle", words + ["person", "people", "character", "doodle", "hand drawn"])
     elif name in ("noto-emoji", "twemoji"):
         words = _emoji_words(base.parent)
         pattern = "2D/svg/emoji_u*.svg" if name == "noto-emoji" else "assets/svg/*.svg"
@@ -463,18 +453,34 @@ def local_candidate(source: str, data: bytes) -> bytes:
         # a white glyph on a black square: drop the square, draw the glyph in currentColor
         data = re.sub(rb'<path d="M0 0h512v512H0z"\s*/>', b"", data, count=1)
         data = re.sub(rb'fill="#fff(?:fff)?"', b'fill="currentColor"', data)
-    elif source == "open-doodles":
-        # each doodle sits on a 1024x768 canvas rectangle that renders white: drop it
-        data = re.sub(rb'<rect[^>]*x="0" y="0" width="1024" height="768"[^>]*?(?:/>|>\s*</rect>|>)', b"", data, count=1)
     return data
 
 
-def render_svg(path: Path, px: int, ink: str | None):
+def recoloured(data: bytes, colours: dict[str, str], name: str) -> bytes:
+    """An SVG with its hex colours swapped by a map, all at once: the map VectorCraft's recolor.apply takes."""
+    def full(c: str) -> str:
+        c = c.lower()
+        return "#" + "".join(x * 2 for x in c[1:]) if len(c) == 4 else c
+    swap, used = {full(k): v for k, v in colours.items()}, set()
+
+    def one(m):
+        c = full(m.group(0).decode())
+        used.add(c)
+        return swap.get(c, m.group(0).decode()).encode()
+    data = re.sub(rb"(?<![(\w])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", one, data)
+    if set(swap) - used:
+        die(f"recolour: {', '.join(sorted(set(swap) - used))} not in {name}; its colours: {', '.join(sorted(used))}")
+    return data
+
+
+def render_svg(path: Path, px: int, ink: str | None, colours: dict[str, str] | None = None):
     """Render an SVG so that its longest visible side is px; returns an RGBA Pillow image trimmed to its ink."""
     from PIL import Image
     data = plain_svg(path.read_bytes())
     if ink:
         data = data.replace(b"currentColor", ink.encode())
+    if colours:
+        data = recoloured(data, colours, path.name)
     big = px * 2
     png = None
     try:
@@ -614,30 +620,38 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
 # ---------------------------------------------------------------- pick, lookup
 
 def cmd_add(a):
-    """Put a vector edited or drawn in VectorCraft among the need's candidates, so it is previewed and picked like the rest."""
+    """Take a vector made in VectorCraft into its need: an edited icon joins the candidates it is picked among, and a
+    drawing, which nothing in the libraries competes with, is the need's choice."""
     d = Path(a.dir).expanduser()
-    meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     src = Path(a.file).expanduser()
     if not src.is_file() or not is_svg(src.read_bytes()):
         die(f"{src} is not an SVG; export SVG from VectorCraft (skills/vectorcraft-editing/SKILL.md §4)")
     if not (src.parent / f"{src.stem}.vectorcraft").is_file():
         die(f"no {src.stem}.vectorcraft beside {src.name}: the VectorCraft file is the source and the proof (WORKFLOW.md §3.1)")
-    base = None
-    if a.how == "edited":
-        base = {c["n"]: c for c in meta["candidates"]}.get(a.from_)
-        if not base:
-            die("--how edited needs --from <the candidate number it was edited from>")
     if len(a.note.split()) < 3:
         die("--note says in a sentence what was edited or drawn")
+    if a.how == "drawn":
+        if not (a.meaning or "").strip():
+            die("--how drawn needs --meaning: what the drawing says in its scene")
+        shutil.copyfile(src, d / "chosen.svg")
+        rec = {"need": d.resolve().name, "meaning": a.meaning, "picked": dt.date.today().isoformat(), "source": "vectorcraft",
+               "id": "drawn", "name": "drawn in VectorCraft", "how": "drawn", "note": a.note, "file": "chosen.svg",
+               "vectorcraft_file": str(src.with_suffix(".vectorcraft"))}
+        (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"{rec['need']}: drawn in VectorCraft -> {d / 'chosen.svg'}")
+        return
+    meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
+    base = {c["n"]: c for c in meta["candidates"]}.get(a.from_)
+    if not base:
+        die("--how edited needs --from <the candidate number it was edited from>")
     n = max((c["n"] for c in meta["candidates"]), default=0) + 1
     dest = d / "candidates" / f"{n:02d}-vectorcraft-{a.how}.svg"
     dest.parent.mkdir(exist_ok=True)
     shutil.copyfile(src, dest)
     c = {"n": n, "source": "vectorcraft", "id": f"{a.how}-{n:02d}", "name": f"{a.how} in VectorCraft", "style": a.how,
          "page": "", "candidate": str(dest.relative_to(d)), "how": a.how, "note": a.note,
-         "vectorcraft_file": str(src.with_suffix(".vectorcraft"))}
-    if base:
-        c["from"] = {"n": a.from_, "source": base["source"], "id": base["id"]}
+         "vectorcraft_file": str(src.with_suffix(".vectorcraft")),
+         "from": {"n": a.from_, "source": base["source"], "id": base["id"]}}
     meta["candidates"].append(c)
     (d / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"candidate {n}: {a.how} in VectorCraft -> {dest}; preview again before picking")
@@ -755,7 +769,8 @@ def main():
     p = sub.add_parser("add")
     p.add_argument("--dir", required=True); p.add_argument("--file", required=True)
     p.add_argument("--how", choices=["edited", "drawn"], required=True)
-    p.add_argument("--from", dest="from_", type=int, help="the candidate number an edited vector started from")
+    p.add_argument("--from", dest="from_", type=int, help="the candidate number an edited icon started from")
+    p.add_argument("--meaning", help="with --how drawn: what the drawing says in its scene")
     p.add_argument("--note", required=True); p.set_defaults(fn=cmd_add)
     p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")

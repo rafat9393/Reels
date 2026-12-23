@@ -100,11 +100,17 @@ install_font "ofl/readexpro/ReadexPro[HEXP,wght].ttf" "ReadexPro[HEXP,wght].ttf"
 
 # Pillow with libraqm, cairosvg and numpy, in a venv
 PY="$T/venv/bin/python"
+BASE=""   # numpy $NUMPY_VERSION needs Python 3.12 or newer
+for p in python3 python3.14 python3.13 python3.12; do
+  if "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then BASE="$p"; break; fi
+done
 if [ -x "$PY" ] && "$PY" -c "import PIL, cairosvg, numpy" 2>/dev/null; then
   say "ok      Pillow, cairosvg and numpy in $T/venv"
 elif [ "$CHECK_ONLY" = 1 ]; then
   say "missing venv with Pillow, cairosvg and numpy"
-elif python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "Pillow==$PILLOW_VERSION" "cairosvg==$CAIROSVG_VERSION" "numpy==$NUMPY_VERSION"; then
+elif [ -z "$BASE" ]; then
+  say "FAILED  no Python 3.12 or newer for Pillow, cairosvg and numpy"
+elif "$BASE" -m venv "$T/venv" && "$T/venv/bin/pip" install -q "Pillow==$PILLOW_VERSION" "cairosvg==$CAIROSVG_VERSION" "numpy==$NUMPY_VERSION"; then
   say "ok      Pillow $PILLOW_VERSION, cairosvg $CAIROSVG_VERSION and numpy $NUMPY_VERSION installed in $T/venv"
 else
   say "FAILED  venv or pip install failed"

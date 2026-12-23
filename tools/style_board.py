@@ -22,6 +22,8 @@ The spec (JSON), paths relative to the spec's folder or absolute:
                   or {"colour": "#.."},
       "elements": [{"svg": "../vectors/N01/chosen.svg", "x": 540, "y": 900, "size": 760, "rotate": 0,
                     "ink": "#.."  (colour for currentColor icons), "opacity": 1,
+                    "recolour": {"#old": "#new"}  (a drawing's own colours in this look; the winner's map is then applied
+                                     to the drawing itself in VectorCraft with recolor.apply),
                     "crosses": "why"  (only for an element that leaves the safe area on purpose: atmosphere,
                                      or a hero that bleeds off the frame while its meaningful part stays inside)}, ...],
       "text": [{"png": "../text/v1/g1/L00-01.png", "x": 540, "y": 440}, ...],
@@ -74,7 +76,8 @@ SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: bo
 
 def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Image.Image, Image.Image, list]:
     """(frame without text, frame with text, a mask under each text card's letters) for one look. Elements that
-    cross the safe area by more than 10% of their size, without a "crosses" reason, are added to `outside`."""
+    cross the safe area by more than 10% of their size, without a "crosses" reason, are added to `outside`; a drawing
+    that fills the frame's width is the scene itself, and its meaning is judged against the safe area on the board."""
     if "frame" in look:
         fr = fill(Image.open(resolve(base, look["frame"])))
         return fr, fr, []
@@ -91,7 +94,7 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
                                  bg.get("seed", 1))
         fr = backgrounds.frame_of(lay)
     for el in look.get("elements", []):
-        im = render_svg(resolve(base, el["svg"]), int(el["size"]), el.get("ink"))
+        im = render_svg(resolve(base, el["svg"]), int(el["size"]), el.get("ink"), el.get("recolour"))
         if el.get("rotate"):
             im = im.rotate(el["rotate"], Image.BICUBIC, expand=True)
         if el.get("opacity", 1) < 1:
@@ -99,7 +102,8 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
         x0, y0 = int(el["x"] - im.width / 2), int(el["y"] - im.height / 2)
         fr.alpha_composite(im, (x0, y0))
         tol = 0.10 * max(im.size)
-        if outside is not None and len(str(el.get("crosses", "")).split()) < 3 and (
+        whole = x0 <= 0 and x0 + im.width >= W
+        if outside is not None and not whole and len(str(el.get("crosses", "")).split()) < 3 and (
                 x0 < SAFE[0] - tol or y0 < SAFE[1] - tol or x0 + im.width > SAFE[2] + tol or y0 + im.height > SAFE[3] + tol):
             outside.append(f"{Path(el['svg']).parent.name or el['svg']} spans x {x0}–{x0 + im.width}, y {y0}–{y0 + im.height}")
     plain = fr.copy()

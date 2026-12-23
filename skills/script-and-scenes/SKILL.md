@@ -1,6 +1,6 @@
 ---
 name: script-and-scenes
-description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, voiced by Rafat after gate 1, the most information in the least time) from a text file about any topic (Rafat's summary or notes), with style and structure decided by the executor, then split it into scenes with their moments, image references, several vector needs per scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
+description: Write a new Arabic on-screen script for a vertical reel (60–90 seconds, readable with the sound off, voiced by Rafat after gate 1, the most information in the least time) from a text file about any topic (Rafat's summary or notes), with style and structure decided by the executor, then split it into scenes with their moments, image references, the one drawing that carries each scene and the staging of what enters and leaves when. The script is stage 01 (gate 1); the scenes are stage 02 (gate 2). Use whenever a summary txt is turned into a reel script, or an approved script is changed.
 ---
 
 # الاسكربت (المرحلة 01)، والنظام البصري للريل ثم المشاهد (المرحلة 02)
@@ -46,7 +46,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 ### 2.2 حدود المشاهد (المرحلة 02)
 
 `script_check.py --scenes` يفشل: مدة خارج 60–90 ثانية، أو سطرًا ليس في مشهد واحد (`scenes`)؛ وغياب «النظام المختار» أو «الهوية» (`system`)؛
-ومشهدًا بلا «كيف تساعد الصورة على فهم الصوت» أو «التحول» (`visual`)؛ ومشهدًا بأقل من حاجتين (`elements`)؛ ومشهدًا بلا تسلسل ظهور، أو
+ومشهدًا بلا «كيف تساعد الصورة على فهم الصوت» أو «التحول» (`visual`)؛ ومشهدًا بلا تسلسل ظهور، أو
 عنصرًا لا يدخل، أو كل شيء يدخل في أول نصف ثانية، أو مشهدًا أطول من 4 ثوانٍ لا يخرج منه شيء ولا يتحول (`staging`).
 
 ## 3. الأسلوب والبنية: قرار المنفذ
@@ -74,12 +74,13 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 
 ## 7. حاجات الرسوم
 
-الحاجة جزء من عالم الريل (`rules/DESIGN.md` §1–§2). لكل حاجة صف في جدول بطاقة المشهد (القالب):
+بعد أن يُكتب تكوين المشهد كله. الحاجة رسم يُرسم في VectorCraft، أو أيقونة صغيرة من المكتبات، أو صورة لموضوع حقيقي
+محدد (`rules/DESIGN.md` §2). لكل حاجة صف في جدول بطاقة المشهد (القالب):
 
 - **الرقم** `N01`، `N02`… للريل كله؛ الرسم نفسه في مشهدين رقم واحد.
 - **المعنى**: ما يجب أن يُفهم من الرسم، من معنى الجملة كلها.
 - **الدور في العالم**، و**الحجم** على الإطار، و**الخلفية**، و**الحالات** والأجزاء التي تتحرك (تُفصل في المرحلة 04).
-- **كلمات بحث مقترحة** بالإنجليزية (`skills/vector-sourcing/SKILL.md` §3).
+- للأيقونة والصورة: **كلمات بحث** بالإنجليزية (`skills/vector-sourcing/SKILL.md` §3).
 
 ### 7.1 تسلسل الظهور
 

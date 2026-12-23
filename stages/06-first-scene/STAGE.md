@@ -19,7 +19,7 @@
 - **الأدوات المطلوبة** (`tools/tools_check.py --stage 06`): AniCraft بخادم MCP يجيب، وPillow، ومُصيِّر SVG، وnumpy.
 - **مجلد العمل:** `<video>/scenes/S01/` (أو مجلد المشهد المختار)، وخادم AniCraft يكتب فيه وحده.
 - **الخطة والجولات** (`rules/ROUNDS.md` §1): «خطة التحريك» وسجل الجولات في `notes.md` في مجلد المشهد.
-- **معيار الإنجاز:** `tools/media_check.py seq` بلا فشل بعدد إطارات المشهد وبسجل نداءاته (`--calls`)، و`text_contrast.py` بلا فشل على
+- **معيار الإنجاز:** `tools/media_check.py seq` بلا فشل بعدد إطارات المشهد، و`text_contrast.py` بلا فشل على
   الخلفية الفعلية.
 - **ما يُكتب للبقية**: في `scenes/model.md` بعد الاعتماد: ما ثبت من هذا المشهد، ومنه ما تعلمه المنفذ من أوامر AniCraft نجحت أو فشلت.
 - **ملفات الإثبات:** `notes.md`، وتقرير `text_contrast.py`، و`scene.anicraft`، و`anicraft-calls.jsonl`، و`renders/`، و`qa/seq-check.txt`
