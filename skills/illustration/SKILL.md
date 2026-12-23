@@ -45,7 +45,7 @@ description: Turn what a scene says into one visual idea, compose it as a full 1
 |---|---|---|
 | لون مصمت، وتدرج خطي أو دائري في التعبئة | تدرج على خط، وتدرج مخروطي أو حر أو شبكي، ونقش (pattern) | شكل ممتلئ، بلون أو بتدرج خطي أو دائري |
 | شفافية وقفات التدرج، والقص (`object.clippingMask.make`) | قناع الشفافية (opacity mask): ترسمه أدوات المعاينة بلا تلاشٍ | تدرج تتلاشى وقفته الأخيرة |
-| خط بعرض متغير (`stroke.widthProfile.set`)، وفرشاة (`brush.apply`)، ومزج الأشكال (`object.blend.make`)، ومؤثرات الشكل مثل `distort.roughen` | نمط المزج (Multiply وScreen وغيرهما)، والظل، والتوهج، والتمويه، والحبيبات (كل ما فيه `raster: true` في `effect.list`) | أشكال وتدرجات، أو يُضاف للجزء في AniCraft (`skills/anicraft-reels/SKILL.md` §3) |
+| خط بعرض متغير (`stroke.widthProfile.set`)، وفرشاة (`brush.apply`)، ومزج الأشكال (`object.blend.make`)، ومؤثرات الشكل مثل `distort.roughen` | نمط المزج (Multiply وScreen وغيرهما)، والظل، والتوهج، والتمويه، والحبيبات (كل ما فيه `raster: true` في `effect.list`) | أشكال وتدرجات، أو يُضاف للجزء في AniCraft (`skills/anicraft-reels/SKILL.md` §3)؛ والحبيبات طبقة من `tools/backgrounds.py` |
 
 - **الشفافية لشكل واحد**: شفافية المجموعة تنزل على كل شكل فيها وحده، فتظهر الأشكال المتداخلة بعضها من تحت بعض.
 - صيغة التدرج في `draw_path` و`draw_shape` و`paint.setFill`، بإحداثيات اللوح:

@@ -2,10 +2,11 @@
 """Check what leaves AniCraft (a PNG sequence) and what leaves FilmCraft (the reel), by the numbers.
 
   python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
-  python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--scenes <video>/script/scenes-v2.md] [--timings <video>/voice/timings.json] [--out <qa folder>]
-  python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5]
+  python3 tools/media_check.py video <video>/renders/reel-v1.mp4 --timings <video>/voice/timings.json [--out <qa folder>]
+  python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5] \
+      [--audio <voice file> --audio-start <s>]
 
-seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps and one size.
+seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §5): the frame count, numbering without gaps and one size.
       --alpha: an overlay layer exported with background false has transparent pixels and
       something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also what happens in
       the scene (rules/DESIGN.md §7), each a FAIL:
@@ -13,28 +14,23 @@ seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, n
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
       no-change (the scene's end differs from its state a quarter in by under 3 levels: entrances, pulses, sways and
-      camera drift with no change of state; rules/DESIGN.md §4). On made-up scenes decorative motion measured 0–0.9 and
-      a growth, split or move 7–8.9, so 3 leaves a wide margin on both sides.
-      There are no warnings (Rafat, 2026-12-21): a measure either fails or is not made. How the drawing fills the frame
-      is judged by eye: no colour or area measure told a full flat drawing from a small icon on a plain fill (2026-12-23).
-      Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
-      measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
-      most 4.2×), so static, no-change and the entrances read a dim scene as they read a lit one. Frames with a full
-      range are measured as they are.
+      camera drift with no change of state; rules/DESIGN.md §4).
+      How the drawing fills the frame is judged by eye: no measure told a full flat drawing from a small icon on a plain fill.
+      Mean luma is reported, never failed, and a dark or low-contrast frame is measured against its own range
+      (stretch()), so the checks read a dim scene as they read a lit one.
+      The look is measured on small copies, so frames exported at a quarter of the size (--size 270x480) get the same verdicts.
       --allow static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
       report keeps it as an ALLOWED line with the reason.
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
-video (stage 08, rules/REELS-FORMAT.md §1 and §4): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
-      an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
-      a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
-      --scenes (the approved scene table) or --timings (voice/timings.json, which wins when both are given): the scene
-      lengths add up to the reel's length within 2 frames (FAIL otherwise: a scene was cut short, stretched or left out).
-      --timings also FAILs a reel that ends before the voice's last line ends. A check that cannot run (no colour
-      primaries tagged, no loudness reading) FAILs: an unmeasured reel does not pass.
+video (stage 08, rules/REELS-FORMAT.md §1): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
+      an AAC audio stream, integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP; the scene lengths in voice/timings.json
+      add up to the reel's length within 2 frames, and the reel does not end before the voice's last line. A check that
+      cannot run (no colour primaries tagged, no loudness reading) FAILs: an unmeasured reel does not pass.
+      Writes contact.png: a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
 preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
-      H.264 file at half size, with Rafat's voice-over under it (--audio, --audio-start from voice/timings.json), for reviewing motion and cuts at a gate. A review aid only: it is never the reel,
-      which is assembled and exported in FilmCraft alone (stage 08). Needs ffmpeg.
-FAIL exits 1. Needs Pillow (and numpy for the look checks); video also needs ffprobe and ffmpeg.
+      H.264 file at half size, with Rafat's voice-over under it, for reviewing motion and cuts at a gate. It is never the
+      reel, which is assembled and exported in FilmCraft alone (stage 08).
+FAIL exits 1. Needs Pillow and numpy; video also needs ffprobe and ffmpeg, and preview ffmpeg.
 """
 from __future__ import annotations
 
@@ -48,12 +44,14 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: both side margins, the button column flips with the app language)
-# rules/DESIGN.md §7: failure thresholds, not targets. Mean luma is reported only: dark scenes are allowed (Rafat,
-# 2026-12-20). An event is a 120 px cell of the frame changing by over 4 levels; 90 frames are the 3 s of
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from frame import FPS, H, W, draw_safe  # noqa: E402
+from script_check import VIDEO_MAX, VIDEO_MIN  # noqa: E402
+
+# rules/DESIGN.md §7: failure thresholds, not targets. An event is a 120 px cell of the frame changing by over 4 levels; 90 frames are the 3 s of
 # rules/REELS-FORMAT.md §3.
 STILL = {"diff": 4.0, "run": 90}
-# rules/DESIGN.md §4 (Rafat, 2026-12-21): a scene whose end differs from its state a quarter in by under 3 levels (mean
+# rules/DESIGN.md §4: a scene whose end differs from its state a quarter in by under 3 levels (mean
 # change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
 # grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
 # or moving to a new state 7.0-8.9.
@@ -62,7 +60,7 @@ SYSTEM = {"change": 3.0}
 # text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
 # scene where five elements enter and leave as the voice says their meaning (5 moments).
 STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "start_s": 0.4}
-# Dark scenes (Rafat, 2026-12-20): a frame whose luma spans under REF_RANGE levels is stretched toward it before the
+# Dark scenes: a frame whose luma spans under REF_RANGE levels is stretched toward it before the
 # look and staging checks, by at most REF_RANGE / MIN_RANGE (grain alone is never blown up into detail).
 REF_RANGE, MIN_RANGE = 200.0, 48.0
 
@@ -133,7 +131,7 @@ def look_metrics(files: list[Path]) -> dict:
         with Image.open(files[i]) as im:
             return stretch(np.asarray(im.convert("L").resize((135, 240), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)), np.float32))
     change = float(np.abs(state(round((len(files) - 1) * 0.97)) - state(round((len(files) - 1) * 0.25))).mean())
-    return {"luma": float(np.median(lum)),  "still_run": still, "change": change}
+    return {"luma": float(np.median(lum)), "still_run": still, "change": change}
 
 
 def frame_key(p: Path):
@@ -206,7 +204,7 @@ def cmd_seq(a):
             fails.append(f"FAIL {key}: {msg}")
     o = out_dir(a, d.parent / "qa")
     picks = [files[round(i * (len(files) - 1) / 7)] for i in range(8)] if len(files) >= 8 else files
-    tw, th = want[0] // 6, want[1] // 6
+    tw, th = W // 6, H // 6
     sheet = Image.new("RGB", (len(picks) * (tw + 10) + 10, 2 * (th + 10) + 10), "#1A1225")
     for i, p in enumerate(picks):
         im = Image.open(p).convert("RGBA").resize((tw, th), Image.LANCZOS)
@@ -244,33 +242,18 @@ def loudness(path: Path) -> tuple[float | None, float | None]:
     return (float(i[-1]) if i else None, float(p[-1]) if p else None)
 
 
-def scene_bounds(a) -> tuple[list[tuple[str, float]], float | None]:
-    """(scene id, start s) in order and the voice's last line end, from voice/timings.json or the scene table."""
-    if a.timings:
-        t = json.loads(Path(a.timings).expanduser().read_text(encoding="utf-8"))
-        sc = sorted(((k, float(v["start"]), float(v["end"])) for k, v in t.get("scenes", {}).items()), key=lambda x: x[1])
-        last = max((float(v["end"]) for v in t.get("lines", {}).values()), default=None)
-        return [(k, s) for k, s, _ in sc] + [("end", sc[-1][2] if sc else 0.0)], last
-    rows = []
-    for r in Path(a.scenes).expanduser().read_text(encoding="utf-8").splitlines():
-        c = [x.strip() for x in r.strip().strip("|").split("|")] if r.strip().startswith("|") else []
-        if len(c) >= 4 and re.fullmatch(r"S\d{2,3}", c[0]) and re.fullmatch(r"\d+(\.\d+)?", c[3]):
-            rows.append((c[0], float(c[3])))
-    out, t0 = [], 0.0
-    for sid, d in rows:
-        out.append((sid, t0))
-        t0 += d
-    return out + [("end", t0)], None
-
-
-def length_check(bounds: list[tuple[str, float]], dur: float, fails: list, last_line: float | None):
-    """Scene lengths against the reel, and the reel against the voice's last line. The order of the clips on the
-    timeline is read in FilmCraft itself (sequence_inspect, skills/filmcraft-assembly/SKILL.md §2), not here."""
-    total = bounds[-1][1]
-    if abs(total - dur) > 2 / 30:
+def length_check(timings: Path, dur: float, fails: list):
+    """The scenes of voice/timings.json against the reel, and the reel against the voice's last line. The order of the clips
+    on the timeline is read in FilmCraft itself (sequence_inspect, skills/filmcraft-assembly/SKILL.md §2), not here."""
+    t = json.loads(timings.expanduser().read_text(encoding="utf-8"))
+    total = max((float(v["end"]) for v in t.get("scenes", {}).values()), default=0.0)
+    last_line = max((float(v["end"]) for v in t.get("lines", {}).values()), default=0.0)
+    if not total:
+        fails.append(f"FAIL scenes: no scenes in {timings}: run voice_check.py --scenes (stages/02-scenes/STAGE.md §0)")
+    elif abs(total - dur) > 2 / FPS:
         fails.append(f"FAIL scenes: the scenes add up to {total:.2f} s, the reel is {dur:.2f} s: a scene was cut, stretched "
                      "or left out (skills/filmcraft-assembly/SKILL.md §2)")
-    if last_line is not None and dur + 1 / 30 < last_line:
+    if dur + 1 / FPS < last_line:
         fails.append(f"FAIL voice: the reel ends at {dur:.2f} s, before the voice's last line ends at {last_line:.2f} s")
 
 
@@ -285,12 +268,12 @@ def cmd_video(a):
     dur = float(info["format"].get("duration", 0))
     num, den = (int(x) for x in v.get("r_frame_rate", "0/1").split("/"))
     fps = num / den if den else 0
-    if (v.get("width"), v.get("height")) != (1080, 1920):
+    if (v.get("width"), v.get("height")) != (W, H):
         fails.append(f"FAIL size: {v.get('width')}×{v.get('height')}, a reel is 1080×1920")
-    if abs(fps - 30) > 0.01:
-        fails.append(f"FAIL fps: {fps:.3f}, the series runs at 30")
-    if not 60 <= dur <= 90.5:
-        fails.append(f"FAIL length: {dur:.2f} s, a reel is 60–90 s")
+    if abs(fps - FPS) > 0.01:
+        fails.append(f"FAIL fps: {fps:.3f}, a reel runs at {FPS}")
+    if not VIDEO_MIN <= dur <= VIDEO_MAX + 0.5:
+        fails.append(f"FAIL length: {dur:.2f} s, a reel is {VIDEO_MIN}–{VIDEO_MAX} s")
     if v.get("codec_name") != "h264":
         fails.append(f"FAIL codec: {v.get('codec_name')}, deliver H.264")
     if v.get("pix_fmt") != "yuv420p":
@@ -309,18 +292,12 @@ def cmd_video(a):
             fails.append("FAIL loudness: ffmpeg gave no reading, so the loudness is unmeasured")
         else:
             if abs(lufs + 14) > 1:
-                fails.append(f"FAIL loudness: {lufs} LUFS integrated, the target is -14 ±1 (stages/08-filmcraft/STAGE.md)")
+                fails.append(f"FAIL loudness: {lufs} LUFS integrated, the target is -14 ±1 (rules/REELS-FORMAT.md §1)")
             if peak is not None and peak > -1:
                 fails.append(f"FAIL true peak: {peak} dBFS, keep it at -1 or below")
     else:
-        fails.append("FAIL audio: no audio stream; a reel has music and sound effects (rules/REELS-FORMAT.md §1, "
-                     "skills/filmcraft-assembly/SKILL.md §4)")
-    if a.scenes or a.timings:
-        bounds, last_line = scene_bounds(a)
-        if len(bounds) < 2:
-            fails.append("FAIL scenes: no scene lengths found in --scenes or --timings")
-        else:
-            length_check(bounds, dur, fails, last_line)
+        fails.append("FAIL audio: no audio stream (rules/REELS-FORMAT.md §1)")
+    length_check(Path(a.timings), dur, fails)
     o = out_dir(a, f.parent / "qa")
     times = [t for t in range(0, int(dur), 5)] or [0]
     tw, th = 216, 384
@@ -333,8 +310,7 @@ def cmd_video(a):
             if not png.is_file():
                 continue
             im = Image.open(png).convert("RGB").resize((tw, th), Image.LANCZOS)
-            ImageDraw.Draw(im).rectangle([SAFE[0] * tw // 1080, SAFE[1] * th // 1920, SAFE[2] * tw // 1080, SAFE[3] * th // 1920],
-                                         outline="#F6C927")
+            draw_safe(im, k=W // tw, colour="#F6C927")
             sheet.paste(im, (10 + i * (tw + 10), 10))
             dr.text((10 + i * (tw + 10), th + 16), f"{t}s", fill="#FFFDF9")
     sheet.save(o / "contact.png")
@@ -397,8 +373,7 @@ def main():
     p.set_defaults(fn=cmd_seq)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out")
-    p.add_argument("--scenes", help="the approved scene table: the scene lengths add up to the reel's length")
-    p.add_argument("--timings", help="voice/timings.json: scene starts from Rafat's voice (wins over --scenes)")
+    p.add_argument("--timings", required=True, help="voice/timings.json: the scenes and the voice's lines")
     p.set_defaults(fn=cmd_video)
     p = sub.add_parser("preview")
     p.add_argument("video", help="the video folder (scenes/S<nn>/frames inside it)")

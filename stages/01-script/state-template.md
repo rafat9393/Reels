@@ -9,8 +9,8 @@ state_version: 1
 updated_on: YYYY-MM-DD HH:MM (Asia/Amman)
 updated_by: <المنفذ>
 video_id: <video-id>
+work_dir: <المسار الكامل لمجلد العمل>
 topic: <موضوع النص بسطر، كما فهمه المنفذ>
-genre: <النوع، كما قررته المرحلة 01>
 source: source/summary.txt (<عدد الكلمات> كلمة)
 save_mode: auto | new-file | print
 stage_done: <آخر مرحلة اعتُمدت: none، 01 ... 08>
@@ -18,30 +18,10 @@ stage_current: <المرحلة الجارية>
 stage_status: in_progress | delivered | changes_requested | approved
 output_version: <إصدار مخرج المرحلة الجارية: v1، v2...>
 stage_next: <المرحلة التالية>
-gate: gate-1-script | gate-2-scenes | gate-3-picks | gate-4-vectors | gate-5-style | gate-6-model-scene | gate-7-scenes | gate-8-reel
 voice: awaited | supplied (voice/<الملف>، voice/<ملف التوقيتات>)   (يُطلب مع البوابة 1، والمرحلة 02 لا تبدأ دونه)
 stage_03: needed | skipped (لا أيقونة ولا صورة في الحاجات، باعتماد البوابة 2)
-gate_status: n/a | pending | approved
 reel_length_s: <مجموع مدد المشاهد المعتمدة>
 ```
-
-## مجلد العمل (`WORKFLOW.md` §2.1)
-
-| البيئة | المسار الكامل | أُنشئ | آخر فحص: الأمر والناتج | التاريخ |
-|---|---|---|---|---|
-| | ~/reels/videos/<video-id>/ | | `cd ... && pwd && cat .video-id` ← | |
-
-## الأدوات المثبتة
-
-| الأداة | الإصدار | المسار | التحقق | التاريخ |
-|---|---|---|---|---|
-| VectorCraft | 0.26.0 | ~/reels/tools/bin/vectorcraft-cli | SHA256SUMS | |
-| AniCraft | 0.3.0 | ~/reels/tools/bin/anicraft-cli | SHA256SUMS | |
-| FilmCraft | 0.21.1 | ~/reels/tools/bin/filmcraft-cli | SHA256SUMS | |
-| Cairo وReadex Pro | google/fonts ba5b6e5 | ~/reels/tools/fonts/ | بصمة الخط | |
-| Pillow (مع raqm) وcairosvg وnumpy | 13.0.0، 2.9.1، 2.5.3 | ~/reels/tools/venv/ | | |
-| المكتبات المفتوحة | الالتزامات في tools/libraries.json | ~/reels/library-src/ | عدد المدخلات في الفهرس | |
-| ffmpeg وffprobe | | النظام | | |
 
 ## فحص الأدوات (`WORKFLOW.md` §3.1)
 

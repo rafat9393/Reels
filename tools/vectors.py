@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find, preview and pick open-library icons for a reel, and take in the drawings made in VectorCraft (stages 03 and 04, stages/03-vectors/STAGE.md and stages/04-vectorcraft/STAGE.md).
+"""Find, preview and pick open-library icons for a reel, and take in the drawings made in VectorCraft (stages 03 and 04).
 
 The method is skills/vector-sourcing/SKILL.md. This tool only gathers,
 draws and records: the choice is made by looking at the preview sheet.
@@ -8,21 +8,16 @@ draws and records: the choice is made by looking at the preview sheet.
   python3 tools/vectors.py fetch-libs --root ~/reels
   python3 tools/vectors.py index --root ~/reels
 
-  # the registry first: was this meaning picked before?
-  python3 tools/vectors.py lookup "ساعة, hourglass, time"
-
   # one need = one folder in the video folder
   python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
-      --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--per-lib 4] [--max 30] \
+      --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--libs lucide,tabler] [--per-lib 4] [--max 30] \
       [--local-only]   # the web is searched too unless --local-only
-  python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 800 --surface "#241A3A" --alt "#EFE6D8" \
-      [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg] [--only 2,5,9] [--out-name sheet.png]
-  (a quick look at all candidates first: --size 240 --out-name sheet-all.png; then the full sheet for the shortlist: --only)
+  python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 240 --surface "#241A3A" [--alt "#EFE6D8"] \
+      [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg] [--only 2,5,9]
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
-  (six candidates a page, --per-page: sheet.png, sheet-p2.png..., so each page is read at its size; sheet.json lists
-   what was drawn, and pick takes only a candidate drawn on sheet.png whose file has not changed since)
-  python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." [--rejected "..."] \
-      [--registry assets/registry.jsonl]
+  (six candidates a page: sheet.png, sheet-p2.png...; sheet.json lists what was drawn, and pick takes only a candidate
+   drawn there whose file has not changed since)
+  python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." [--rejected "..."]
   # an icon edited in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
   python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
       --how edited --from 4 --note "recoloured to the reel"
@@ -50,15 +45,17 @@ import shutil
 import subprocess
 import sys
 import unicodedata
-import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent
+sys.path.insert(0, str(HERE))
+from frame import H, W, draw_safe, in_repo  # noqa: E402
+
 LIBS = json.loads((HERE / "libraries.json").read_text(encoding="utf-8"))
 UA = "reels-vector-search/1.0 (open vector search)"
+
 
 def die(msg: str, code: int = 2):
     print("vectors: " + msg, file=sys.stderr)
@@ -66,7 +63,7 @@ def die(msg: str, code: int = 2):
 
 
 def outside_repo(p: Path, what: str):
-    if p.resolve().is_relative_to(REPO.resolve()):
+    if in_repo(p):
         die(f"{what} stays outside the repository (WORKFLOW.md §2): {p}")
 
 
@@ -281,23 +278,14 @@ CACHE_DAYS = 7
 
 
 def _fetch(url: str, timeout: int) -> bytes:
-    """GET with the cache, and up to two retries when a source answers 429 or 503 (its Retry-After, at most 30 s)."""
+    """GET with the cache. A source that refuses is reported by the search, which goes on with the others."""
     import hashlib
     import time
     hit = CACHE / hashlib.sha256(url.encode()).hexdigest() if CACHE else None
     if hit and hit.is_file() and time.time() - hit.stat().st_mtime < CACHE_DAYS * 86400:
         return hit.read_bytes()
-    for attempt in range(3):
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                data = r.read()
-            break
-        except urllib.error.HTTPError as e:
-            if e.code not in (429, 503) or attempt == 2:
-                raise
-            wait = e.headers.get("Retry-After", "")
-            time.sleep(min(30.0, float(wait) if wait.replace(".", "", 1).isdigit() else 5.0 * (attempt + 1)))
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=timeout) as r:
+        data = r.read()
     if hit:
         hit.parent.mkdir(parents=True, exist_ok=True)
         hit.write_bytes(data)
@@ -369,7 +357,7 @@ def cmd_search(a):
     outside_repo(out, "the candidates")
     terms = [t.strip().lower() for t in a.q.split(",") if t.strip()]
     if not terms:
-        die("give the search words in English, separated by commas (skills/vector-sourcing/SKILL.md §3)")
+        die("give the search words in English, separated by commas (skills/vector-sourcing/SKILL.md §2)")
     if re.search("[\u0600-\u06ff]", a.q):
         die("search words are English (the libraries name things in English); the Arabic meaning goes in --meaning")
     root = Path(a.root).expanduser() / "library-src"
@@ -491,21 +479,25 @@ def render_frame(path: Path, colours: dict[str, str] | None = None):
     """A whole-frame drawing as it stands on its 1080×1920 artboard: nothing cropped, nothing moved."""
     from PIL import Image
     data = path.read_bytes()
-    im = Image.open(io.BytesIO(svg_png(recoloured(data, colours, path.name) if colours else data, 1080))).convert("RGBA")
-    if im.size != (1080, 1920):
-        die(f"{path} is {im.width}×{im.height} at 1080 wide, not a 1080×1920 frame (skills/vectorcraft-editing/SKILL.md §4)")
+    im = Image.open(io.BytesIO(svg_png(recoloured(data, colours, path.name) if colours else data, W))).convert("RGBA")
+    if im.size != (W, H):
+        die(f"{path} is {im.width}×{im.height} at {W} wide, not a {W}×{H} frame (skills/vectorcraft-editing/SKILL.md §4)")
     return im
 
 
 def render_svg(path: Path, px: int, ink: str | None, colours: dict[str, str] | None = None):
-    """Render an SVG so that its longest visible side is px; returns an RGBA Pillow image trimmed to its ink."""
+    """Render a pick (an SVG, or the photo of a real subject) so that its longest visible side is px; returns an RGBA
+    Pillow image trimmed to its ink."""
     from PIL import Image
-    data = plain_svg(path.read_bytes())
-    if ink:
-        data = data.replace(b"currentColor", ink.encode())
-    if colours:
-        data = recoloured(data, colours, path.name)
-    im = Image.open(io.BytesIO(svg_png(data, px * 2))).convert("RGBA")
+    if path.suffix.lower() != ".svg":
+        im = Image.open(path).convert("RGBA")
+    else:
+        data = plain_svg(path.read_bytes())
+        if ink:
+            data = data.replace(b"currentColor", ink.encode())
+        if colours:
+            data = recoloured(data, colours, path.name)
+        im = Image.open(io.BytesIO(svg_png(data, px * 2))).convert("RGBA")
     box = im.getchannel("A").getbbox()
     if box:
         im = im.crop(box)
@@ -516,12 +508,7 @@ def render_svg(path: Path, px: int, ink: str | None, colours: dict[str, str] | N
     return im
 
 
-def detail(path: Path) -> tuple[int, int]:
-    """Shapes and colours drawn in an SVG: a rough measure of how finished it is, printed under each candidate."""
-    t = path.read_text(encoding="utf-8", errors="replace")
-    shapes = len(re.findall(r"<(?:path|circle|ellipse|rect|polygon|polyline|line)\b", t))
-    colours = {c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", t)}
-    return shapes, len(colours) + len(re.findall(r"<(?:linear|radial)Gradient\b", t))
+PER_PAGE = 6     # so each page is read at its size
 
 
 def cmd_preview(a):
@@ -529,7 +516,7 @@ def cmd_preview(a):
     d = Path(a.dir).expanduser()
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     cands = [c for c in meta["candidates"] if "candidate" in c]
-    if a.only:  # a shortlist after a quick look at all of them (skills/vector-sourcing/SKILL.md §4)
+    if a.only:  # a shortlist, or an edited icon beside the one it came from
         keep = {int(x) for x in a.only.split(",") if x.strip().isdigit()}
         cands = [c for c in cands if c["n"] in keep]
     if not cands:
@@ -539,20 +526,18 @@ def cmd_preview(a):
     except OSError:
         font = ImageFont.load_default()
     import hashlib
-    per = max(1, a.per_page)
-    pages = [cands[i:i + per] for i in range(0, len(cands), per)]
-    stem, ext = Path(a.out_name).stem, Path(a.out_name).suffix or ".png"
-    for old in d.glob(f"{stem}-p*{ext}"):  # pages of an earlier, longer sheet
+    pages = [cands[i:i + PER_PAGE] for i in range(0, len(cands), PER_PAGE)]
+    for old in d.glob("sheet-p*.png"):  # pages of an earlier, longer sheet
         old.unlink()
     drawn, failed, names = [], [], []
     for k, page in enumerate(pages, 1):
-        name = a.out_name if k == 1 else f"{stem}-p{k}{ext}"
+        name = "sheet.png" if k == 1 else f"sheet-p{k}.png"
         ok, bad = draw_sheet(a, d, page, d / name, font)
         names.append(name)
         drawn += [{"n": c["n"], "candidate": c["candidate"],
                    "sha256": hashlib.sha256((d / c["candidate"]).read_bytes()).hexdigest()} for c in ok]
         failed += [c["n"] for c in bad]
-    (d / f"{stem}.json").write_text(json.dumps({"pages": names, "size": a.size, "surface": a.surface, "alt": a.alt,
+    (d / "sheet.json").write_text(json.dumps({"pages": names, "size": a.size, "surface": a.surface, "alt": a.alt,
                                                 "drawn": drawn, "failed": failed}, ensure_ascii=False, indent=2),
                                     encoding="utf-8")
     print(f"sheet: {', '.join(str(d / n) for n in names)}  ({len(drawn)} candidates drawn"
@@ -561,17 +546,16 @@ def cmd_preview(a):
 
 
 def draw_sheet(a, d: Path, cands: list, out: Path, font):
-    """One page of the preview sheet: up to --per-page candidates side by side, each in the rows below. Returns the
+    """One page of the preview sheet: up to PER_PAGE candidates side by side, each in the rows below. Returns the
     candidates drawn and those that could not be drawn."""
     from PIL import Image, ImageDraw, ImageFilter
     ok, bad = [], []
     size, surf, alt = a.size, a.surface, a.alt
-    phone_w, phone_h = 1080 // 3, 1920 // 3
+    phone_w, phone_h = W // 3, H // 3
     cell = max(size, phone_w) + 40
     rows_h = [phone_h + 20, size + 20, size + 20, size // 2 + 20] + ([size + 20] if alt else [])
     label_h = 64
-    W, H = cell * len(cands) + 160, label_h + sum(rows_h) + 30
-    sheet = Image.new("RGB", (W, H), "#1A1225")
+    sheet = Image.new("RGB", (cell * len(cands) + 160, label_h + sum(rows_h) + 30), "#1A1225")
     dr = ImageDraw.Draw(sheet)
     row_names = ["in the 9:16 frame", "real size", "squint (blur)", "half size"] + (["second surface"] if alt else [])
     y = label_h
@@ -591,14 +575,12 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
             bad.append(c)
             continue
         ok.append(c)
-        sh, co = detail(d / c["candidate"])
-        dr.text((x0, 8), f"{lab}  ·  {sh} shapes, {co} colours", fill="#F6C927", font=font)
+        dr.text((x0, 8), lab, fill="#F6C927", font=font)
         dr.text((x0, 32), (c["name"] or c["id"])[:34], fill="#FFFDF9", font=font)
         y = label_h
         # 1. phone frame at 1/3 scale, with the safe area of rules/REELS-FORMAT.md §2
         ph = Image.new("RGB", (phone_w, phone_h), surf)
-        pd = ImageDraw.Draw(ph)
-        pd.rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#6E6A75")
+        draw_safe(ph)
         small = im.resize((max(1, im.width // 3), max(1, im.height // 3)), Image.LANCZOS)
         ph.paste(small, ((phone_w - small.width) // 2, int(phone_h * 0.42) - small.height // 2), small)
         nx = 10
@@ -631,7 +613,7 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
     return ok, bad
 
 
-# ---------------------------------------------------------------- pick, lookup
+# ---------------------------------------------------------------- add, pick, board
 
 def cmd_add(a):
     """Take a vector made in VectorCraft into its need: an edited icon joins the candidates it is picked among, and a
@@ -639,7 +621,7 @@ def cmd_add(a):
     d = Path(a.dir).expanduser()
     src = Path(a.file).expanduser()
     if not src.is_file() or not is_svg(src.read_bytes()):
-        die(f"{src} is not an SVG; export SVG from VectorCraft (skills/vectorcraft-editing/SKILL.md §4)")
+        die(f"{src} is not an SVG; export SVG from VectorCraft (skills/vectorcraft-editing/SKILL.md §5)")
     if not (src.parent / f"{src.stem}.vectorcraft").is_file():
         die(f"no {src.stem}.vectorcraft beside {src.name}: the VectorCraft file is the source and the proof (WORKFLOW.md §3.1)")
     if len(a.note.split()) < 3:
@@ -682,7 +664,7 @@ def cmd_pick(a):
     import hashlib
     man = d / "sheet.json"
     if not (d / "sheet.png").is_file() or not man.is_file():
-        die("preview first: a pick is made on the sheet, never from a name (skills/vector-sourcing/SKILL.md §4)")
+        die("preview first: a pick is made on the sheet, never from a name (skills/vector-sourcing/SKILL.md §3)")
     shown = {x["n"]: x for x in json.loads(man.read_text(encoding="utf-8")).get("drawn", [])}
     if a.choose not in shown:
         die(f"candidate {a.choose} is not drawn on sheet.png (drawn: {sorted(shown) or 'none'}): preview it, look, then pick")
@@ -698,12 +680,6 @@ def cmd_pick(a):
     if c["source"] == "vectorcraft":
         rec.update({"how": c["how"], "from": c.get("from"), "note": c["note"], "vectorcraft_file": c["vectorcraft_file"]})
     (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
-    if a.registry:
-        reg = Path(a.registry)
-        entry = {k: rec[k] for k in ("meaning", "terms", "source", "id", "name", "style", "page", "commit", "picked", "why")}
-        entry["status"] = "picked"
-        with reg.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     print(f"picked {c['source']}:{c['id']} -> {d / 'chosen.svg'}")
 
 
@@ -722,7 +698,7 @@ def cmd_board(a):
         font = ImageFont.load_default()
     frames = [x for x in picks if x[1].get("how") == "drawn"]
     icons = [x for x in picks if x[1].get("how") != "drawn"]
-    fw, fh = 360, 640
+    fw, fh = W // 3, H // 3
     fcols, cell, cols = min(5, len(frames)), a.size + 40, min(6, len(icons))
     top = 20 + (-(-len(frames) // fcols) * (fh + 50) if frames else 0)
     sheet = Image.new("RGB", (max(fcols * (fw + 20), cols * cell) + 20,
@@ -730,11 +706,11 @@ def cmd_board(a):
     dr = ImageDraw.Draw(sheet)
     for i, (p, rec) in enumerate(frames):
         x0, y0 = 20 + (i % fcols) * (fw + 20), 20 + (i // fcols) * (fh + 50)
-        bg = Image.new("RGB", (1080, 1920), (a.surfaces or {}).get(rec["need"], a.surface))
+        bg = Image.new("RGB", (W, H), (a.surfaces or {}).get(rec["need"], a.surface))
         im = render_frame(p.parent / rec["file"])
         bg.paste(im, (0, 0), im)
         sheet.paste(bg.resize((fw, fh), Image.LANCZOS), (x0, y0))
-        dr.rectangle([x0 + 50, y0 + 220 // 3, x0 + 310, y0 + 1480 // 3], outline="#6E6A75")
+        draw_safe(sheet, x0, y0)
         dr.text((x0, y0 + fh + 8), f"{rec['need']}  drawn", fill="#F6C927", font=font)
     for i, (p, rec) in enumerate(icons):
         x0, y0 = 20 + (i % cols) * cell, top + (i // cols) * (cell + 50)
@@ -743,29 +719,10 @@ def cmd_board(a):
         bg.paste(im, ((bg.width - im.width) // 2, (bg.height - im.height) // 2), im)
         sheet.paste(bg, (x0, y0))
         dr.text((x0, y0 + cell - 14), f"{rec['need']}  {rec['source']}", fill="#F6C927", font=font)
-        dr.text((x0, y0 + cell + 8), (rec["name"] or rec["id"])[:30], fill="#FFFDF9", font=font)
+        dr.text((x0, y0 + cell + 8), (rec.get("name") or rec.get("id", ""))[:30], fill="#FFFDF9", font=font)
     out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
     sheet.save(out)
     print(f"board: {out} ({len(picks)} picks)")
-
-
-def cmd_lookup(a):
-    reg = Path(a.registry)
-    if not reg.is_file():
-        print("registry empty")
-        return
-    terms = [t.strip().lower() for t in re.split("[,،]", a.terms) if t.strip()]
-    n = 0
-    for line in reg.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        e = json.loads(line)
-        hay = " ".join([e.get("meaning", ""), e.get("name", ""), " ".join(e.get("terms", []))]).lower()
-        if any(t in hay for t in terms):
-            n += 1
-            print(f"{e.get('status')}  {e['source']}:{e['id']}  «{e.get('meaning')}»  {e.get('picked')}  {e.get('why', '')[:80]}")
-    if not n:
-        print("no earlier pick matches; start a search")
 
 
 def main():
@@ -785,14 +742,11 @@ def main():
     p.add_argument("--surface", default="#241A3A"); p.add_argument("--alt"); p.add_argument("--ink", default="#FFFDF9")
     p.add_argument("--alt-ink", default="#1C1421")
     p.add_argument("--with", dest="with_", action="append")
-    p.add_argument("--only", help="comma-separated candidate numbers: the shortlist to draw in full")
-    p.add_argument("--out-name", default="sheet.png", help="file name in --dir (sheet-all.png for the quick look)")
-    p.add_argument("--per-page", type=int, default=6,
-                   help="candidates on one page; more go on <name>-p2.png, -p3.png... so each page is read at its size")
+    p.add_argument("--only", help="comma-separated candidate numbers to draw")
     p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("pick")
     p.add_argument("--dir", required=True); p.add_argument("--choose", type=int, required=True)
-    p.add_argument("--why", required=True); p.add_argument("--rejected"); p.add_argument("--registry")
+    p.add_argument("--why", required=True); p.add_argument("--rejected")
     p.set_defaults(fn=cmd_pick)
     p = sub.add_parser("add")
     p.add_argument("--dir", required=True); p.add_argument("--file", required=True)
@@ -805,8 +759,6 @@ def main():
     p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EFE6D8", ...} a surface per need')
     p.add_argument("--inks", type=json.loads, help='JSON: {"N05": "#2E6B5E", ...} a colour for a need drawn in currentColor')
     p.set_defaults(fn=cmd_board)
-    p = sub.add_parser("lookup"); p.add_argument("terms"); p.add_argument("--registry", default=str(REPO / "assets" / "registry.jsonl"))
-    p.set_defaults(fn=cmd_lookup)
     a = ap.parse_args()
     a.fn(a)
 

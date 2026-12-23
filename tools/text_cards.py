@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Render every on-screen line of the approved script as a transparent PNG text card (stage 05).
 
-Arabic is shaped here, in Pillow with libraqm, because FilmCraft's titles do not shape Arabic yet (its own docs,
-issue #395) and AniCraft's Arabic text is untested in this project (rules/ARABIC-TEXT.md §1). The cards then go into
-AniCraft (stages 06-07) or onto FilmCraft's text track (stage 08) as pictures.
+Arabic is shaped here alone, in Pillow with libraqm (rules/ARABIC-TEXT.md §1). The cards then go into AniCraft as
+pictures (stages 06 and 07).
 
   python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts \
       --out <video>/text/v1 [--surface "#241A3A"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]
 
-Script rows are read as in tools/script_check.py, from «## 3. الاسكربت» only:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
+Script rows are read from «## 3. الاسكربت» only:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
   {word}   the keyword: drawn in the accent colour, same weight (rules/ARABIC-TEXT.md §6)
   //       a forced line break at a phrase boundary; otherwise a line that does not fit the safe width is broken
            in two at the most balanced word boundary, never leaving one word alone
@@ -24,7 +23,7 @@ Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/
 sha256, lines, words, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
 area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider or taller than the safe area,
 letters touching the card's edge (cut off), a keyword that
-cannot be isolated, a font whose sha256 differs from rules/ARABIC-TEXT.md §2, ink or accent under contrast 4.5:1 on
+cannot be isolated, a font whose sha256 is not the pinned one, ink or accent under contrast 4.5:1 on
 the surface, Pillow without raqm. The output stays outside the repository.
 """
 from __future__ import annotations
@@ -39,15 +38,18 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
-REPO = Path(__file__).resolve().parent.parent
-FPS, TYPE_MAX_S = 30, 0.8   # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, one frame at least per step
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from frame import CONTRAST, FPS, H as FRAME_H, SAFE, W as FRAME_W, contrast, draw_safe, in_repo, rgb  # noqa: E402
+from script_check import cells, script_section  # noqa: E402
+
+TYPE_MAX_S = 0.8   # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, one frame at least per step
 FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"),
          "readex": ("ReadexPro[HEXP,wght].ttf", "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e")}
 # rules/ARABIC-TEXT.md §3: token -> (family, weight, px at 1080×1920, line height). No word cap: a card fits the safe area.
 TOKENS = {"t-display": ("cairo", 900, 96, 1.30), "t-quote": ("cairo", 700, 72, 1.35),
           "t-body": ("readex", 500, 62, 1.40), "t-label": ("readex", 600, 50, 1.40),
           "t-min": ("readex", 500, 42, 1.40)}
-SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 150, 930, 220, 1480       # rules/REELS-FORMAT.md §2
+SAFE_X0, SAFE_Y0, SAFE_X1, SAFE_Y1 = SAFE
 SAFE_W = SAFE_X1 - SAFE_X0
 LTR = re.compile(r"[A-Za-z0-9]")
 SS = 8  # Pillow with raqm already draws a line as one mask, yet at 1x it leaves thin semi-transparent seams where
@@ -60,19 +62,6 @@ def die(msg):
     sys.exit("text_cards: " + msg)
 
 
-def lum(hexc):
-    r, g, b = (int(hexc.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-
-
-def contrast(a, b):
-    la, lb = sorted((lum(a), lum(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-
-
-
 def load_font(fonts_dir, family, weight, px):
     name, sha = FONTS[family]
     path = fonts_dir / name
@@ -80,11 +69,11 @@ def load_font(fonts_dir, family, weight, px):
         die(f"font missing: {path} (tools/install_tools.sh puts it there)")
     got = hashlib.sha256(path.read_bytes()).hexdigest()
     if got != sha:
-        die(f"{name}: sha256 {got[:12]}… differs from rules/ARABIC-TEXT.md §2")
+        die(f"{name}: sha256 {got[:12]}… differs from the pinned font (tools/install_tools.sh)")
     f = ImageFont.truetype(str(path), px * SS, layout_engine=ImageFont.Layout.RAQM)
     axes = [x["name"].decode() if isinstance(x["name"], bytes) else x["name"] for x in f.get_variation_axes()]
     vals = []
-    for ax in axes:  # the axis order is read from the file, never assumed (rules/ARABIC-TEXT.md §2)
+    for ax in axes:  # the axis order is read from the file, never assumed
         vals.append(weight if ax.lower() == "weight" else 0)
     f.set_variation_by_axes(vals)
     return f, name, sha
@@ -98,27 +87,15 @@ def width(font, text):
     return (r - l) / SS
 
 
-def script_section(text):
-    """«## 3. الاسكربت» up to the next heading, as in tools/script_check.py: the check table carries line ids too."""
-    lines = text.splitlines()
-    for i, raw in enumerate(lines):
-        if re.match(r"^#{1,6}\s*3\s*\.\s*الاسكربت", raw.strip()):
-            out = []
-            for r in lines[i + 1:]:
-                if re.match(r"^#{1,6}\s", r.strip()):
-                    break
-                out.append(r)
-            return out
-    die("no «## 3. الاسكربت» heading: the script's lines are read from that section alone, as tools/script_check.py "
-        "does (stages/01-script/script-template.md)")
-
-
 def parse_rows(text):
+    section, found = script_section(text)
+    if not found:
+        die("no «## 3. الاسكربت» heading: the script's lines are read from that section alone "
+            "(stages/01-script/script-template.md)")
     rows = []
-    for raw in script_section(text):
-        s = raw.strip()
-        if s.startswith("|"):
-            c = [x.strip() for x in s.strip("|").split("|")]
+    for raw in section:
+        if raw.strip().startswith("|"):
+            c = cells(raw)
             if c and re.fullmatch(r"L\d{2}-\d{2}", c[0]) and len(c) >= 4:
                 rows.append({"id": c[0], "text": c[1], "token": c[2].strip("` "), "type": c[3]})
     return rows
@@ -177,12 +154,15 @@ def draw_line(font, text, ink, accent, px, frame=None):
         note = ("keyword not coloured: the line mixes Latin letters or digits, so word positions move; mark as keyword a "
                 "line without them, or leave this line without one")
     elif m:
-        before = text[: m.start()].replace("{", "").replace("}", "")
-        # Arabic letters never join across a space, so the words before the keyword sit at the right edge of the line
-        x_right = -l - (width(font, before.rstrip() + " ") * SS if before.strip() else 0)
-        x_left = x_right - width(font, m.group(1)) * SS
-        gap = max(2, big // 10)
-        colour.paste(accent, (max(0, int(pad + x_left - gap)), 0, min(W, int(pad + x_right + gap)), H))
+        # the word alone, measured from the line's right edge; the marks around it (، ؟ « ») keep the ink colour
+        lead, word, _ = re.fullmatch(r"(\W*)(.*?)(\W*)", m.group(1), re.S).groups()
+        before = text[: m.start()] + lead
+        after = plain[len(before) + len(word):]
+        at = lambda t: pad - l - font.getlength(t, direction="rtl", language="ar")
+        gap = max(2, big // 10)      # room for a letter that reaches past its own width, into the space beside it
+        right = at(before) + (gap if not before or before[-1].isspace() else 0)
+        left = at(before + word) - (gap if not after or after[0].isspace() else 0)
+        colour.paste(accent, (max(0, int(left)), 0, min(W, int(right)), H))
     w, h = max(1, round(W / SS)), max(1, round(H / SS))
     out = colour.resize((w, h), Image.BOX).convert("RGBA")
     out.putalpha(mask.resize((w, h), Image.LANCZOS))
@@ -260,14 +240,14 @@ def main():
     if not features.check("raqm"):
         die("Pillow without libraqm: Arabic would come out unjoined (rules/ARABIC-TEXT.md §1)")
     out = Path(a.out).expanduser()
-    if out.resolve().is_relative_to(REPO.resolve()):
+    if in_repo(out):
         die("text cards stay outside the repository (WORKFLOW.md §2)")
     out.mkdir(parents=True, exist_ok=True)
     fonts_dir = Path(a.fonts).expanduser()
     fails, cards = [], []
     for label, col in (("ink", a.ink), ("accent", a.accent)):
-        c = contrast(col, a.surface)
-        if c < 4.5:
+        c = contrast(rgb(col), rgb(a.surface))
+        if c < CONTRAST:
             fails.append(f"FAIL contrast: {label} {col} on {a.surface} is {c:.2f}:1, under 4.5:1")
     rows = parse_rows(Path(a.script).read_text(encoding="utf-8"))
     if a.only:
@@ -343,14 +323,14 @@ def main():
     (out / "cards.json").write_text(json.dumps({"surface": a.surface, "ink": a.ink, "accent": a.accent, "cards": cards},
                                                ensure_ascii=False, indent=2), encoding="utf-8")
     # preview sheet: each card on the frame at 1/3, centred in the safe area
-    fw, fh, cols = 360, 640, min(6, max(1, len(cards)))
+    fw, fh, cols = FRAME_W // 3, FRAME_H // 3, min(6, max(1, len(cards)))
     rows_n = math.ceil(len(cards) / cols)
     sheet = Image.new("RGB", (cols * (fw + 20) + 20, rows_n * (fh + 50) + 20), "#1A1225")
     dr = ImageDraw.Draw(sheet)
     for i, c in enumerate(cards):
         x0, y0 = 20 + (i % cols) * (fw + 20), 20 + (i // cols) * (fh + 50)
         fr = Image.new("RGBA", (fw, fh), a.surface)
-        ImageDraw.Draw(fr).rectangle([SAFE_X0 // 3, SAFE_Y0 // 3, SAFE_X1 // 3, SAFE_Y1 // 3], outline="#6E6A75")
+        draw_safe(fr)
         im = Image.open(out / c["file"])
         im = im.resize((max(1, im.width // 3), max(1, im.height // 3)), Image.LANCZOS)
         fr.alpha_composite(im, ((SAFE_X0 + SAFE_X1) // 6 - im.width // 2, (SAFE_Y0 + SAFE_Y1) // 6 - im.height // 2))

@@ -5,20 +5,18 @@ description: Run VectorCraft over MCP to draw the scenes of a reel (how to compo
 
 # رسم المشاهد وتعديل الأيقونات في VectorCraft (المرحلة 04)
 
-VectorCraft محرر رسوم متجهية، وكل ما فيه أمر يصل إليه الوكيل عبر MCP. هنا يرسم المنفذ المشهد، ويعدّل الأيقونات، لحاجة واحدة في كل خطوة.
-
-الأوامر من وثائق VectorCraft 0.26.0 (`docs/mcp.md`)، ولم تُشغَّل بعد في هذا المشروع. قبل أول نداء: `command_list {"filter": "<كلمة>"}`،
-وما يعيده الإصدار المثبت يغلب ما هنا، وما خالفه يُكتب في ملف الحالة، قسم «ما خالف المهارات».
+هنا يرسم المنفذ المشهد، ويعدّل الأيقونات، لحاجة واحدة في كل خطوة. الأوامر من وثائق VectorCraft 0.26.0 (`docs/mcp.md`). قبل أول نداء:
+`command_list {"filter": "<كلمة>"}`، وما خالف ما هنا يُكتب (`WORKFLOW.md` §3.2).
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- `WORKFLOW.md` §3.1 و§3.2؛ ومن `skills/vector-sourcing/SKILL.md`: §8، ومعه §4 و§6 إن كانت أيقونة ستُعدَّل.
+- `WORKFLOW.md` §3.1 و§3.2؛ ومن `skills/vector-sourcing/SKILL.md`: §6، ومعه §3 و§4 إن كانت أيقونة ستُعدَّل.
 - `skills/illustration/SKILL.md` كله: كيف يُرسم المشهد. وهذه المهارة أوامره.
 - `rules/DESIGN.md` §1–§4، و`rules/REELS-FORMAT.md` §2، والمشاهد المعتمدة (`script/scenes-v<k>.md`)، و`vectors/plan.md`.
 
 ## 1. حاجة واحدة في كل خطوة [ملزم]
 
-قرار رافت (2026-12-20). رسم المشهد يُرسم هنا (§4)، والأيقونة التي قررت المرحلة 03 تعديلها تُعدَّل (§3). كل حاجة إلى آخرها، ثم التالية.
+رسم المشهد يُرسم (§4)، والأيقونة التي قررت المرحلة 03 تعديلها تُعدَّل (§3). كل حاجة إلى آخرها، ثم التالية (رافت، 2026-12-20).
 
 ## 2. الخادم
 
@@ -26,7 +24,7 @@ VectorCraft محرر رسوم متجهية، وكل ما فيه أمر يصل إ
 vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automation-write-root <video>/vectors/N03/edit
 ```
 
-- الجذران مساران مطلقان موجودان، والكتابة في مجلد تعديل الحاجة وحده. أدوات Craft لا تبدأ دونهما.
+- الجذران مساران مطلقان موجودان، والكتابة في مجلد تعديل الحاجة وحده.
 - إن لم يُربط الخادم في العميل: `tools/mcp_call.py start --name vec --server "<الأمر أعلاه>" --log <video>/vectors/N03/edit/vectorcraft-calls.jsonl --images <video>/vectors/N03/edit/renders`
   (`WORKFLOW.md` §3.2).
 - الأدوات: `open_file`، و`inspect_document` (الطبقات والمعرّفات والحدود والألوان)، و`command_list` و`run_command`
@@ -41,8 +39,7 @@ vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automati
 
 - خطوة الرسم `{"id": "draw_shape", "params": {...}}` أو `draw_path` بمعطيات الأداة نفسها، و`"$0.id"` تأخذ معرّف ما رسمته خطوة سابقة.
   اكتب `fill` و`stroke` في كل شكل: ما يُترك منهما يأخذ الافتراضي، وأوله تعبئة بيضاء وخط أسود.
-- **`"atomic": true` دائمًا**، باسم في `label`: تصير الدفعة خطوة تراجع واحدة. لكن الخطوات التي نُفذت قبل خطأ **تبقى** (مصدر
-  `dispatch.rs`: «The steps that ran stay, as one undo step»). فإن عاد `isError` و`completed` أكبر من صفر: `run_command {"command": "edit.undo"}` مرة واحدة يزيل
+- **`"atomic": true` دائمًا**، باسم في `label`: تصير الدفعة خطوة تراجع واحدة. لكن الخطوات التي نُفذت قبل خطأ **تبقى**. فإن عاد `isError` و`completed` أكبر من صفر: `run_command {"command": "edit.undo"}` مرة واحدة يزيل
   الدفعة كلها (وإن كان صفرًا فلم يتغير شيء، والتراجع يمحو خطوة قبلها)، ثم صحّح الخطوة التي فشلت وأرسل الدفعة من جديد.
 
 ## 3. تعديل أيقونة
@@ -72,7 +69,7 @@ vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automati
 1. `save_file {"path": "<video>/vectors/N03/edit/N03.vectorcraft"}`.
 2. `export {"path": "<video>/vectors/N03/edit/N03.svg", "format": "svg", "options": {"styling": "presentation", "outlineText": true, "objectIds": "layerNames", "decimals": 2, "units": "px"}}`:
    كل مجموعة تصير `<g>` معرّفها اسمها، والألوان سمات على الأشكال، ولا نص داخل الرسم. `objectIds: "minimal"` يحذف الأسماء فتضيع الأجزاء.
-3. **رسم بأجزاء تتحرك**: `python3 tools/vector_rig_check.py <video>/vectors/N03/edit/N03.svg --id N03 --size <أكبر عرض> --min-size <أصغر عرض> --angle 15 --out <video>/vectors/N03/rig --sheet --split`.
+3. **رسم بأجزاء تتحرك**: `python3 tools/vector_rig_check.py <video>/vectors/N03/edit/N03.svg --out <video>/vectors/N03/rig`.
    - اتفاقية الأسماء: `part-<name>` مجموعة تتحرك قطعة واحدة، والجزء داخل جزء ابنه ويتحرك معه؛ و`pivot-<name>` دائرة صغيرة داخل الجزء،
      مركزها نقطة دورانه. الأسماء حروف لاتينية صغيرة وأرقام وشرطات.
    - المحور عند المفصل. الأداة تفشل محورين في موضع واحد، ومحورًا خارج جزئه، ومحور ابن خارج أبيه، وابنًا بلا محور. وجزء لا أب له
@@ -81,10 +78,4 @@ vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automati
    - `rig-sheet.png` يُري كل جزء مائلًا ±15° حول مفصله، و`anicraft/` فيه ملف لكل جزء لـ`skills/anicraft-parts/SKILL.md`.
 4. **الرسم**: `python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --how drawn --meaning "<معناه>" --note "<ما رُسم بجملة>"`
    يجعله رسم الحاجة، ويكتب `drawing.png`: الإطار كما خرج من التصدير، وعليه النظرة الأخيرة (`skills/illustration/SKILL.md` §6). **والأيقونة المعدلة**: `--how edited --from 4 --note "<ما عُدّل بجملة>"`، ثم `preview` و`pick`
-   (`skills/vector-sourcing/SKILL.md` §4 و§6).
-
-## 7. ما لا تفعله
-
-- لا تعدّل ملف SVG بيدك أو بكود: كل تعديل أمر في VectorCraft، وSVG يُصدَّر منه ولا يُحرَّر بعده.
-- لا ترسم بـPillow أو صورة مولّدة بدل VectorCraft (`WORKFLOW.md` §3.1).
-- إن لم ينجح MCP: توقف، واكتب الأمر ورسالة الخطأ، ولا تستعمل `vectorcraft-cli run` أو أداة أخرى بديلًا.
+   (`skills/vector-sourcing/SKILL.md` §3 و§4).
