@@ -7,22 +7,21 @@
 
 seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps and one size.
       --alpha: an overlay layer exported with background false has transparent pixels and
-      something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also the look of the
-      scene (rules/DESIGN.md §7), each a FAIL:
-      flat (one colour covers over 45% of the frame) and empty (drawings and text cover under 8% of the frame), each
-      the median of five moments, so a frame caught between two states never decides;
+      something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also what happens in
+      the scene (rules/DESIGN.md §7), each a FAIL:
       static (over 3 s with no visual event: no 120 px cell of the frame changes; rules/REELS-FORMAT.md §3),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
       no-change (the scene's end differs from its state a quarter in by under 3 levels: entrances, pulses, sways and
       camera drift with no change of state; rules/DESIGN.md §4). On made-up scenes decorative motion measured 0–0.9 and
       a growth, split or move 7–8.9, so 3 leaves a wide margin on both sides.
-      There are no warnings (Rafat, 2026-12-21): a measure either fails or is not made.
+      There are no warnings (Rafat, 2026-12-21): a measure either fails or is not made. How the drawing fills the frame
+      is judged by eye: no colour or area measure told a full flat drawing from a small icon on a plain fill (2026-12-23).
       Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
       measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
-      most 4.2×), so flat, empty, static and the entrances read a dim scene as they read a lit one. Frames with a full
+      most 4.2×), so static, no-change and the entrances read a dim scene as they read a lit one. Frames with a full
       range are measured as they are.
-      --allow flat|empty|static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
+      --allow static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
       report keeps it as an ALLOWED line with the reason.
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
 video (stage 08, rules/REELS-FORMAT.md §1 and §4): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
@@ -50,13 +49,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: both side margins, the button column flips with the app language)
-# rules/DESIGN.md §7: failure thresholds, not targets. A scene that measures past one of them reads as flat,
-# empty or still on a phone. Mean luma is reported only: dark scenes are allowed (Rafat, 2026-12-20). Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%)
-# and on a relit mock of it (53.8, 11%). Content recalibrated
-# 2026-12-23 on made-up frames: a small icon and a text line scored 3-5%, bare or inside a thin frame, two cards or a
-# grid, on dark, light, two-tone and particle backdrops; large drawings and full scenes 8.4-32%.
-LOOK = {"flat": 0.45, "content": 0.08, "still_diff": 4.0, "still_run": 90}
-MOMENTS = (0.2, 0.35, 0.5, 0.65, 0.8)   # where in the scene flat and empty are measured; the median counts
+# rules/DESIGN.md §7: failure thresholds, not targets. Mean luma is reported only: dark scenes are allowed (Rafat,
+# 2026-12-20). An event is a 120 px cell of the frame changing by over 4 levels; 90 frames are the 3 s of
+# rules/REELS-FORMAT.md §3.
+STILL = {"diff": 4.0, "run": 90}
 # rules/DESIGN.md §4 (Rafat, 2026-12-21): a scene whose end differs from its state a quarter in by under 3 levels (mean
 # change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
 # grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
@@ -118,8 +114,8 @@ def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
 
 
 def look_metrics(files: list[Path]) -> dict:
-    """Mean luma, largest single-colour share, content share and the longest stretch without a visual event, measured on small copies of the frames; a dim
-    or low-contrast frame is measured stretched (stretch()), so darkness alone never reads as flat, empty or still."""
+    """Mean luma, the longest stretch without a visual event and the change of state, measured on small copies of the frames; a dim
+    or low-contrast frame is measured stretched (stretch()), so darkness alone never reads as still."""
     import numpy as np
     w = np.array([0.299, 0.587, 0.114], np.float32)
     lum, anchor, since, still = [], None, 0, 0
@@ -129,57 +125,15 @@ def look_metrics(files: list[Path]) -> dict:
         y = small @ w
         lum.append(float(y.mean()))
         grid = stretch(y).reshape(16, 30, 9, 30).mean(axis=(1, 3))
-        if anchor is None or np.abs(grid - anchor).max() > LOOK["still_diff"]:   # an event: the count starts again here
+        if anchor is None or np.abs(grid - anchor).max() > STILL["diff"]:   # an event: the count starts again here
             anchor, since = grid, i
         still = max(still, i - since)
-    flat, content = [], []
-    for i in sorted({round((len(files) - 1) * m) for m in MOMENTS}):
-        with Image.open(files[i]) as im:
-            frame = im.convert("RGB")
-        q = stretch(np.asarray(frame.resize((270, 480), Image.BILINEAR), np.float32)).astype(np.int32) >> 3
-        _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
-        flat.append(counts.max() / q[..., 0].size)
-        content.append(content_mask(frame).mean())
     # transformation: the scene's state at its end against its state a quarter in (rules/DESIGN.md §4)
     def state(i):
         with Image.open(files[i]) as im:
             return stretch(np.asarray(im.convert("L").resize((135, 240), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)), np.float32))
     change = float(np.abs(state(round((len(files) - 1) * 0.97)) - state(round((len(files) - 1) * 0.25))).mean())
-    return {"luma": float(np.median(lum)), "flat": float(np.median(flat)), "content": float(np.median(content)),
-            "still_run": still, "change": change}
-
-
-def content_mask(img):
-    """True where a drawing or text covers a 270 x 480 copy of the frame. The backdrop is flooded in from the frame's
-    edges over smooth colour, and across a line up to 32 px wide (at 1080) when the colour behind it is the same, so
-    what a thin frame or a grid encloses stays backdrop, and what a shape of another colour encloses is content. Then gaps
-    under 48 px close (the letters of a line) and anything thinner than 28 px drops (rules, grids, particles)."""
-    import numpy as np
-    small = img.convert("RGB").resize((270, 480), Image.BOX).filter(ImageFilter.GaussianBlur(1))
-    a = stretch(np.asarray(small, np.float32))
-    same = []   # per distance: whether two pixels that far apart, down and across, have the same colour
-    for s in range(1, 10):
-        limit = 4.0 if s == 1 else 7.0
-        same.append((s, np.abs(a[s:] - a[:-s]).max(2) < limit, np.abs(a[:, s:] - a[:, :-s]).max(2) < limit))
-    smooth = np.ones(a.shape[:2], bool)
-    _, down, across = same[0]
-    smooth[1:] &= down
-    smooth[:-1] &= down
-    smooth[:, 1:] &= across
-    smooth[:, :-1] &= across
-    back = np.zeros_like(smooth)
-    back[[0, -1]], back[:, [0, -1]] = smooth[[0, -1]], smooth[:, [0, -1]]
-    before = -1
-    while before != (before := int(back.sum())):
-        for s, down, across in same:
-            for m, ok in ((back, down), (back.T, across.T)):
-                m[s:] |= m[:-s] & ok
-                m[:-s] |= m[s:] & ok
-    pad = Image.new("L", (300, 510))
-    pad.paste(Image.fromarray((~back).astype(np.uint8) * 255), (15, 15))
-    for f in (ImageFilter.MaxFilter(13), ImageFilter.MinFilter(13), ImageFilter.MinFilter(7), ImageFilter.MaxFilter(7)):
-        pad = pad.filter(f)
-    return np.asarray(pad)[15:-15, 15:-15] > 127
+    return {"luma": float(np.median(lum)),  "still_run": still, "change": change}
 
 
 def frame_key(p: Path):
@@ -231,12 +185,6 @@ def cmd_seq(a):
     look = None
     if not a.alpha and len(files) > 1:
         look = look_metrics(files)
-        if look["flat"] > LOOK["flat"]:
-            found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
-                                  "(rules/DESIGN.md §5)"))
-        if look["content"] < LOOK["content"]:
-            found.append(("empty", f"drawings and text cover {look['content']:.0%} of the frame, under {LOOK['content']:.0%}: "
-                                   "the frame is mostly empty (rules/DESIGN.md §3)"))
         events = staging(files)
         look["events"] = events
         later = [t for t, _ in events if t > STAGE["start_s"]]
@@ -248,9 +196,9 @@ def cmd_seq(a):
             found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
                                        f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
                                        "transformation; the state of the scene changes before the eye (rules/DESIGN.md §4)"))
-        if look["still_run"] > LOOK["still_run"]:
+        if look["still_run"] > STILL["run"]:
             found.append(("static", f"{look['still_run'] / 30:.1f} s pass with no visual event (at most "
-                                    f"{LOOK['still_run'] / 30:g}; rules/REELS-FORMAT.md §3)"))
+                                    f"{STILL['run'] / 30:g}; rules/REELS-FORMAT.md §3)"))
     for key, msg in found:
         if key in allowed:
             notes.append(f"ALLOWED {key} ({a.why}): {msg}")
@@ -269,8 +217,7 @@ def cmd_seq(a):
     sheet.save(o / "contact.png")
     rep = [f"frames: {len(files)} in {d}", f"modes: {sorted(modes)}  alpha range: {lo}–{hi}"]
     if look:
-        rep.append(f"look: luma {look['luma']:.1f}, largest colour {look['flat']:.0%}, content {look['content']:.0%}, "
-                   f"longest stretch with no event {look['still_run'] / 30:.1f} s, "
+        rep.append(f"look: luma {look['luma']:.1f}, longest stretch with no event {look['still_run'] / 30:.1f} s, "
                    f"end against a quarter in {look['change']:.1f}")
         rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
     rep += [*fails, *notes,
@@ -444,7 +391,7 @@ def main():
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
     p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["flat", "empty", "static", "all-on", "no-change"],
+    p.add_argument("--allow", action="append", choices=["static", "all-on", "no-change"],
                    help="pass one check the scene card gives a reason for; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
     p.set_defaults(fn=cmd_seq)

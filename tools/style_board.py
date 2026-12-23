@@ -32,9 +32,8 @@ The spec (JSON), paths relative to the spec's folder or absolute:
   or, for a look already built in AniCraft: {"name": ..., "idea": ..., "frame": "renders/look-2.png"}.
 
 Writes look-1.png … look-4.png (full 1080×1920), board.png (the four side by side at 1/3, with the safe area, each
-look's name and its numbers) and board.json. FAIL (exit 1): not four looks; two looks that are not genuinely
-different (palette overlap and layout correlation both at least 0.85); a look that is flat or empty
-(rules/DESIGN.md §7, measured on its still); text under 4.5:1 on the background right under its letters; an element
+look's name and its failures) and board.json. FAIL (exit 1): not four looks; two looks that are not genuinely
+different (palette overlap and layout correlation both at least 0.85); text under 4.5:1 on the background right under its letters; an element
 that carries meaning outside the safe area of rules/REELS-FORMAT.md §2. A failing look is
 redrawn or replaced, so the choice is made among four that can work. Needs Pillow, numpy and an SVG renderer.
 """
@@ -50,7 +49,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import backgrounds  # noqa: E402
-from media_check import LOOK, look_metrics  # noqa: E402
 from text_contrast import hexc, rgb, worst  # noqa: E402
 from vectors import render_svg  # noqa: E402
 
@@ -148,13 +146,7 @@ def cmd_draw(a):
         plain, full, boxes = draw_look(look, spec_path.parent, outside)
         path = out / f"look-{i}.png"
         full.convert("RGB").save(path)
-        m = look_metrics([path])
-        row = {"n": i, "name": look.get("name", f"look {i}"), "idea": look.get("idea", ""), "file": path.name,
-               "luma": round(m["luma"], 1), "flat": round(m["flat"], 3), "content": round(m["content"], 3), "fails": []}
-        if m["flat"] > LOOK["flat"]:
-            row["fails"].append(f"flat (one colour {m['flat']:.0%})")
-        if m["content"] < LOOK["content"]:
-            row["fails"].append(f"empty (content {m['content']:.0%})")
+        row = {"n": i, "name": look.get("name", f"look {i}"), "idea": look.get("idea", ""), "file": path.name, "fails": []}
         for o in outside:
             row["fails"].append(f"outside the safe area: {o} (or say in \"crosses\" why its meaning stays inside)")
         if boxes and look.get("ink") and look.get("accent"):
@@ -189,16 +181,14 @@ def cmd_draw(a):
         ImageDraw.Draw(im).rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#9A93A6")
         board.paste(im, (x0, pad))
         d.text((x0, pad + th + 8), f"{row['n']}  {row['name']}"[:34], fill="#F6C927", font=font)
-        nums = f"luma {row['luma']:.0f}  colour {row['flat']:.0%}  content {row['content']:.0%}"
-        d.text((x0, pad + th + 34), nums, fill="#FFFDF9", font=font)
-        d.text((x0, pad + th + 60), ("FAIL: " + "; ".join(row["fails"]))[:40] if row["fails"] else "passes the guards",
+        d.text((x0, pad + th + 34), ("FAIL: " + "; ".join(row["fails"]))[:40] if row["fails"] else "passes the guards",
                fill="#FF7A7A" if row["fails"] else "#8FD694", font=font)
     board.save(out / "board.png")
     meta = {"topic": spec.get("topic", spec.get("book", "")), "scene": spec.get("scene", ""), "spec": str(spec_path), "looks": rows,
             "fails": fails}
     (out / "board.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for row in rows:
-        print(f"{row['n']}  {row['name']}: luma {row['luma']}, one colour {row['flat']:.0%}, content {row['content']:.0%}"
+        print(f"{row['n']}  {row['name']}"
               + (f", ink {row.get('ink_contrast')}:1, accent {row.get('accent_contrast')}:1" if 'ink_contrast' in row else ""))
     print(f"board: {out / 'board.png'}")
     print("\n".join(fails) or "Result: PASS")
