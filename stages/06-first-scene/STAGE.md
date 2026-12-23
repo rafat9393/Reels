@@ -8,7 +8,7 @@
   أي بناء (`stages/02-scenes/STAGE.md` §0). والصوت نفسه يدخل الريل في FilmCraft (المرحلة 08)، لا في AniCraft.
 - **الخطة والجولات** (`rules/ROUNDS.md`): «خطة التحريك» وسجل ثلاث جولات في `scenes/S<nn>/notes.md`.
 - **معيار الإنجاز:** `media_check.py seq` بلا فشل بعدد إطارات المشهد، و`text_contrast.py` بلا فشل على الخلفية الفعلية.
-- **ملفات الإثبات:** في `scenes/S<nn>/`: `notes.md`، وتقرير `text_contrast.py`، و`scene.anicraft`، و`anicraft-calls.jsonl`، و`renders/`،
+- **ملفات الإثبات:** في `scenes/S<nn>/`: `notes.md`، وتقرير `text_contrast.py`، و`scene.json` و`scene-run.json` و`scene.anicraft`، و`renders/`،
   و`qa/seq-check.txt` و`qa/contact.png` و`qa/preview.mp4`.
 - **البوابة 6:** «التالي» من رافت يعتمد المشهد نموذجًا للريل. التسليم: المعاينة بالصوت، ولوحة لقطاته. ملاحظة على النمط نفسه تعيد إلى
   المرحلة 05، وعلى النظام البصري نفسه إلى المرحلة 02.

@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""MCP over stdio, one live call at a time, for an executor that runs shell commands but cannot attach an MCP server.
+"""MCP over stdio for an executor that runs shell commands but cannot attach an MCP server (WORKFLOW.md §3.2).
 
-It is the client instead: it keeps ONE server session open in the background,
-so the document stays open between calls, and passes ONE tool call per command, written by the model in that command
-(WORKFLOW.md §3.2: the model animates and edits inside the tool, call by call).
-
-It deliberately has no batch mode: no file of steps, no arguments read from a file or from stdin, and a live
-session refuses a call that arrives less than --min-gap seconds after the previous one ended (a shell loop
-or a script feeding calls trips it, and the refusal is logged). Every call is appended to the call log
-(time, tool, arguments, result, saved images): that log is a proof file at the gate (WORKFLOW.md §3.2).
+It is the client instead: it keeps ONE server session open in the background, so the document stays open between calls,
+and passes one tool call per command. Every call is appended to the call log (time, tool, arguments, result, saved images).
 
 Standard library only, Linux or macOS (Unix socket).
 
@@ -36,7 +30,7 @@ What a call prints. Every answer is printed whole, never cut, and stays whole in
 A call whose answer says its output is not whole (AniCraft's left_out, a frame "Not the whole frame", FilmCraft's
 offlineMedia) prints FAIL partial and exits 1, though the tool itself answered without an error.
 
-Exit code: 0 ok, 1 a tool error, a partial output or a refused call, 2 bad arguments, no session, or the server failed.
+Exit code: 0 ok, 1 a tool error or a partial output, 2 bad arguments, no session, or the server failed.
 """
 from __future__ import annotations
 
@@ -304,14 +298,13 @@ def serve(a) -> int:
     info = sess.initialize()
     log, images = Path(a.log), Path(a.images) if a.images else None
     log.parent.mkdir(parents=True, exist_ok=True)
-    state = {"n": 0, "last_end": 0.0, "calls": 0}
     lock = threading.Lock()
 
     def write_log(entry: dict) -> None:
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-    state["n"] = last_number(log)   # numbers go on across sessions on one log, so #N names one answer and one image
+    state = {"n": last_number(log)}   # numbers go on across sessions on one log, so #N names one answer and one image
     write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "start", "server": a.server, **info})
 
     class Handler(socketserver.StreamRequestHandler):
@@ -330,15 +323,8 @@ def serve(a) -> int:
                 return {"ok": True}
             if op != "call":
                 return {"ok": False, "error": f"unknown op {op}"}
-            now, stamp = time.monotonic(), time.strftime("%Y-%m-%d %H:%M:%S")
-            gap = now - state["last_end"]
-            if state["calls"] and gap < a.min_gap:
-                write_log({"time": stamp, "event": "refused", "tool": req.get("tool"), "arguments": req.get("arguments"),
-                           "reason": f"{gap:.2f} s after the previous call; calls are written live, one at a time"})
-                return {"ok": False, "error": f"refused: {gap:.2f} s after the previous call (minimum {a.min_gap} s). "
-                                              "No loops or scripts feed this session; write each call yourself."}
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S")
             state["n"] += 1
-            state["calls"] += 1
             try:
                 res = unpack(sess.request("tools/call", {"name": req["tool"], "arguments": req.get("arguments") or {}}),
                              Path(req["images"]) if req.get("images") else images, f"call{state['n']:04d}")
@@ -349,8 +335,6 @@ def serve(a) -> int:
             except McpError as exc:
                 write_log({"time": stamp, "event": "protocol-error", "tool": req.get("tool"), "error": str(exc)})
                 return {"ok": False, "error": str(exc)}
-            finally:
-                state["last_end"] = time.monotonic()
 
     if sock.exists():
         sock.unlink()
@@ -430,15 +414,14 @@ def main() -> int:
     for name, extra in (("start", True), ("_serve", True)):
         p = sub.add_parser(name, parents=[common], help="start a background session" if name == "start" else argparse.SUPPRESS)
         p.add_argument("--server", required=True, help="server command line")
-        p.add_argument("--log", required=True, help="call log (JSON lines): the proof file")
+        p.add_argument("--log", required=True, help="call log (JSON lines)")
         p.add_argument("--images", help="folder for image blocks (rendered frames)")
         p.add_argument("--stderr", help="append the server's stderr to this file")
         p.add_argument("--timeout", type=float, default=600, help="seconds per answer (default 600)")
-        p.add_argument("--min-gap", type=float, default=2.0, help="refuse a call sooner than this after the last (default 2 s)")
 
-    k = sub.add_parser("call", parents=[common], help="one tool call, written inline")
+    k = sub.add_parser("call", parents=[common], help="one tool call")
     k.add_argument("tool")
-    k.add_argument("arguments", nargs="?", default="{}", help="a JSON object written inline (no file, no stdin)")
+    k.add_argument("arguments", nargs="?", default="{}", help="a JSON object")
     k.add_argument("--images", help="folder for this call's image blocks")
     w = sub.add_parser("show", help="print an earlier answer whole from the call log, by its entry number")
     w.add_argument("--log", required=True, help="the session's call log")
@@ -479,8 +462,6 @@ def main() -> int:
             print(f"session did not start; see {sock.parent / (a.name + '.serve.log')}", file=sys.stderr)
             return 2
         if a.cmd == "call":
-            if a.arguments.startswith("@") or a.arguments == "-":
-                raise ValueError("arguments are written inline as JSON, not read from a file or stdin")
             args = json.loads(a.arguments)
             if not isinstance(args, dict):
                 raise ValueError("arguments must be a JSON object")

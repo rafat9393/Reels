@@ -10,7 +10,7 @@ into one file per part for AniCraft. Method: skills/vectorcraft-editing/SKILL.md
   --outside-pivot parts whose pivot is truly off the part (a pendulum, an orbit): comma-separated
 
 Convention (VectorCraft layer and object names; exported with SVG option objectIds: layerNames):
-  part-<name>   a group that moves as one piece; a part nested in a part is its child
+  part-<name>   a layer or group that moves as one piece; a part nested in a part is its child
   pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point.
                 A part with no parent may go without one: it turns at no joint, so its pivot is its centre
   names: lower-case a-z, digits and hyphens, starting with a letter

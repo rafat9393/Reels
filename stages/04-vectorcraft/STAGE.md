@@ -8,7 +8,7 @@
 - **حاجة واحدة في كل خطوة** [ملزم] (رافت، 2026-12-20): تُفتح، وتُعدَّل أو تُرسم، وتُصدَّر وتُفحص وتُعاين وتُختار، ثم التالية.
 - **معيار الإنجاز:** كل حاجة في الخطة مرّت `vectors.py add` (والأيقونة المعدلة `preview` ثم `pick`)؛ وكل رسم بأجزاء تتحرك مرّ
   `vector_rig_check.py` بلا فشل؛ و`vectors.py board` على الريل كله.
-- **ملفات الإثبات:** لكل حاجة `edit/N<nn>.vectorcraft` و`edit/N<nn>.svg` و`edit/vectorcraft-calls.jsonl` و`edit/renders/` و`pick.json`، وللرسم
-  `drawing.png`؛ ولرسم بأجزاء `rig/report.txt` و`rig/rig-sheet.png` و`rig/anicraft/split.json`؛ وللريل `board-v<k>.png`.
+- **ملفات الإثبات:** لكل حاجة `edit/N<nn>.vectorcraft` و`edit/N<nn>.svg` و`edit/renders/` و`pick.json`، وللرسم سكربته
+  `edit/N<nn>.jsonl` وناتجه `edit/N<nn>-run.jsonl` و`drawing.png`؛ ولرسم بأجزاء `rig/report.txt` و`rig/rig-sheet.png` و`rig/anicraft/split.json`؛ وللريل `board-v<k>.png`.
 - **البوابة 4:** «التالي» من رافت يعتمد رسوم الريل بإصدار اللوحة. التسليم: كل رسم بمقاس الإطار (`drawing.png`) بجانب تكوينه في بطاقته، وكل
   أيقونة قبل التعديل وبعده، وورقة الأجزاء لكل رسم يتحرك، واللوحة.
