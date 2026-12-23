@@ -12,7 +12,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 
 - **المرحلة 01:** بطاقتها؛ ومن هذه المهارة §1 و§2.1 و§3 و§5 و§8؛ و`rules/REELS-FORMAT.md` §1 و§3؛ و`rules/ARABIC-TEXT.md` §3 و§4 و§5؛
   والقالبان `stages/01-script/script-template.md` و`stages/01-script/state-template.md`.
-- **المرحلة 02:** بطاقتها؛ ومن هذه المهارة §1 و§2.2 و§5.1 و§6 و§7 و§8؛ و`rules/DESIGN.md` كله؛ و`rules/REELS-FORMAT.md` §1–§3؛
+- **المرحلة 02:** بطاقتها؛ ومن هذه المهارة §1 و§2.2 و§5.1 و§6 و§7 و§8؛ و`skills/illustration/SKILL.md` §1 و§2؛ و`rules/DESIGN.md` كله؛ و`rules/REELS-FORMAT.md` §1–§3؛
   و`rules/ARABIC-TEXT.md` §3 و§5 و§6؛ والقالب `stages/02-scenes/scenes-template.md`؛ والاسكربت المعتمد.
 
 ## 1. المخرجات
@@ -63,7 +63,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 ## 5.1 المشاهد (المرحلة 02)
 
 0. **النظام البصري للريل أولًا** (`rules/DESIGN.md` §1، والقالب §0).
-1. **التقسيم** على توقيت صوت رافت (`stages/02-scenes/STAGE.md` §0). لكل مشهد بطاقة من القالب، وحاجاته (§7) وتسلسل ظهوره (§7.1).
+1. **التقسيم** على توقيت صوت رافت (`stages/02-scenes/STAGE.md` §0). لكل مشهد بطاقة من القالب: فكرته وتكوينه (`skills/illustration/SKILL.md` §1 و§2)، ثم حاجاته (§7) وتسلسل ظهوره (§7.1).
 2. **الفحص**: `python3 tools/script_check.py --source source/summary.txt --script script/script-v<k>.md --scenes script/scenes-v<k>.md
    --out script/check-v<k>.md`، وإصلاح كل `FAIL`.
 
@@ -80,6 +80,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 - **الرقم** `N01`، `N02`… للريل كله؛ الرسم نفسه في مشهدين رقم واحد.
 - **المعنى**: ما يجب أن يُفهم من الرسم، من معنى الجملة كلها.
 - **الدور في العالم**، و**الحجم** على الإطار، و**الخلفية**، و**الحالات** والأجزاء التي تتحرك (تُفصل في المرحلة 04).
+  حالة يتغير فيها شكل الشيء نفسه، لا موضعه، حاجة برقمها.
 - للأيقونة والصورة: **كلمات بحث** بالإنجليزية (`skills/vector-sourcing/SKILL.md` §3).
 
 ### 7.1 تسلسل الظهور

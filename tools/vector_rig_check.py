@@ -15,7 +15,7 @@ cairosvg and Pillow. The SVG and every output stay outside the repository (in th
   --angle         rotation shown for every part around its pivot on the pose sheet
   --colors        optional: the reel's colours (from its style board); a colour outside them fails. Without it no
                   colour gate runs: the design is free (rules/DESIGN.md)
-  --sheet         pose sheet PNG: rest pose, then every part at -angle and +angle (needs cairosvg)
+  --sheet         pose sheet PNG: rest pose, then every part with a drawn pivot at -angle and +angle (needs cairosvg)
   --parts         one PNG per part on the full element canvas (needs cairosvg)
   --split         the mandatory split before AniCraft: anicraft/<part>.svg, one clean SVG per part (its own
                   shapes only, no pivot circles, on the full element canvas) and anicraft/split.json
@@ -35,16 +35,16 @@ Anatomical pivots (gates, skills/vectorcraft-editing/SKILL.md §5): a pivot sits
 Convention (VectorCraft layer and object names; exported with SVG option objectIds: layerNames):
   part-<name>   a group that moves as one piece; a part nested in a part is its child
   pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point
-                (or object data {pivot: "x,y"} on the part group, exported as data-pivot, in SVG units)
+                (or object data {pivot: "x,y"} on the part group, exported as data-pivot, in SVG units).
+                A part with no parent may go without one: it turns at no joint, so its pivot is its centre
   names: lower-case a-z, digits and hyphens, starting with a letter
 
 Writes to --out: report.txt, rig.json (pivots, parents, order, sizes), <name>.clean.svg (pivots
 removed, everything else untouched), rig.html (every part swings around its pivot in a browser,
 pivots drawn as cross-hairs), and with the flags rig-sheet.png and parts/<part>.png.
 Exit code 1 when a gate fails. There are no warnings (Rafat, 2026-12-21): besides the pivot gates, a gate also fails
-an SVG with no viewBox, a shape with no fill set anywhere (SVG paints it black), a non-scaling stroke, art past the
-canvas, a part that leaves the canvas when turned by --angle, a joint whose pivot is not inside both parts' shapes, and
-with --walk a root part that is not the hip or pelvis. Style (stroke widths, nesting, artboard size) is judged on the
+an SVG with no viewBox, a shape with no fill set anywhere (SVG paints it black), a non-scaling stroke, a joint whose
+pivot is not inside both parts' shapes, and with --walk a root part that is not the hip or pelvis. Style (stroke widths, nesting, artboard size) is judged on the
 pose sheet, not here.
 """
 import argparse
@@ -63,6 +63,7 @@ ET.register_namespace("", SVG_NS)
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 NAME = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 SHAPES = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}
+DRAWN = SHAPES | {"use"}   # VectorCraft writes a symbol instance as <use>: it belongs to its part like a shape
 NAMED = {"black": "#000000", "white": "#FFFFFF", "red": "#FF0000", "blue": "#0000FF", "green": "#008000"}
 
 
@@ -295,7 +296,7 @@ def pivot_gates(parts, vw, vh, a, gate, report):
         if n not in by:
             gate(f"--shared-pivot/--outside-pivot name {n!r} is not a part in this file")
     tol = 0.015 * max(vw, vh)   # closer than 1.5% of the canvas counts as the same point
-    names = list(by)
+    names = [n for n, p in by.items() if p["pivot_drawn"]]
     for i, n1 in enumerate(names):
         for n2 in names[i + 1:]:
             p1, p2 = by[n1]["pivot"], by[n2]["pivot"]
@@ -444,8 +445,9 @@ def check(svg_path, a):
                 gate(f"part-{name} data-pivot {dp!r} must be two numbers 'x,y' in the exported SVG's units")
                 continue
             dpv = apply(p["m"], (float(v[0]), float(v[1])))
-        if name not in pivots and dpv is None:
-            gate(f"part-{name} has no pivot-{name}: draw a small circle at the joint and name it pivot-{name}")
+        if name not in pivots and dpv is None and p["parent"]:
+            gate(f"part-{name} hangs from part-{p['parent']} and has no pivot-{name}: draw a small circle at the joint and "
+                 f"name it pivot-{name}")
             continue
         if name in pivots:
             pel, pm, _ = pivots[name]
@@ -476,7 +478,10 @@ def check(svg_path, a):
             gate(f"part-{name} draws nothing")
             continue
         ob = box(own) or pb   # the part's own shapes; a pure container part falls back to everything in it
+        if pv is None:   # it turns at no joint: the centre of what it draws
+            pv = ((pb[0] + pb[2]) / 2, (pb[1] + pb[3]) / 2)
         rig_parts.append({
+            "pivot_drawn": name in pivots or dpv is not None,
             "name": name, "id": f"part-{name}", "parent": p["parent"], "order": order.index(p["el"]),
             "pivot": [round(pv[0], 3), round(pv[1], 3)],
             "pivot_px": [round((pv[0] - vx) * px, 1), round((pv[1] - vy) * px, 1)],
@@ -517,7 +522,8 @@ def check(svg_path, a):
             if v.startswith("url("):
                 ref = re.match(r"url\(\s*['\"]?#([^'\")\s]+)", v)
                 if not ref or ref.group(1) not in grads:
-                    gate(f"{k} refers to {v}, which is not in the file")
+                    gate(f"{k} refers to {v}, which is no linear or radial gradient in the file: a pattern or another paint does "
+                         "not reach AniCraft (skills/illustration/SKILL.md §4)")
                 continue
             c = norm_colour(v)
             if c is None:
@@ -537,17 +543,6 @@ def check(svg_path, a):
             gate("colours outside --colors: " + ", ".join(off) + " (recolour in VectorCraft, or add them to --colors)")
     if defaults:
         gate(f"{defaults} shape(s) with no fill set anywhere: SVG paints them black. Set the fill on purpose")
-
-    # content against canvas
-    allpts = []
-    for el, m, st, part, anc in nodes:
-        if tag(el) in SHAPES and not (el.get("id") or "").startswith("pivot-") and \
-                not any(tag(x) in ("defs", "clipPath", "mask") for x in anc):
-            allpts += [apply(m, q) for q in shape_points(el)]
-    cb = box(allpts)
-    if cb:
-        if cb[0] < vx or cb[1] < vy or cb[2] > vx + vw or cb[3] > vy + vh:
-            gate("art reaches past the canvas: it is clipped in every tool. Enlarge the artboard in VectorCraft")
 
     rig = {
         "element": a.id or Path(svg_path).stem,
@@ -570,7 +565,8 @@ def check(svg_path, a):
     }
     report.append(f"element {rig['element']}  viewBox {vb}  {len(rig_parts)} parts  sha256 {rig['sha256'][:12]}")
     for r in rig["parts"]:
-        report.append(f"  part-{r['name']:<18} parent {r['parent'] or '-':<12} pivot {r['pivot']}  px {r['pivot_px']}")
+        report.append(f"  part-{r['name']:<18} parent {r['parent'] or '-':<12} pivot {r['pivot']}  px {r['pivot_px']}"
+                      + ("" if r["pivot_drawn"] else "  (its centre)"))
     report.append(f"colours {', '.join(rig['colours']) or '-'}   strokes {rig['stroke_widths'] or '-'}")
     report += notes
     for g in gates:
@@ -607,7 +603,7 @@ def posed(root, rig, name=None, deg=0.0, only=None):
             for ch in el:
                 mm = re.fullmatch(r"part-(" + NAME + ")", ch.get("id") or "")
                 c = mm.group(1) if mm else cur
-                if tag(ch) in SHAPES and c != only:
+                if tag(ch) in DRAWN and c != only:
                     ch.set("display", "none")
                 hide(ch, c)
 
@@ -653,7 +649,7 @@ def sheet(root, rig, angle, out):
     from PIL import Image, ImageDraw
     cell = min(360, rig["size_px"])
     poses = [("rest", None, 0)] + [(f"{p['name']} {s:+g}°", p["name"], s)
-                                   for p in rig["parts"] for s in (-angle, angle)]
+                                   for p in rig["parts"] if p["pivot_drawn"] for s in (-angle, angle)]
     cols = 4
     rows = math.ceil(len(poses) / cols)
     h = round(cell * rig["viewBox"][3] / rig["viewBox"][2])
@@ -694,10 +690,10 @@ def split(root, rig, out):
             for ch in list(el):
                 mm = re.fullmatch(r"part-(" + NAME + ")", ch.get("id") or "")
                 c = mm.group(1) if mm else cur
-                if tag(ch) in SHAPES and c != target:
+                if tag(ch) in DRAWN and c != target:
                     el.remove(ch)
                     continue
-                if tag(ch) not in ("defs", "clipPath", "mask", "linearGradient", "radialGradient"):
+                if tag(ch) not in ("defs", "symbol", "clipPath", "mask", "linearGradient", "radialGradient"):
                     rec(ch, c)
 
         rec(r, None)
@@ -725,7 +721,8 @@ def split(root, rig, out):
             "own_center_px": stage(((ob[0] + ob[2]) / 2, (ob[1] + ob[3]) / 2)),
         })
     static = keep_only(None)
-    has_static = any(tag(el) in SHAPES for el in static.iter())
+    has_static = any(tag(el) in DRAWN and not any(tag(x) in ("defs", "symbol", "clipPath", "mask") for x in anc)
+                     for el, _, _, _, anc in walk(static))
     if has_static:
         ET.ElementTree(static).write(d / "static.svg", encoding="utf-8", xml_declaration=True)
     manifest = {

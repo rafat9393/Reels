@@ -95,6 +95,11 @@ python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3
 
 **حركتان على عنصر واحد**: رمز داخل رمز بـ`modify.convert_to_symbol`.
 
+**التمويه والتوهج والظل والمزج** لجزء من الرسم: الرمز المستورد `graphic` ولا يقبلها، فيُحوَّل أولًا بـ`symbol.set_kind {"kind": "movie_clip"}`، ثم
+`element.set_filters {"filters": [{"type": "glow", ...}]}` أو `element.set_blend {"mode": "multiply"}`. وشفافية جزء كامل: `layer.set_opacity`.
+
+**حالة ثانية لشيء**: مفتاح جديد عند لحظتها، ثم `element.swap_symbol {"symbol": <رمز الحالة الثانية>}`، فتحل في الموضع نفسه.
+
 القطع والذوبان بين المشاهد في FilmCraft (المرحلة 08)، لا هنا.
 
 ## 4. الجولات

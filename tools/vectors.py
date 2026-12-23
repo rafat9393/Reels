@@ -26,7 +26,8 @@ draws and records: the choice is made by looking at the preview sheet.
   # an icon edited in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
   python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
       --how edited --from 4 --note "recoloured to the reel"
-  # a drawing made in VectorCraft needs no search: it is the need's choice (chosen.svg and pick.json)
+  # a drawing made in VectorCraft needs no search: it is the need's choice (chosen.svg and pick.json), and drawing.png
+  # is the whole frame as exported, to look at
   python3 tools/vectors.py add --dir <video>/vectors/N01 --file <video>/vectors/N01/edit/N01.svg \
       --how drawn --meaning "..." --note "..."
   python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
@@ -473,6 +474,29 @@ def recoloured(data: bytes, colours: dict[str, str], name: str) -> bytes:
     return data
 
 
+def svg_png(data: bytes, width: int) -> bytes:
+    # a rig's pivot circles are marks for tools/vector_rig_check.py, never part of the picture
+    data = re.sub(rb'<\w+\b[^>]*\bid="pivot-[^>]*?/>', b"", data)
+    try:
+        import cairosvg  # type: ignore
+        return cairosvg.svg2png(bytestring=data, output_width=width)
+    except ImportError:
+        exe = shutil.which("rsvg-convert")
+        if not exe:
+            die("no SVG renderer: install cairosvg (pip) or rsvg-convert (librsvg)")
+        return subprocess.run([exe, "-w", str(width), "-f", "png"], input=data, capture_output=True, check=True).stdout
+
+
+def render_frame(path: Path, colours: dict[str, str] | None = None):
+    """A whole-frame drawing as it stands on its 1080×1920 artboard: nothing cropped, nothing moved."""
+    from PIL import Image
+    data = path.read_bytes()
+    im = Image.open(io.BytesIO(svg_png(recoloured(data, colours, path.name) if colours else data, 1080))).convert("RGBA")
+    if im.size != (1080, 1920):
+        die(f"{path} is {im.width}×{im.height} at 1080 wide, not a 1080×1920 frame (skills/vectorcraft-editing/SKILL.md §4)")
+    return im
+
+
 def render_svg(path: Path, px: int, ink: str | None, colours: dict[str, str] | None = None):
     """Render an SVG so that its longest visible side is px; returns an RGBA Pillow image trimmed to its ink."""
     from PIL import Image
@@ -481,17 +505,7 @@ def render_svg(path: Path, px: int, ink: str | None, colours: dict[str, str] | N
         data = data.replace(b"currentColor", ink.encode())
     if colours:
         data = recoloured(data, colours, path.name)
-    big = px * 2
-    png = None
-    try:
-        import cairosvg  # type: ignore
-        png = cairosvg.svg2png(bytestring=data, output_width=big)
-    except ImportError:
-        exe = shutil.which("rsvg-convert")
-        if not exe:
-            die("no SVG renderer: install cairosvg (pip) or rsvg-convert (librsvg)")
-        png = subprocess.run([exe, "-w", str(big), "-f", "png"], input=data, capture_output=True, check=True).stdout
-    im = Image.open(io.BytesIO(png)).convert("RGBA")
+    im = Image.open(io.BytesIO(svg_png(data, px * 2))).convert("RGBA")
     box = im.getchannel("A").getbbox()
     if box:
         im = im.crop(box)
@@ -638,7 +652,8 @@ def cmd_add(a):
                "id": "drawn", "name": "drawn in VectorCraft", "how": "drawn", "note": a.note, "file": "chosen.svg",
                "vectorcraft_file": str(src.with_suffix(".vectorcraft"))}
         (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"{rec['need']}: drawn in VectorCraft -> {d / 'chosen.svg'}")
+        render_frame(src).save(d / "drawing.png")
+        print(f"{rec['need']}: drawn in VectorCraft -> {d / 'chosen.svg'}; look at {d / 'drawing.png'}, the frame as exported")
         return
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     base = {c["n"]: c for c in meta["candidates"]}.get(a.from_)
@@ -694,7 +709,8 @@ def cmd_pick(a):
 
 def cmd_board(a):
     """Every chosen vector of the reel on one sheet, in need order, on its scene's surface and in its own colours: the
-    board of gates 3 and 4. A drawing in currentColor takes its need's colour from --inks, or renders with none set."""
+    board of gates 3 and 4. The scenes' drawings come first, each as its whole 9:16 frame at a third of its size with the
+    safe area; then the icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
     from PIL import Image, ImageDraw, ImageFont
     v = Path(a.video).expanduser()
     picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(v.glob("vectors/*/pick.json"))]
@@ -704,12 +720,24 @@ def cmd_board(a):
         font = ImageFont.truetype("DejaVuSans.ttf", 18)
     except OSError:
         font = ImageFont.load_default()
-    cell, cols = a.size + 40, min(6, len(picks))
-    rows = -(-len(picks) // cols)
-    sheet = Image.new("RGB", (cols * cell + 20, rows * (cell + 50) + 20), "#1A1225")
+    frames = [x for x in picks if x[1].get("how") == "drawn"]
+    icons = [x for x in picks if x[1].get("how") != "drawn"]
+    fw, fh = 360, 640
+    fcols, cell, cols = min(5, len(frames)), a.size + 40, min(6, len(icons))
+    top = 20 + (-(-len(frames) // fcols) * (fh + 50) if frames else 0)
+    sheet = Image.new("RGB", (max(fcols * (fw + 20), cols * cell) + 20,
+                              top + (-(-len(icons) // cols) * (cell + 50) if icons else 0)), "#1A1225")
     dr = ImageDraw.Draw(sheet)
-    for i, (p, rec) in enumerate(picks):
-        x0, y0 = 20 + (i % cols) * cell, 20 + (i // cols) * (cell + 50)
+    for i, (p, rec) in enumerate(frames):
+        x0, y0 = 20 + (i % fcols) * (fw + 20), 20 + (i // fcols) * (fh + 50)
+        bg = Image.new("RGB", (1080, 1920), (a.surfaces or {}).get(rec["need"], a.surface))
+        im = render_frame(p.parent / rec["file"])
+        bg.paste(im, (0, 0), im)
+        sheet.paste(bg.resize((fw, fh), Image.LANCZOS), (x0, y0))
+        dr.rectangle([x0 + 50, y0 + 220 // 3, x0 + 310, y0 + 1480 // 3], outline="#6E6A75")
+        dr.text((x0, y0 + fh + 8), f"{rec['need']}  drawn", fill="#F6C927", font=font)
+    for i, (p, rec) in enumerate(icons):
+        x0, y0 = 20 + (i % cols) * cell, top + (i // cols) * (cell + 50)
         bg = Image.new("RGB", (cell - 20, cell - 20), (a.surfaces or {}).get(rec["need"], a.surface))
         im = render_svg(p.parent / rec["file"], a.size - 20, (a.inks or {}).get(rec["need"]))
         bg.paste(im, ((bg.width - im.width) // 2, (bg.height - im.height) // 2), im)
