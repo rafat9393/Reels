@@ -36,20 +36,6 @@
       "styles": ["outline", "solid"],
       "sparse": ["/optimized/24/outline/*.svg", "/optimized/24/solid/*.svg"]
     },
-    "open-peeps": {
-      "repo": "https://github.com/idvxlab/open-peeps",
-      "commit": "8c796bfb724a921ec9177cd15b3b07a36859abd9",
-      "kind": "hand-drawn people: busts, standing and sitting figures (black line, white fill)",
-      "styles": ["Bust", "Standing", "Sitting"],
-      "sparse": ["/README.md", "/Flat Assets/Bust/*.svg", "/Flat Assets/Standing/*.svg", "/Flat Assets/Sitting/*.svg"]
-    },
-    "open-doodles": {
-      "repo": "https://github.com/MPDL/hatnote",
-      "commit": "745fdd0c2454a73598e44cba6c7a721226125e98",
-      "kind": "sketchy full-scene people doing things (reading, running, meditating)",
-      "styles": ["doodle"],
-      "sparse": ["/web/assets/images/open-doodles/svg/*.svg"]
-    },
     "noto-emoji": {
       "repo": "https://github.com/googlefonts/noto-emoji",
       "commit": "3f09871afd5de7289104b2feb6192f5c196af32a",

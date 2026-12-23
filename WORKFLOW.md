@@ -16,8 +16,8 @@
 2. **افحص مجلد عمل الفيديو** في بيئتك قبل أي عمل على ملفاته (§2.1)، إلا في فيديو جديد حيث تنشئه تهيئة المرحلة 01.
 3. **لكل مرحلة:** افتح بطاقتها، واقرأ من مهارتها الإلزامية وملفات القواعد الأقسام التي تسميها البطاقة (وما تسميه بلا أقسام يُقرأ كله)،
    وافحص «الأدوات المطلوبة» فيها (§3.1)، واعمل بجولات `rules/ROUNDS.md` §1: خطة، فتنفيذ، فمراجعة، فإصلاح، فتحسين.
-4. **أنهِ كل مرحلة** بكتلة النهاية (§4) وحدّث ملف الحالة (§5)، ثم توقف حتى «التالي». الاستثناء: إن اعتمدت البوابة 3 لوحة لا تحتاج تعديلًا
-   ولا رسمًا ولا فصل أجزاء، تُتخطى المرحلة 04.
+4. **أنهِ كل مرحلة** بكتلة النهاية (§4) وحدّث ملف الحالة (§5)، ثم توقف حتى «التالي». الاستثناء: إن لم يكن في الحاجات المعتمدة
+   أيقونة ولا صورة، تُتخطى المرحلة 03.
 
 `project/STATUS.md` سجل المشروع لصاحبه، لا يقرؤه المنفذ.
 
@@ -25,7 +25,7 @@
 
 | المكان | ما فيه |
 |---|---|
-| هذا المستودع | الأداة فقط: السلسلة، والقواعد، والمهارات، والأدوات، وسجل الرسوم المختارة `assets/registry.jsonl` |
+| هذا المستودع | الأداة فقط: السلسلة، والقواعد، والمهارات، والأدوات، وسجل الأيقونات المختارة `assets/registry.jsonl` |
 | Drive: `REELS-videos/<video-id>/` | مجلد لكل فيديو: ملف الحالة، والملخص، وكل ما تخرجه المراحل المعتمدة وتقاريرها |
 | بيئة المنفذ: `~/reels/` | مجلدات العمل، والأدوات المثبتة، ونسخ المكتبات المفتوحة (§2.1) |
 
@@ -34,10 +34,10 @@
   00-state.md                    ملف الحالة (§5)
   source/summary.txt             الملخص كما وضعه رافت، لا يُعدَّل
   script/                        المرحلة 01: script-v<k>.md، check-v<k>.md؛ والمرحلة 02: scenes-v<k>.md، references/
-  vectors/                       المرحلتان 03 و04: مجلد لكل حاجة N01، N02…: candidates/، candidates.json، sheet.png، pick.json، chosen.svg
-                                 وإن عُدّل الرسم أو رُسم (04): edit/ (N<nn>.vectorcraft، N<nn>.svg، vectorcraft-calls.jsonl، renders/)
+  vectors/                       المرحلتان 03 و04: مجلد لكل حاجة N01، N02…: pick.json، chosen.svg، وللأيقونة candidates/، candidates.json، sheet.png
+                                 وللرسم والأيقونة المعدلة (04): edit/ (N<nn>.vectorcraft، N<nn>.svg، vectorcraft-calls.jsonl، renders/)
                                  وإن كانت له أجزاء تتحرك (04): rig/ (report.txt، rig-sheet.png، anicraft/ ملف لكل جزء وsplit.json)
-                                 وplan.md (القرار لكل حاجة)، ولوحة الاعتماد board-v<k>.png
+                                 وplan.md (خطة المرحلتين)، ولوحة الاعتماد board-v<k>.png
   text/v<k>/                     المرحلة 05: بطاقة PNG لكل سطر، وcards.json، وsheet.png، وreport.txt
   style/                         المرحلة 05: لوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلتان 06 و07: notes.md (خطة التحريك وسجل الجولات)، scene.anicraft، frames/ (تسلسل PNG)، renders/ (لقطات المراجعة)، qa/، anicraft-calls.jsonl
@@ -52,7 +52,7 @@
 - **الملفات النصية `.md` نص عادي**، لا Google Docs، لأن الأدوات تقرؤها من القرص.
 - **الإصدارات**: كل مخرج يحمل `-v<k>`، والإصدار المعتمد لا يُكتب فوقه؛ التعديل بعد الاعتماد إصدار جديد يعود إلى بوابته.
 - **الملفات الثقيلة** (إطارات PNG، والمرشحات) تبقى في البيئة، ويُرفع إلى Drive المعتمد وتقارير الفحص ولوحات المعاينة وملف الحالة والريل.
-- لا يُكتب في المستودع شيء يخص فيديو بعينه، إلا سطر السجل `assets/registry.jsonl` لرسم اختير (§3 في `skills/vector-sourcing/SKILL.md`).
+- لا يُكتب في المستودع شيء يخص فيديو بعينه، إلا سطر السجل `assets/registry.jsonl` لأيقونة اختيرت (§3 في `skills/vector-sourcing/SKILL.md`).
 
 ### 2.1 مجلد عمل الفيديو داخل بيئة المنفذ [ملزم]
 
@@ -74,8 +74,8 @@
 |---|---|---|---|---|---|---|
 | 01 | التهيئة والاسكربت | `stages/01-script/STAGE.md`، و`skills/script-and-scenes/SKILL.md` | ملف txt | `00-state.md`، و`source/summary.txt`، والأدوات مثبتة ومفحوصة، و`script/script-v<k>.md`، و`script/check-v<k>.md` | الملخص مقروء كاملًا، و`tools_check.py` بنتيجته، و`script_check.py` بلا فشل، وجولتان | **البوابة 1: الاسكربت، ومعها طلب التعليق الصوتي وتوقيتاته** |
 | 02 | النظام البصري للريل، ثم المشاهد ووصفها والمراجع المصورة | `stages/02-scenes/STAGE.md`، و`skills/script-and-scenes/SKILL.md` §5.1–§7، و`rules/DESIGN.md` | الاسكربت المعتمد، وتعليق رافت الصوتي وتوقيتاته | `voice/`، و`script/scenes-v<k>.md` (النظام البصري ثم المشاهد بمدد الصوت)، و`script/references/`، و`script/check-v<k>.md` | `voice_check.py` بلا فشل (أولًا، ثم بـ`--scenes`)، و`script_check.py --scenes` بلا فشل، وجولتان | **البوابة 2: النظام البصري والمشاهد والمراجع وحاجات الرسوم** |
-| 03 | اختيار الرسوم من المكتبات والويب، والقرار لكل حاجة | `stages/03-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | قوائم الحاجات في المشاهد المعتمدة | `vectors/N<nn>/` لكل حاجة، و`vectors/plan.md`، و`vectors/board-v<k>.png` | لكل حاجة ورقة معاينة وقرار مكتوب (كما هو، أو تعديل، أو رسم)، و`vectors.py board` | **البوابة 3: الاختيارات وخطة التعديل والرسم** |
-| 04 | تعديل الرسوم أو رسمها في VectorCraft، وفصل الأجزاء | `stages/04-vectorcraft/STAGE.md`، و`skills/vectorcraft-editing/SKILL.md` | خطة التعديل والرسم المعتمدة | `vectors/N<nn>/edit/` و`rig/` لكل حاجة في الخطة، و`vectors/board-v<k>.png` | حاجة واحدة في كل خطوة، و`vectors.py add` و`pick` لكل حاجة، و`vector_rig_check.py --split` لكل رسم يتحرك، و`board` | **البوابة 4: رسوم الريل** |
+| 03 | اختيار الأيقونات من المكتبات والويب | `stages/03-vectors/STAGE.md`، و`skills/vector-sourcing/SKILL.md` | أيقونات المشاهد المعتمدة | `vectors/N<nn>/` لكل أيقونة، و`vectors/plan.md`، و`vectors/board-v<k>.png` | لكل أيقونة ورقة معاينة وقرار مكتوب، و`vectors.py board` | **البوابة 3: الأيقونات** |
+| 04 | رسم المشاهد في VectorCraft، وتعديل الأيقونات، وفصل الأجزاء | `stages/04-vectorcraft/STAGE.md`، و`skills/vectorcraft-editing/SKILL.md` | تكوينات المشاهد المعتمدة، والأيقونات التي تُعدَّل | `vectors/N<nn>/edit/` و`rig/`، و`vectors/board-v<k>.png` | حاجة واحدة في كل خطوة، و`vectors.py add` لكل حاجة، و`vector_rig_check.py --split` لكل رسم يتحرك، و`board` | **البوابة 4: رسوم الريل** |
 | 05 | النمط: بطاقات النص ولوحة الأنماط الأربعة | `stages/05-style/STAGE.md`، و`skills/anicraft-reels/SKILL.md` §2.1 | الاسكربت والرسوم المعتمدة | `text/v<k>/`، و`style/` | `text_cards.py` بلا فشل، و`style_board.py` بلا فشل وباختيار مكتوب، وجولتان لكل منهما | **البوابة 5: النمط والبطاقات** |
 | 06 | المشهد الأول في AniCraft، نموذجًا للريل | `stages/06-first-scene/STAGE.md`، و`skills/anicraft-reels/SKILL.md`، و`skills/anicraft-parts/SKILL.md` لأجزاء تتحرك | بطاقة المشهد، والرسوم والنمط والبطاقات المعتمدة، و`voice/timings.json` | `scenes/S01/`، و`scenes/model.md` | `media_check.py seq` بلا فشل، ومعاينة، وثلاث جولات | **البوابة 6: المشهد النموذج** |
 | 07 | بقية المشاهد في AniCraft | `stages/07-scenes/STAGE.md`، و`skills/anicraft-reels/SKILL.md`، و`skills/anicraft-parts/SKILL.md` | المشهد النموذج المعتمد وبطاقات المشاهد | `scenes/S<nn>/` لكل مشهد، و`renders/preview-v<k>.mp4` | `media_check.py seq` لكل مشهد بلا فشل، وجولتان لكل مشهد، وجولة على المعاينة | **البوابة 7: حركة المشاهد** |
@@ -91,7 +91,7 @@
 1. **فحص الأدوات قبل المرحلة**: كل بطاقة مرحلة فيها «الأدوات المطلوبة». قبل أي عمل يُفحص الوصول إلى كل منها **بنداء فعلي**
    (`tools/tools_check.py --stage <NN>`)، وتُكتب الأسطر في ملف الحالة، قسم «فحص الأدوات».
 2. **التوقف بدل الاستبدال**: إن غابت أداة مطلوبة يتوقف المنفذ ويقول أيها غابت وما جرّبه. لا أداة أبسط مكانها: لا رسم بـPillow أو صورة مولّدة
-   بدل رسوم المكتبات وVectorCraft، ولا تعديل SVG بيد أو بكود، ولا تحريك بـffmpeg أو Pillow بدل AniCraft، ولا تجميع بـffmpeg بدل FilmCraft،
+   بدل VectorCraft، ولا تعديل SVG بيد أو بكود، ولا تحريك بـffmpeg أو Pillow بدل AniCraft، ولا تجميع بـffmpeg بدل FilmCraft،
    ولا نص عربي بأداة نص FilmCraft.
 3. **الإثبات بالملفات**: كل مخرج يُسلَّم مع ملفات أداته في مجلد الفيديو («ملفات الإثبات» في بطاقة المرحلة). ادعاء أداة بلا ملفها لا يُحسب.
 4. **البوابة تفحص الدليل**: التسليم يعرض جدولًا لكل مخرج:
@@ -158,6 +158,7 @@
 
 أي وكيل يشغّل أوامر shell على Linux ويصل إلى خوادم MCP: Claude Code، أو Gemini في وضع Task على حاسوبه البعيد، أو غيرهما.
 
+- **بايثون**: أوامر `python3` في البطاقات والمهارات من بيئة الأدوات (3.12 أو أحدث): `export PATH="$HOME/reels/tools/venv/bin:$PATH"`.
 - **MCP**: إن سمح العميل بتسجيل خادم يعمل بأمر (stdio) فهو أولى؛ وإلا `tools/mcp_call.py` (§3.2).
 - **بلا كرت رسوميات**: برامج Craft تعمل بلا واجهة على المعالج، والتصدير إطارًا إطارًا قد يبطؤ.
 - **المستودع**: `git clone --depth 1 https://github.com/rafat9393/Reels ~/reels/tools/repo`، أو `git -C ~/reels/tools/repo pull` إن وُجد،

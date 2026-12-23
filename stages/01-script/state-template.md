@@ -20,7 +20,7 @@ output_version: <إصدار مخرج المرحلة الجارية: v1، v2...>
 stage_next: <المرحلة التالية>
 gate: gate-1-script | gate-2-scenes | gate-3-picks | gate-4-vectors | gate-5-style | gate-6-model-scene | gate-7-scenes | gate-8-reel
 voice: awaited | supplied (voice/<الملف>، voice/<ملف التوقيتات>)   (يُطلب مع البوابة 1، والمرحلة 02 لا تبدأ دونه)
-stage_04: needed | skipped (لا تعديل ولا رسم ولا فصل أجزاء، باعتماد البوابة 3)
+stage_03: needed | skipped (لا أيقونة ولا صورة في الحاجات، باعتماد البوابة 2)
 gate_status: n/a | pending | approved
 reel_length_s: <مجموع مدد المشاهد المعتمدة>
 ```
@@ -55,7 +55,7 @@ reel_length_s: <مجموع مدد المشاهد المعتمدة>
 |---|---|---|
 | 1: الاسكربت | | |
 | 2: المشاهد والمراجع وحاجات الرسوم | | |
-| 3: الاختيارات وخطة التعديل والرسم | | |
+| 3: الأيقونات | | |
 | 4: رسوم الريل | | |
 | 5: النمط والبطاقات | | |
 | 6: المشهد النموذج | | |

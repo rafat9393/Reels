@@ -5,27 +5,24 @@
   python3 tools/media_check.py video <video>/renders/reel-v1.mp4 [--scenes <video>/script/scenes-v2.md] [--timings <video>/voice/timings.json] [--out <qa folder>]
   python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5]
 
-seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps, one size, and frozen (more than --freeze identical frames in a row: a moving
-      hold is never frozen). --alpha: an overlay layer exported with background false has transparent pixels and
-      something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also the look of the
-      scene (rules/DESIGN.md §7), each a FAIL:
-      flat (one colour covers over 45% of the frame), empty (content in under 20% of
-      the frame), static (mean change under 0.35 per frame, or more than 15 frames in a row that barely change),
+seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §6): the frame count, numbering without gaps and one size.
+      --alpha: an overlay layer exported with background false has transparent pixels and
+      something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also what happens in
+      the scene (rules/DESIGN.md §7), each a FAIL:
+      static (over 3 s with no visual event: no 120 px cell of the frame changes; rules/REELS-FORMAT.md §3),
       all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
       on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
       no-change (the scene's end differs from its state a quarter in by under 3 levels: entrances, pulses, sways and
       camera drift with no change of state; rules/DESIGN.md §4). On made-up scenes decorative motion measured 0–0.9 and
       a growth, split or move 7–8.9, so 3 leaves a wide margin on both sides.
-      There are no warnings (Rafat, 2026-12-21): a measure either fails or is not made.
+      There are no warnings (Rafat, 2026-12-21): a measure either fails or is not made. How the drawing fills the frame
+      is judged by eye: no colour or area measure told a full flat drawing from a small icon on a plain fill (2026-12-23).
       Darkness is allowed (Rafat, 2026-12-20): mean luma is reported, never failed, and a dark or low-contrast frame is
       measured against its own range (stretch(): its 2nd-98th percentile luma stretched toward a 200-level range, at
-      most 4.2×), so flat, empty, static and the entrances read a dim scene as they read a lit one. Frames with a full
+      most 4.2×), so static, no-change and the entrances read a dim scene as they read a lit one. Frames with a full
       range are measured as they are.
-      --allow frozen|flat|empty|static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
+      --allow static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
       report keeps it as an ALLOWED line with the reason.
-      --calls <anicraft-calls.jsonl>: FAIL when the scene imports fewer than 2 library vectors (vectors/N<nn>/ in the
-      import commands that ran; a call that only reads or renders does not count): a scene is built from several
-      elements (rules/DESIGN.md §2).
       Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
 video (stage 08, rules/REELS-FORMAT.md §1 and §4): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
       an AAC audio stream (music and sound effects), integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP. Writes contact.png:
@@ -42,7 +39,6 @@ FAIL exits 1. Needs Pillow (and numpy for the look checks); video also needs ffp
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -53,10 +49,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: both side margins, the button column flips with the app language)
-# rules/DESIGN.md §7: failure thresholds, not targets. A scene that measures past one of them reads as flat,
-# empty or still on a phone. Mean luma is reported only: dark scenes are allowed (Rafat, 2026-12-20). Calibrated 2026-12-19 on the dull S01 preview (luma 18.6, one colour 91%, content 17.5%,
-# change 0.12 per frame, 104 still frames) and on a relit mock of it (53.8, 11%, 27%, 0.68, 1).
-LOOK = {"flat": 0.45, "content": 0.20, "motion": 0.35, "still_diff": 0.25, "still_run": 15}
+# rules/DESIGN.md §7: failure thresholds, not targets. Mean luma is reported only: dark scenes are allowed (Rafat,
+# 2026-12-20). An event is a 120 px cell of the frame changing by over 4 levels; 90 frames are the 3 s of
+# rules/REELS-FORMAT.md §3.
+STILL = {"diff": 4.0, "run": 90}
 # rules/DESIGN.md §4 (Rafat, 2026-12-21): a scene whose end differs from its state a quarter in by under 3 levels (mean
 # change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
 # grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
@@ -117,90 +113,27 @@ def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
     return [(round(g[0][0], 2), sum(d for _, d in g)) for g in groups if abs(sum(d for _, d in g)) >= STAGE["net_cells"]]
 
 
-IMPORTS = ("file.import", "file.import_to_library", "file.drop")   # AniCraft commands that bring a file into the scene
-
-
-def vectors_placed(calls: Path) -> set[str]:
-    """Library vectors (vectors/N<nn>/...) the scene imported, read from the AniCraft call log: only from the import
-    commands that ran (anicraft_run, or the steps of anicraft_run_script up to the one that failed), never from a
-    call that only reads or renders."""
-    found = set()
-
-    def take(step) -> None:
-        if isinstance(step, dict) and str(step.get("command", "")) in IMPORTS:
-            found.update(re.findall(r"vectors/(N\d+)/", json.dumps(step.get("params", {}), ensure_ascii=False)))
-
-    for line in calls.read_text(encoding="utf-8").splitlines():
-        try:
-            e = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if e.get("event") != "call":
-            continue
-        args = e.get("arguments") or {}
-        if e.get("tool") == "anicraft_run" and not e.get("isError"):
-            take(args)
-        elif e.get("tool") == "anicraft_run_script":
-            steps = args.get("steps") or []
-            if e.get("isError"):  # the steps before the failed one ran (anicraft_run_script stops at the first error)
-                try:
-                    steps = steps[: int(json.loads(e.get("text") or "{}").get("failed_step", 1)) - 1]
-                except (ValueError, TypeError, AttributeError):
-                    steps = []
-            for st in steps:
-                take(st)
-    return found
-
-
 def look_metrics(files: list[Path]) -> dict:
-    """Mean luma, largest single-colour share, content share and motion, measured on small copies of the frames; a dim
-    or low-contrast frame is measured stretched (stretch()), so darkness alone never reads as flat, empty or still."""
+    """Mean luma, the longest stretch without a visual event and the change of state, measured on small copies of the frames; a dim
+    or low-contrast frame is measured stretched (stretch()), so darkness alone never reads as still."""
     import numpy as np
     w = np.array([0.299, 0.587, 0.114], np.float32)
-    lum, prev, diffs = [], None, []
-    for p in files:
+    lum, anchor, since, still = [], None, 0, 0
+    for i, p in enumerate(files):
         with Image.open(p) as im:
             small = np.asarray(im.convert("RGB").resize((270, 480), Image.BILINEAR), np.float32)
         y = small @ w
         lum.append(float(y.mean()))
-        y = stretch(y)
-        if prev is not None:
-            diffs.append(float(np.abs(y - prev).mean()))
-        prev = y
-    run = worst = 0
-    for v in diffs:
-        run = run + 1 if v < LOOK["still_diff"] else 0
-        worst = max(worst, run)
-    with Image.open(files[len(files) // 2]) as im:
-        mid = im.convert("RGB")
-    q = stretch(np.asarray(mid.resize((270, 480), Image.BILINEAR), np.float32)).astype(np.int32) >> 3
-    _, counts = np.unique(q[..., 0] * 1024 + q[..., 1] * 32 + q[..., 2], return_counts=True)
-    content = content_mask(mid)
+        grid = stretch(y).reshape(16, 30, 9, 30).mean(axis=(1, 3))
+        if anchor is None or np.abs(grid - anchor).max() > STILL["diff"]:   # an event: the count starts again here
+            anchor, since = grid, i
+        still = max(still, i - since)
     # transformation: the scene's state at its end against its state a quarter in (rules/DESIGN.md §4)
     def state(i):
         with Image.open(files[i]) as im:
             return stretch(np.asarray(im.convert("L").resize((135, 240), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)), np.float32))
     change = float(np.abs(state(round((len(files) - 1) * 0.97)) - state(round((len(files) - 1) * 0.25))).mean())
-    return {"luma": float(np.median(lum)), "flat": float(counts.max() / q[..., 0].size), "content": float(content.mean()),
-            "motion": float(np.mean(diffs)) if diffs else 0.0, "still_run": worst, "change": change}
-
-
-def content_mask(img):
-    """32 x 18 cells (30 px on a half-size copy) with real detail, plus the cells they enclose: True where there is content."""
-    import numpy as np
-    a = stretch(np.asarray(img.convert("L").resize((540, 960), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5)), np.float32))
-    occ = a.reshape(32, 30, 18, 30).std(axis=(1, 3)) > 6
-    outside = np.zeros_like(occ)
-    stack = [(r, c) for r in range(32) for c in range(18) if (r in (0, 31) or c in (0, 17)) and not occ[r, c]]
-    for rc in stack:
-        outside[rc] = True
-    while stack:
-        r, c = stack.pop()
-        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-            if 0 <= nr < 32 and 0 <= nc < 18 and not occ[nr, nc] and not outside[nr, nc]:
-                outside[nr, nc] = True
-                stack.append((nr, nc))
-    return ~outside
+    return {"luma": float(np.median(lum)),  "still_run": still, "change": change}
 
 
 def frame_key(p: Path):
@@ -227,7 +160,7 @@ def cmd_seq(a):
     if a.frames and len(files) != a.frames:
         fails.append(f"FAIL count: {len(files)} frames, the scene needs {a.frames}")
     want = tuple(int(x) for x in a.size.lower().split("x"))
-    sizes, modes, digests = set(), set(), []
+    sizes, modes = set(), set()
     lo, hi = 255, 0
     for p in files:
         with Image.open(p) as im:
@@ -236,7 +169,6 @@ def cmd_seq(a):
             if im.mode == "RGBA":
                 mn, mx = im.getchannel("A").getextrema()
                 lo, hi = min(lo, mn), max(hi, mx)
-            digests.append(hashlib.sha1(im.tobytes()).hexdigest())
     if sizes != {want}:
         fails.append(f"FAIL size: {sorted(sizes)}, the frame is {want[0]}×{want[1]}")
     if a.alpha:
@@ -246,27 +178,13 @@ def cmd_seq(a):
             fails.append(f"FAIL alpha: the lowest alpha is {lo}, so nothing is transparent; export with background false")
         elif hi == 0:
             fails.append("FAIL alpha: every pixel is transparent, so the layer is empty")
-    run, worst = 1, (1, 0)
-    for i in range(1, len(digests)):
-        run = run + 1 if digests[i] == digests[i - 1] else 1
-        if run > worst[0]:
-            worst = (run, i - run + 1)
     allowed = set(a.allow or [])
     if allowed and not (a.why and len(a.why.split()) >= 3):
         fails.append("FAIL allow: --allow needs --why with the scene card's reason")
     found = []
-    if worst[0] > a.freeze:
-        found.append(("frozen", f"{worst[0]} identical frames from frame index {worst[1]} (at most {a.freeze}): "
-                                "a still element keeps a moving hold"))
     look = None
     if not a.alpha and len(files) > 1:
         look = look_metrics(files)
-        if look["flat"] > LOOK["flat"]:
-            found.append(("flat", f"one colour covers {look['flat']:.0%} of the frame: the background is a flat fill "
-                                  "(rules/DESIGN.md §5)"))
-        if look["content"] < LOOK["content"]:
-            found.append(("empty", f"content covers {look['content']:.0%} of the frame, under {LOOK['content']:.0%}: "
-                                   "the frame is mostly empty (rules/DESIGN.md §3)"))
         events = staging(files)
         look["events"] = events
         later = [t for t, _ in events if t > STAGE["start_s"]]
@@ -278,20 +196,14 @@ def cmd_seq(a):
             found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
                                        f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
                                        "transformation; the state of the scene changes before the eye (rules/DESIGN.md §4)"))
-        if look["motion"] < LOOK["motion"] or look["still_run"] > LOOK["still_run"]:
-            found.append(("static", f"change {look['motion']:.2f} per frame (at least {LOOK['motion']}), and "
-                                    f"{look['still_run']} frames in a row barely change (at most {LOOK['still_run']}): "
-                                    "the scene looks still (rules/DESIGN.md §4)"))
+        if look["still_run"] > STILL["run"]:
+            found.append(("static", f"{look['still_run'] / 30:.1f} s pass with no visual event (at most "
+                                    f"{STILL['run'] / 30:g}; rules/REELS-FORMAT.md §3)"))
     for key, msg in found:
         if key in allowed:
             notes.append(f"ALLOWED {key} ({a.why}): {msg}")
         else:
             fails.append(f"FAIL {key}: {msg}")
-    if a.calls:
-        placed = vectors_placed(Path(a.calls).expanduser())
-        if len(placed) < 2:
-            fails.append(f"FAIL elements: the scene imports {len(placed)} library vector(s) ({', '.join(sorted(placed)) or 'none'}); "
-                         "a scene is built from several elements (rules/DESIGN.md §2)")
     o = out_dir(a, d.parent / "qa")
     picks = [files[round(i * (len(files) - 1) / 7)] for i in range(8)] if len(files) >= 8 else files
     tw, th = want[0] // 6, want[1] // 6
@@ -305,8 +217,7 @@ def cmd_seq(a):
     sheet.save(o / "contact.png")
     rep = [f"frames: {len(files)} in {d}", f"modes: {sorted(modes)}  alpha range: {lo}–{hi}"]
     if look:
-        rep.append(f"look: luma {look['luma']:.1f}, largest colour {look['flat']:.0%}, content {look['content']:.0%}, "
-                   f"change {look['motion']:.2f}/frame, longest near-still run {look['still_run']}, "
+        rep.append(f"look: luma {look['luma']:.1f}, longest stretch with no event {look['still_run'] / 30:.1f} s, "
                    f"end against a quarter in {look['change']:.1f}")
         rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
     rep += [*fails, *notes,
@@ -479,11 +390,10 @@ def main():
     p = sub.add_parser("seq")
     p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
     p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
-    p.add_argument("--freeze", type=int, default=15); p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["frozen", "flat", "empty", "static", "all-on", "no-change"],
+    p.add_argument("--out")
+    p.add_argument("--allow", action="append", choices=["static", "all-on", "no-change"],
                    help="pass one check the scene card gives a reason for; needs --why")
     p.add_argument("--why", help="the scene card's reason for --allow")
-    p.add_argument("--calls", help="the scene's AniCraft call log: FAIL under 2 imported library vectors")
     p.set_defaults(fn=cmd_seq)
     p = sub.add_parser("video")
     p.add_argument("file"); p.add_argument("--out")

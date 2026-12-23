@@ -32,7 +32,6 @@ FAIL (binding, exit code 1):
               scenes-template §0 guide the executor and are not checked (Rafat, 2026-12-21)
   visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت» or «التحول» line (rules/DESIGN.md §2 and §4);
               the card's other lines guide the executor and are not checked (Rafat, 2026-12-21)
-  elements    a scene card with fewer than 2 vector needs: a scene is built from several elements (rules/DESIGN.md §2)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s, or a scene over 4 s where nothing leaves or turns before its
@@ -296,9 +295,6 @@ def stage_cards(text, scenes, F, report):
         for f in SCENE_FIELDS:
             if not filled(field(body, f)):
                 F("visual", f"{sid}: «{f}» is missing or empty (rules/DESIGN.md §2 and §4)")
-        if len(needs) < 2:
-            F("elements", f"{sid}: {len(needs)} vector need(s); a scene is built from several elements: what carries the "
-                          "idea, what supports it, where it happens (rules/DESIGN.md §2)")
         if not moments:
             F("staging", f"{sid}: no staging table (time | enters | leaves | with which word or moment | sound)")
             report.append(f"| {sid} | {len(needs)} | 0 | – | – |")

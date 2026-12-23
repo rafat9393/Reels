@@ -24,7 +24,7 @@ description: Move parts inside one drawing in an AniCraft reel scene (a scale's 
 - الرسم المختار فيه مجموعات `part-<name>` ودوائر `pivot-<name>` (يُعدّ في VectorCraft إن لم تكن فيه).
 - `vector_rig_check.py ... --split` نجح، وفي `rig/anicraft/` ملف SVG لكل جزء (كل ملف بمقاس لوح الرسم كله، فيه جزؤه وحده بلا دوائر
   المحاور)، و`split.json`: الطبقات من الأسفل إلى الأعلى، ولكل جزء أبوه و`pivot_px` (المحور بالبكسل على لوح الرسم بالمقاس `--size`)
-  و`own_bbox_px` و`own_center_px`.
+  و`own_bbox_px` و`own_center_px`. وما ليس في جزء يُكتب في `static.svg` (`static` في `split.json`).
 
 إن لم يتجزأ الرسم: عُد إلى VectorCraft وافصله، لا تقصّه في AniCraft ولا بأداة أخرى.
 
@@ -34,7 +34,7 @@ description: Move parts inside one drawing in an AniCraft reel scene (a scale's 
 
 1. **الموضع والحجم**: مركز الرسم على الإطار (X، Y) ومقياسه s. لوح الرسم W×H من `split.json` (`stage`). مركز كل
    ملف جزء هو مركز الرسم، لأن كل ملف بمقاس اللوح كله.
-2. **طبقة ورمز لكل جزء**، بترتيب `layers_bottom_to_top`:
+2. **طبقة ورمز لكل جزء**، بترتيب `layers_bottom_to_top`، وتحتها طبقة `static.svg` إن وُجد (ما يُرسم فوق جزء يتحرك يكون جزءًا هو أيضًا):
    - `layer.new {"name": "N03-<part>"}`
    - `file.import_to_library {"path": "<video>/vectors/N03/rig/anicraft/<part>.svg", "name": "N03-<part>"}` يصنع رمزًا رسوميًا.
    - `library.place {"symbol": <id من library.items>, "x": X, "y": Y}`، ثم `element.set_transform {"sx": s, "sy": s}` إن لزم.

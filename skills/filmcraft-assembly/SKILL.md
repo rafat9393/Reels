@@ -25,19 +25,20 @@ filmcraft-cli mcp
 - بلا نافذة افتراضيًا، **ويرفض راية `--headless`**. **لا يحده مجلد بعد**، فكل مسار يُعطى له داخل مجلد الفيديو.
 - الأدوات: `command_list`، و`command_run` (أمر واحد `{id, params}`)، و`command_batch` (أوامر متتالية)، و`doc_inspect`، و`project_inspect`،
   و`sequence_inspect`، و`media_import`، و`render_frame` (إطار PNG عند ثانية).
-- الوقت بالثواني في المعطيات (`seconds`)، أو بإطار (`frame`). الوحدة الداخلية tick: 254,016,000,000 في الثانية.
+- الوقت بإطار (`frame`) أو بالثواني (`seconds`)؛ والمدة كائن: `{"frame": 203}` أو `{"seconds": 6.76}`، لأن الرقم وحده يُقرأ tick (254,016,000,000 في الثانية).
 - إن لم يُربط الخادم في العميل: `tools/mcp_call.py start --name film ... --log <video>/edit/filmcraft-calls.jsonl --images <video>/edit/renders`.
   (`WORKFLOW.md` §3.2).
 
 ## 2. التسلسل والمشاهد
 
 1. `command_run {"id": "file.newSequence", "params": {"name": "<video-id>", "width": 1080, "height": 1920, "fps": 30}}`.
-2. `media_import {"paths": ["<video>/scenes/S01/frames/frame_00001.png"], "image_sequence": true}` لكل مشهد: أول إطار من تسلسله، فيُستورد
+2. `command_run {"id": "prefs.set", "params": {"key": "media.indeterminateTimebase", "value": "30"}}` قبل أول استيراد (الافتراضي 29.97)، ثم
+   `media_import {"paths": ["<video>/scenes/S01/frames/frame_00001.png"], "image_sequence": true}` لكل مشهد: أول إطار من تسلسله، فيُستورد
    التسلسل كله مقطعًا واحدًا. ثم `project_inspect` لمعرفة معرّف كل مقطع ومدته (= إطاراته ÷ 30).
-3. `timeline.place {"item": <id>, "track": "V1", "seconds": <بداية المشهد>, "duration": <مدته>}` للمشاهد بترتيبها، متلاصقة بلا فراغ.
-   بداية كل مشهد = مجموع مدد ما قبله.
+3. `timeline.place {"item": <id>, "track": "V1", "frame": <start_frame>, "duration": {"frame": <frames>}}` للمشاهد بترتيبها، والرقمان من
+   `voice/timings.json`، فتتلاصق بلا فراغ.
 4. `sequence_inspect`: عدد المقاطع = عدد المشاهد، **وترتيبها ترتيب المشاهد** (مصدر كل مقطع `scenes/S<nn>/frames` بالترتيب)، وبداية كل
-   مقطع = بداية مشهده في `voice/timings.json`، ولا فراغ. `media_check.py video` لا يرى ترتيب المقاطع، فهذا الفحص هنا.
+   مقطع = `start_frame` مشهده، ولا فراغ. `media_check.py video` لا يرى ترتيب المقاطع، فهذا الفحص هنا.
 5. احفظ: `file.saveAs {"path": "<video>/edit/reel.fcproj"}`.
 
 ## 3. الانتقالات
@@ -57,12 +58,12 @@ filmcraft-cli mcp
 
 0. **التعليق الصوتي** على مسار وحده من الثانية 0 كما سلّمه رافت، بلا قص ولا تسريع.
 1. الموسيقى على `A1` من الثانية 0، تُقص عند نهاية الريل.
-2. المؤثرات على `A2` (و`A3` إن تداخلت)، كل مؤثر عند بداية المشهد + زمن اللحظة في تسلسل الظهور.
+2. المؤثرات على `A2` (و`A3` إن تداخلت)، كل مؤثر عند بداية المشهد (`start` في `timings.json`) + زمن اللحظة في تسلسل الظهور.
 3. المستويات (`rules/REELS-FORMAT.md` §1). العلوّ النهائي يضبطه إعداد التصدير (§5)، فلا يُرفع مستوى مقطع يدويًا حتى يقصّ.
 
 ## 5. التصدير
 
-1. `export.resolve` بإعداد `"YouTube Shorts 1080×1920"` و`"range": "entire"`: يقول عدد الإطارات قبل الكتابة (= المدة × 30).
+1. `export.resolve` بإعداد `"YouTube Shorts 1080×1920"` و`"range": "entire"`: يقول عدد الإطارات قبل الكتابة (= مجموع `frames`).
 2. `command_run {"id": "file.exportMedia", "params": {"path": "<video>/renders/reel-v1.mp4", "preset": "YouTube Shorts 1080×1920", "range": "entire", "wait": true}}`.
    الإعداد يضبط العلوّ عند −14 LUFS. `warnings` و`offlineMedia` في الرد: أي مقطع غائب يُرسم مكانه بديل، وهذا يمنع التسليم.
 3. `python3 tools/media_check.py video <video>/renders/reel-v1.mp4 --scenes <video>/script/scenes-v<k>.md --timings <video>/voice/timings.json`.

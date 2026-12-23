@@ -28,7 +28,8 @@ cues ending after the audio, a voice outside 60–90 s (rules/REELS-FORMAT.md §
 with --scenes, a scene whose seconds in the scenes file differ from its length in the voice by more than 0.05 s.
 There are no warnings (Rafat, 2026-12-21): line length is held in the script (script_check.py, 12 words at most), and a
 short line is typed within its spoken time (rules/ARABIC-TEXT.md §6).
-Writes <out>/timings.json (lines, and scenes when --scenes is given, with start, end and length in seconds) and
+Writes <out>/timings.json (lines, and scenes when --scenes is given, with start, end and length in seconds, and each
+scene's start_frame and frames at 30 fps, counted from the voice so the scenes meet with no gap and no overlap) and
 <out>/voice-check.txt. Needs ffprobe for the audio length.
 """
 from __future__ import annotations
@@ -208,7 +209,9 @@ def main():
     for k, (sid, st, declared) in enumerate(starts):
         st = 0.0 if k == 0 else st
         en = starts[k + 1][1] if k + 1 < len(starts) else length
-        scenes[sid] = {"start": round(st, 3), "end": round(en, 3), "length": round(en - st, 3)}
+        first = round(st * 30)
+        scenes[sid] = {"start": round(st, 3), "end": round(en, 3), "length": round(en - st, 3),
+                       "start_frame": first, "frames": round(en * 30) - first}
         report.append(f"| {sid} | {st:.2f} | {en:.2f} | {en - st:.2f} | {declared} |")
         try:
             off = abs(float(re.sub(r"[^\d.]", "", declared.translate({c: str(i) for i, c in enumerate(range(0x0660, 0x066A))}))) - (en - st))
