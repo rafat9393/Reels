@@ -1,15 +1,9 @@
 # المرحلة 08: الصوت والمونتاج والتصدير في FilmCraft، ثم حزمة النشر
 
-مدخلها ومخرجها ومعيار إنجازها وبوابتها في جدول `WORKFLOW.md` §3.
-
 - **المهارة (إلزامية):** `skills/filmcraft-assembly/SKILL.md`، ومنها «اقرأ قبل البدء».
-- **الأدوات المطلوبة** (`tools/tools_check.py --stage 08`): FilmCraft بخادم MCP يجيب، وffmpeg وffprobe وnumpy.
-- **التعليق الصوتي**: ملف رافت في `<video>/voice/` على مسار وحده كما هو (`skills/filmcraft-assembly/SKILL.md` §4).
-- **مجلد العمل:** `<video>/edit/` للمشروع والموسيقى (`music/`) والمؤثرات (`sfx/`) وجدولها (`sound.md`)، و`<video>/renders/` للريل وفحصه،
-  و`<video>/publish/` للحزمة.
-- **الخطة والجولات** (`rules/ROUNDS.md` §1): في `edit/notes.md`.
-- **معيار الإنجاز:** `tools/media_check.py video --scenes <جدول المشاهد المعتمد> --timings <video>/voice/timings.json` بلا فشل؛ ولكل لحظة لها
-  صوت في تسلسل الظهور مؤثر في `sound.md` بزمنه؛ وحزمة النشر في حدود §1.
+- **الأدوات المطلوبة:** `tools/tools_check.py --stage 08`.
+- **الخطة والجولات** (`rules/ROUNDS.md`): في `edit/notes.md`.
+- **معيار الإنجاز:** `media_check.py video` بلا فشل؛ ولكل لحظة لها صوت في تسلسل الظهور مؤثر في `sound.md` بزمنه؛ وحزمة النشر في حدود §1.
 - **ملفات الإثبات:** `edit/notes.md`، و`edit/reel.fcproj`، و`edit/filmcraft-calls.jsonl`، و`edit/sound.md`، و`renders/reel-v<k>.mp4`،
   و`renders/qa/video-check.txt` و`contact.png`، و`publish/package-v<k>.md`.
 - **البوابة 8:** «التالي» من رافت يعتمد الريل والحزمة بإصداريهما. التسليم: رابط الملف على Drive، ولوحة لقطاته، ونتيجة الفحص بأرقامها،

@@ -1,42 +1,34 @@
 #!/usr/bin/env python3
-"""Compare candidate raster images (a reference photo cut out, a photo of a real thing the text names) side by side.
+"""Compare candidate raster images (a photo of a real thing the text names) side by side.
 
-Used when a scene needs a real subject that no vector library holds (skills/vector-sourcing/SKILL.md §7). Needs Pillow.
+Used when a scene needs a real subject that no vector library holds (skills/vector-sourcing/SKILL.md §5). Needs Pillow.
 Candidate files and the output stay outside the repository.
 
-  python3 tools/image_candidates.py --size 420 --scale 1.5 --out /path/to/previews/einstein \
+  python3 tools/image_candidates.py --size 420 --surface "#241A3A,#EFE6D8" --out <video>/vectors/N05 \
       cand1.png cand2.png cand3.jpg
 
-  --size     largest on-screen side in px on the 1080×1920 frame
-  --scale    largest scale the element reaches (camera push-in, far z); default 1.0
-  --surface  surfaces to preview on, design-system tokens or #RRGGBB (default dark,light)
+  --size     largest on-screen side in px on the 1080×1920 frame, the closest camera included
+  --surface  the scene's surfaces to preview on, #RRGGBB separated by commas
 
-For each file it measures what the eye misses, and draws every candidate at its real size on the
-real surfaces, plus a 3x zoom of an edge. The measures only flag problems: the choice is made on the
-sheet (skills/vector-sourcing/SKILL.md §7). A watermark or logo cannot be detected reliably here: look for it
-on the sheet and in the full-size file.
+Draws every candidate at its real size on those surfaces, plus a 3x zoom of an edge, and prints what it measured: its
+pixels, whether it is a cut-out, and the brightness gap between its edge and its inside (far from 0: a halo left from the
+old background). The choice is made on the sheet; look there and in the full-size file for a watermark or a logo.
+FAIL (exit 1): a candidate with fewer pixels than the size it is shown at.
 """
 import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-SURFACES = {"dark": "#241A3A", "light": "#EFE6D8", "white": "#FFFFFF"}  # check surfaces; pass the scene's own as #RRGGBB
 LABEL = "#FFFDF9"
 SHEET_BG = "#1A1225"
 
 
-def colour(tok):
-    return SURFACES.get(tok, tok)
-
-
-def measure(path, size, scale):
+def measure(path, size):
     im = Image.open(path)
     r = {"file": str(path), "format": im.format, "mode": im.mode, "px": list(im.size)}
-    need = round(size * scale)
-    r["needed_px"] = need
-    r["resolution_ok"] = max(im.size) >= need
+    r["needed_px"] = size
     has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
     r["has_alpha"] = has_alpha
     im = im.convert("RGBA")
@@ -62,15 +54,7 @@ def measure(path, size, scale):
     mo, _ = mean(near)
     r["fringe_px"] = nf
     r["halo_luma_gap"] = round(mf - mo, 1) if mf is not None and mo is not None else None
-    r["halo_suspect"] = r["halo_luma_gap"] is not None and abs(r["halo_luma_gap"]) > 40
-    flags = []
-    if not r["resolution_ok"]:
-        flags.append(f"too small: {max(im.size)} px, needs {need}")
-    if not r["is_cutout"]:
-        flags.append("not a cut-out (no transparent border)")
-    if r["halo_suspect"]:
-        flags.append(f"halo suspected (edge brightness gap {r['halo_luma_gap']})")
-    r["flags"] = flags
+    r["too_small"] = max(r["trimmed_px"]) < size
     return r, im
 
 
@@ -112,17 +96,18 @@ def sheet(items, size, surfaces, out):
         f = fit(im, box)
         for r_i, tok in enumerate(surfaces):
             y = 60 + r_i * (box + pad)
-            tile = Image.new("RGBA", (box, box), colour(tok))
+            tile = Image.new("RGBA", (box, box), tok)
             tile.alpha_composite(f, ((box - f.width) // 2, (box - f.height) // 2))
             s.paste(tile.convert("RGB"), (x, y))
         y = 60 + len(surfaces) * (box + pad)
-        z = Image.new("RGBA", (box, box), colour(surfaces[0]))
+        z = Image.new("RGBA", (box, box), surfaces[0])
         z.alpha_composite(edge_zoom(im, box))
         s.paste(z.convert("RGB"), (x, y))
         ty = 60 + rows * (box + pad)
         d.text((x, ty), f"{i + 1}. {Path(r['file']).name[:28]}", fill=LABEL, font=font)
         d.text((x, ty + 24), f"{r['px'][0]}x{r['px'][1]}  need {r['needed_px']}", fill=LABEL, font=small)
-        d.text((x, ty + 44), ("FLAG: " + "; ".join(r["flags"]))[:60] if r["flags"] else "no flags", fill="#F6C927" if r["flags"] else "#2BB673", font=small)
+        d.text((x, ty + 44), "FAIL: too small" if r["too_small"] else f"cut-out {r['is_cutout']}, edge gap {r['halo_luma_gap']}",
+               fill="#F6C927" if r["too_small"] else LABEL, font=small)
     s.save(out / "sheet.png")
 
 
@@ -130,19 +115,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+")
     ap.add_argument("--size", type=int, required=True)
-    ap.add_argument("--scale", type=float, default=1.0)
-    ap.add_argument("--surface", default="dark,light")
+    ap.add_argument("--surface", required=True)
     ap.add_argument("--out", required=True)
     o = ap.parse_args()
     out = Path(o.out)
     out.mkdir(parents=True, exist_ok=True)
-    items = [measure(Path(f), o.size, o.scale) for f in o.files]
+    items = [measure(Path(f), o.size) for f in o.files]
     for i, (r, _) in enumerate(items, 1):
         print(f"{i}. {r['file']}: {r['px'][0]}x{r['px'][1]} {r['mode']}, cut-out {r['is_cutout']}, "
-              f"halo gap {r['halo_luma_gap']}" + (" | " + "; ".join(r["flags"]) if r["flags"] else ""))
+              f"edge gap {r['halo_luma_gap']}" + (f"  FAIL too small: {max(r['trimmed_px'])} px, needs {o.size}" if r["too_small"] else ""))
     (out / "report.json").write_text(json.dumps([r for r, _ in items], ensure_ascii=False, indent=2), encoding="utf8")
     sheet(items, o.size, [t.strip() for t in o.surface.split(",")], out)
-    print(f"sheet: {out / 'sheet.png'}  (check watermarks and logos by eye; skills/vector-sourcing/SKILL.md §7)")
+    print(f"sheet: {out / 'sheet.png'}")
+    raise SystemExit(1 if any(r["too_small"] for r, _ in items) else 0)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Draw four genuinely different looks for a reel on one board, from the reel's own art, before any animation.
 
-Rafat's idea (2026-12-19): instead of slow trial animations, one still board with four looks; the executor picks the
-strongest, writes why, and animates only the winner (rules/DESIGN.md §8). Since 2026-12-21 the four looks are four
-executions of the reel's one approved visual system (stage 02): the same idea and world, rendered with different light,
-colour, texture, depth, camera distance and background. The looks are built from the vectors picked
-in stages 03-04 and the text cards of stage 05, so the winner can be produced as it looks. No AI-generated picture, and no
-preset: every colour, light, position and size is written by the executor in the spec.
+Four executions of the reel's one approved visual system on one moment of the model scene (stages/05-style/STAGE.md §2),
+built from the approved drawings and text cards, so the winner can be produced as it looks. Every colour, light,
+position and size is written by the executor in the spec.
 
   python3 tools/style_board.py draw --spec <video>/style/board-v1.json --out <video>/style/v1
   python3 tools/style_board.py pick --board <video>/style/v1/board.json --choose 3 \
@@ -27,6 +24,7 @@ The spec (JSON), paths relative to the spec's folder or absolute:
                                      to the drawing itself in VectorCraft with recolor.apply),
                     "crosses": "why"  (only for an element that leaves the safe area on purpose: atmosphere,
                                      or a hero that bleeds off the frame while its meaningful part stays inside)}, ...],
+                   (a photo of a real subject goes in the same way, its PNG under "svg")
       "text": [{"png": "../text/v1/g1/L00-01.png", "x": 540, "y": 440}, ...],
       "ink": "#..", "accent": "#.."},
      ...]}
@@ -45,16 +43,14 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import backgrounds  # noqa: E402
-from text_contrast import hexc, rgb, worst  # noqa: E402
+from frame import CONTRAST, H, SAFE, W, draw_safe, in_repo, letters_mask, rgb  # noqa: E402
+from text_contrast import worst  # noqa: E402
 from vectors import render_frame, render_svg  # noqa: E402
-
-REPO = HERE.parent
-W, H = 1080, 1920
 
 
 def resolve(base: Path, p: str) -> Path:
@@ -68,9 +64,6 @@ def fill(im: Image.Image) -> Image.Image:
     im = im.convert("RGBA").resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
     x0, y0 = (im.width - W) // 2, (im.height - H) // 2
     return im.crop((x0, y0, x0 + W, y0 + H))
-
-
-SAFE = (150, 220, 930, 1480)  # rules/REELS-FORMAT.md §2 (Rafat, 2026-12-21: both side margins, the button column flips with the app language)
 
 
 def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Image.Image, Image.Image, list]:
@@ -117,9 +110,7 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
         card = Image.open(resolve(base, tx["png"])).convert("RGBA")
         x0, y0 = int(tx["x"] - card.width / 2), int(tx["y"] - card.height / 2)
         fr.alpha_composite(card, (x0, y0))
-        mask = Image.new("L", (W, H), 0)
-        mask.paste(card.getchannel("A").point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(13)), (x0, y0))
-        boxes.append(mask)
+        boxes.append(letters_mask(card, x0, y0))
     return plain, fr, boxes
 
 
@@ -140,7 +131,7 @@ def cmd_draw(a):
     spec_path = Path(a.spec).expanduser()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     out = Path(a.out).expanduser()
-    if out.resolve().is_relative_to(REPO.resolve()):
+    if in_repo(out):
         sys.exit("style_board: the output stays outside the repository (WORKFLOW.md §2)")
     out.mkdir(parents=True, exist_ok=True)
     looks = spec.get("looks", [])
@@ -160,7 +151,7 @@ def cmd_draw(a):
             for label in ("ink", "accent"):
                 c = min(worst(plain, None, rgb(look[label]), b)[0] for b in boxes)
                 row[f"{label}_contrast"] = round(c, 2)
-                if c < 4.5:
+                if c < CONTRAST:
                     row["fails"].append(f"{label} {look[label]} contrast {c:.2f}:1")
         for f in row["fails"]:
             fails.append(f"FAIL look {i} ({row['name']}): {f}")
@@ -185,13 +176,13 @@ def cmd_draw(a):
     for k, row in enumerate(rows):
         x0 = pad + k * (tw + pad)
         im = Image.open(out / row["file"]).convert("RGB").resize((tw, th), Image.LANCZOS)
-        ImageDraw.Draw(im).rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#9A93A6")
+        draw_safe(im, colour="#9A93A6")
         board.paste(im, (x0, pad))
         d.text((x0, pad + th + 8), f"{row['n']}  {row['name']}"[:34], fill="#F6C927", font=font)
         d.text((x0, pad + th + 34), ("FAIL: " + "; ".join(row["fails"]))[:40] if row["fails"] else "passes the guards",
                fill="#FF7A7A" if row["fails"] else "#8FD694", font=font)
     board.save(out / "board.png")
-    meta = {"topic": spec.get("topic", spec.get("book", "")), "scene": spec.get("scene", ""), "spec": str(spec_path), "looks": rows,
+    meta = {"topic": spec.get("topic", ""), "scene": spec.get("scene", ""), "spec": str(spec_path), "looks": rows,
             "fails": fails}
     (out / "board.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for row in rows:

@@ -9,7 +9,8 @@
 #
 # Sources (official only, each checked before use):
 #   VectorCraft, AniCraft and FilmCraft: GitHub releases of storytold/<app>, the Linux tar.gz, checked against the release's
-#   Cairo and Readex Pro: google/fonts at the pinned commit, checked against the hashes in rules/ARABIC-TEXT.md §2.
+#   SHA256SUMS.txt.
+#   Cairo and Readex Pro: google/fonts at the pinned commit, checked against the hashes below.
 #   Pillow, cairosvg and numpy (PyPI) in a venv; ffmpeg/ffprobe from the system package manager.
 #   Vector libraries: tools/vectors.py fetch-libs (git, sparse, the commits pinned in tools/libraries.json).
 # A step that fails is reported as missing, and the stages that need that tool stop (WORKFLOW.md §3.1).
@@ -21,7 +22,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 CHECK_ONLY=0
 [ "${1:-}" = "--check" ] && CHECK_ONLY=1
 
-# Pinned versions (project/STATUS.md). Change them here only, with a line in STATUS.md.
+# Pinned versions: the one place that sets them.
 VECTORCRAFT_VERSION="${VECTORCRAFT_VERSION:-0.26.0}"
 ANICRAFT_VERSION="${ANICRAFT_VERSION:-0.3.0}"
 FILMCRAFT_VERSION="${FILMCRAFT_VERSION:-0.21.1}"
@@ -85,7 +86,7 @@ install_font() {  # repo-path file sha
   local raw="https://raw.githubusercontent.com/google/fonts/$FONTS_COMMIT"
   if ! fetch "$raw/$enc" "$T/fonts/$file.part"; then say "FAILED  font $file: download failed"; return 1; fi
   if [ "$(sha256sum "$T/fonts/$file.part" | cut -d' ' -f1)" != "$sha" ]; then
-    rm -f "$T/fonts/$file.part"; say "FAILED  font $file: sha256 differs from rules/ARABIC-TEXT.md §2"; return 1
+    rm -f "$T/fonts/$file.part"; say "FAILED  font $file: sha256 differs from the pinned one"; return 1
   fi
   mv "$T/fonts/$file.part" "$T/fonts/$file"
   say "ok      font $file installed (sha256 checked)"
@@ -117,7 +118,7 @@ else
 fi
 [ -x "$PY" ] || PY=python3
 
-# ffmpeg from the system (needed by stages 06-08)
+# ffmpeg from the system (needed by stages 02 and 06-08)
 if command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; then
   say "ok      $(ffmpeg -version | head -1)"
 else

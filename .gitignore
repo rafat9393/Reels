@@ -11,6 +11,7 @@
 *.aac
 *.m4a
 *.flac
+*.vectorcraft
 *.anicraft
 *.fcproj
 node_modules/

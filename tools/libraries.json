@@ -1,10 +1,10 @@
 {
-  "_note": "Open vector libraries searched by tools/vectors.py. Local libraries are fetched once (git, sparse, pinned commit) into <root>/library-src/<name>. Online sources are used only when the executor's network reaches them. Commits pinned 2026-12-19.",
+  "_note": "Open icon libraries searched by tools/vectors.py. Local libraries are fetched once (git, sparse, pinned commit) into <root>/library-src/<name>. Online sources are used only when the executor's network reaches them.",
   "local": {
     "fluent-emoji": {
       "repo": "https://github.com/microsoft/fluentui-emoji",
       "commit": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc",
-      "kind": "colour illustration (objects, people, nature, symbols)",
+      "kind": "colour emoji: objects, people, nature, symbols",
       "styles": ["Flat", "Color"],
       "sparse": ["/assets/**/metadata.json", "/assets/**/Flat/*.svg", "/assets/**/Color/*.svg"]
     },
@@ -39,14 +39,14 @@
     "noto-emoji": {
       "repo": "https://github.com/googlefonts/noto-emoji",
       "commit": "3f09871afd5de7289104b2feb6192f5c196af32a",
-      "kind": "colour illustration (emoji: objects, people, nature, symbols)",
+      "kind": "colour emoji: objects, people, nature, symbols",
       "styles": ["colour"],
       "sparse": ["/2D/svg/*.svg"]
     },
     "twemoji": {
       "repo": "https://github.com/jdecked/twemoji",
       "commit": "b6b55fef1e8636b540a6d016a4729ca8cdf2e60b",
-      "kind": "colour illustration (emoji, flat style)",
+      "kind": "flat colour emoji",
       "styles": ["colour"],
       "sparse": ["/assets/svg/*.svg"]
     },

@@ -27,39 +27,10 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter
 
-
-def lum(c) -> float:
-    def ch(v):
-        v = v / 255
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    r, g, b = (ch(float(x)) for x in c[:3])
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def contrast(a, b) -> float:
-    la, lb = sorted((lum(a), lum(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-
-def rgb(h: str) -> tuple[int, int, int]:
-    h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-
-
-def hexc(c) -> str:
-    return "#%02X%02X%02X" % tuple(int(round(v)) for v in c[:3])
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from frame import CONTRAST, H, W, hexc, letters_mask, lum, rgb  # noqa: E402
 
 STROKE_BLUR = 1.5   # px at 1080×1920: the thinnest stroke of the smallest text size is about 4–5 px
-
-
-def card_mask(card_path, at, size=(1080, 1920)):
-    """The letters of a text card placed with its centre at (x, y), widened by 6 px: where a reader's eye needs contrast."""
-    card = Image.open(Path(card_path).expanduser()).convert("RGBA")
-    x0, y0 = int(at[0] - card.width / 2), int(at[1] - card.height / 2)
-    mask = Image.new("L", size, 0)
-    mask.paste(card.getchannel("A").point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(13)), (x0, y0))
-    return mask
 
 
 def worst(im: Image.Image, box, colour, mask: Image.Image | None = None) -> tuple[float, tuple]:
@@ -94,7 +65,7 @@ def main():
     ap.add_argument("--card", action="append", help="a text card PNG and its centre on the frame: path@x,y (repeatable)")
     a = ap.parse_args()
     im = Image.open(Path(a.frame).expanduser())
-    if im.size != (1080, 1920):
+    if im.size != (W, H):
         sys.exit(f"text_contrast: the frame is {im.size[0]}×{im.size[1]}, a reel frame is 1080×1920")
     box = tuple(int(v) for v in a.box.split(","))
     mask = None
@@ -104,14 +75,16 @@ def main():
             path, _, at = spec.rpartition("@")
             if not path or not re.fullmatch(r"-?\d+,-?\d+", at):
                 sys.exit(f"text_contrast: --card is path@x,y, not {spec!r}")
-            mask = ImageChops.lighter(mask, card_mask(path, tuple(int(v) for v in at.split(","))))
+            card = Image.open(Path(path).expanduser()).convert("RGBA")
+            x, y = (int(v) for v in at.split(","))
+            mask = ImageChops.lighter(mask, letters_mask(card, int(x - card.width / 2), int(y - card.height / 2)))
     fails, against = [], []
     for label, col in (("ink", a.ink), ("accent", a.accent)):
         c, px = worst(im, box, rgb(col), mask)
         against.append((c, px))
         line = f"{label} {col}: worst {c:.2f}:1 against {hexc(px)}"
         print(line)
-        if c < 4.5:
+        if c < CONTRAST:
             fails.append("FAIL contrast: " + line + ", under 4.5:1")
     print(f"text_cards.py --surface {hexc(min(against)[1])}")
     print("\n".join(fails) or "Result: PASS")

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Read Rafat's voice-over (his own recording of the approved script) and his text-timing file, match every timed cue to
 a script line, and work out when each line and each scene starts and ends (stage 02, stages/02-scenes/STAGE.md §0).
-Rafat records right after gate 1 (his decision, 2026-12-22), so the scenes are planned on his real timings.
 
   # start of stage 02, before the scenes: the lines' times
   python3 tools/voice_check.py --script <video>/script/script-v2.md --audio <video>/voice/voice.wav \
@@ -26,8 +25,6 @@ FAIL (exit 1): a script line with no cue, more or fewer cues than lines when cue
 less than a third with its line, a cue ending before it starts, cues out of order or overlapping by more than 0.1 s,
 cues ending after the audio, a voice outside 60–90 s (rules/REELS-FORMAT.md §1), an audio file ffprobe cannot read;
 with --scenes, a scene whose seconds in the scenes file differ from its length in the voice by more than 0.05 s.
-There are no warnings (Rafat, 2026-12-21): line length is held in the script (script_check.py, 12 words at most), and a
-short line is typed within its spoken time (rules/ARABIC-TEXT.md §6).
 Writes <out>/timings.json (lines, and scenes when --scenes is given, with start, end and length in seconds, and each
 scene's start_frame and frames at 30 fps, counted from the voice so the scenes meet with no gap and no overlap) and
 <out>/voice-check.txt. Needs ffprobe for the audio length.
@@ -45,9 +42,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from script_check import ID_LINE, ID_SCENE, cells, count_words, expand, parse_script, words  # noqa: E402
+from script_check import ID_LINE, ID_SCENE, VIDEO_MAX, VIDEO_MIN, cells, expand, parse_script, western, words  # noqa: E402
 
-VIDEO_MIN, VIDEO_MAX = 60, 90
 HEAD = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id", "start": "start", "البداية": "start", "from": "start",
         "end": "end", "النهاية": "end", "to": "end", "text": "text", "النص": "text"}
 
@@ -214,7 +210,7 @@ def main():
                        "start_frame": first, "frames": round(en * 30) - first}
         report.append(f"| {sid} | {st:.2f} | {en:.2f} | {en - st:.2f} | {declared} |")
         try:
-            off = abs(float(re.sub(r"[^\d.]", "", declared.translate({c: str(i) for i, c in enumerate(range(0x0660, 0x066A))}))) - (en - st))
+            off = abs(float(re.sub(r"[^\d.]", "", western(declared))) - (en - st))
         except ValueError:
             off = None
         if off is None or off > 0.05:

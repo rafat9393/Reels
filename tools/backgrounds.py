@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """An optional helper that draws background layers for a scene, from colours and choices the scene's design makes.
 
-Nothing here is a preset: the executor designs each scene's background from its meaning (rules/DESIGN.md §5) and may
-build it any other way (in AniCraft itself, from a library illustration or a photo, from shapes). This tool is
-for when a lit gradient with depth is the idea; every colour and amount comes from the command line.
+For a wide smooth gradient, which bands after H.264 unless it carries grain (rules/DESIGN.md §5), and for a light, a
+floor shadow or drifting dots under a drawing. Every colour and amount comes from the command line.
 
   python3 tools/backgrounds.py --out <video>/scenes/S01/bg --top "#2B1A55" --bottom "#0E0A24" \
       [--angle 0] [--glow "#9A6BFF" --glow-at 540,900 --glow-radius 780 --glow-strength 0.6] \
@@ -32,10 +31,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from text_contrast import hexc, rgb, worst  # noqa: E402
-
-REPO = Path(__file__).resolve().parent.parent
-W, H = 1080, 1920
+from frame import CONTRAST, H, W, draw_safe, hexc, in_repo, rgb  # noqa: E402
+from text_contrast import worst  # noqa: E402
 
 
 def layers(top: str, bottom: str, angle: float = 0.0, glow: str | None = None, glow_at=(540.0, 960.0),
@@ -118,7 +115,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     out = Path(a.out).expanduser()
-    if out.resolve().is_relative_to(REPO.resolve()):
+    if in_repo(out):
         sys.exit("backgrounds: the output stays outside the repository (WORKFLOW.md §2)")
     out.mkdir(parents=True, exist_ok=True)
     lay = layers(a.top, a.bottom, a.angle, a.glow, tuple(float(v) for v in a.glow_at.split(",")), a.glow_radius,
@@ -139,11 +136,11 @@ def main():
         for label, col in (("ink", a.ink), ("accent", a.accent)):
             c, px = worst(frame, box, rgb(col))
             meta[f"{label}_worst_contrast"] = [round(c, 2), hexc(px)]
-            if c < 4.5:
+            if c < CONTRAST:
                 fails.append(f"FAIL contrast: {label} {col} is {c:.2f}:1 against {hexc(px)} in the text box")
     (out / "bg.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     pv = frame_of(lay).convert("RGB").resize((W // 3, H // 3), Image.LANCZOS)
-    ImageDraw.Draw(pv).rectangle([150 // 3, 220 // 3, 930 // 3, 1480 // 3], outline="#FFFFFF")
+    draw_safe(pv, colour="#FFFFFF")
     pv.save(out / "preview.png")
     print(f"layers: {', '.join(made)} in {out} at {bw}×{bh}")
     print("\n".join(fails) or "Result: PASS")

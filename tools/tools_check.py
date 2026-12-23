@@ -5,9 +5,9 @@
     python3 tools/tools_check.py --stage 06           # only the tools stage 06 needs
     python3 tools/tools_check.py --root ~/reels       # where tools/install_tools.sh put them
 
-Each check is a real call, never a guess: AniCraft's and FilmCraft's MCP servers are started and answer initialize and
-tools/list through tools/mcp_call.py (--headless only for VectorCraft; AniCraft and FilmCraft reject it); Pillow shapes Arabic with libraqm; an SVG is rendered; each font is hashed against
-rules/ARABIC-TEXT.md §2; the vector libraries are counted; ffmpeg and ffprobe print their versions.
+Each check is a real call, never a guess: the three Craft MCP servers are started and answer initialize and tools/list
+through tools/mcp_call.py; Pillow shapes Arabic with libraqm; an SVG is rendered; each font matches its pinned sha256; the
+vector libraries are counted; ffmpeg and ffprobe print their versions.
 Exit code 0 when every checked tool is there, 1 otherwise: a stage whose tool is missing stops.
 """
 from __future__ import annotations
@@ -27,9 +27,10 @@ HERE = Path(__file__).resolve().parent
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
 STAGES = {"01": ["python", "git"], "02": ["python", "ffmpeg"], "03": ["python", "svg", "pillow", "libraries", "git"],
-          "04": ["vectorcraft", "python", "svg", "pillow"], "05": ["pillow", "fonts", "svg", "numpy"],
-          "06": ["anicraft", "pillow", "svg", "numpy", "ffmpeg"], "07": ["anicraft", "pillow", "svg", "numpy", "ffmpeg"],
-          "08": ["filmcraft", "ffmpeg", "numpy"]}
+          "04": ["vectorcraft", "python", "svg", "pillow"], "05": ["python", "pillow", "fonts", "svg", "numpy"],
+          "06": ["anicraft", "python", "pillow", "fonts", "svg", "numpy", "ffmpeg"],
+          "07": ["anicraft", "python", "pillow", "fonts", "svg", "numpy", "ffmpeg"],
+          "08": ["filmcraft", "python", "pillow", "numpy", "ffmpeg"]}
 ORDER = ["python", "git", "pillow", "numpy", "svg", "fonts", "libraries", "vectorcraft", "anicraft", "filmcraft", "ffmpeg"]
 
 
@@ -67,7 +68,7 @@ def check(tool, root):
         if not features.check("raqm"):
             return False, f"Pillow {__version__} without libraqm: Arabic would be unjoined"
         return True, f"Pillow {__version__} with raqm {features.version('raqm')}"
-    if tool == "numpy":  # tools/backgrounds.py, and the look and cut checks of tools/media_check.py
+    if tool == "numpy":
         try:
             import numpy  # type: ignore
         except ImportError:
@@ -93,7 +94,7 @@ def check(tool, root):
             if not p.is_file():
                 return False, f"missing {p}"
             if hashlib.sha256(p.read_bytes()).hexdigest() != sha:
-                return False, f"{name}: sha256 differs from rules/ARABIC-TEXT.md §2"
+                return False, f"{name}: sha256 differs from the pinned font (tools/install_tools.sh)"
             rows.append(name.split("[")[0])
         return True, f"{', '.join(rows)} in {d}, sha256 match"
     if tool == "libraries":

@@ -5,16 +5,13 @@ description: Assemble the reel in FilmCraft over MCP: a 1080×1920 30 fps sequen
 
 # التجميع والموسيقى والتصدير في FilmCraft (المرحلة 08)
 
-FilmCraft محرر فيديو، وكل ما فيه أمر يصل إليه الوكيل عبر MCP. هنا تُجمع المشاهد ويُقطع بينها، وتوضع الموسيقى والمؤثرات، ويُصدَّر الريل.
-
-الأوامر من وثائق FilmCraft 0.21.1 (`README.md` و`docs/agents.md` و`docs/architecture.md`)، ولم تُشغَّل بعد في هذا المشروع. قبل أول نداء:
-`command_list {"filter": "sequence"}` ثم `transition` ثم `export` (لا تستدعه بلا مرشح)، وما يعيده الإصدار المثبت يغلب ما هنا، وما خالفه
-يُكتب في ملف الحالة، قسم «ما خالف المهارات».
+هنا تُجمع المشاهد ويُقطع بينها، وتوضع الموسيقى والمؤثرات، ويُصدَّر الريل. الأوامر من وثائق FilmCraft 0.21.1. قبل أول نداء:
+`command_list {"filter": "sequence"}` ثم `transition` ثم `export` (لا تستدعه بلا مرشح)، وما خالف ما هنا يُكتب (`WORKFLOW.md` §3.2).
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
 - `stages/08-filmcraft/STAGE.md`، و`WORKFLOW.md` §3.1 و§3.2، و`rules/REELS-FORMAT.md` كله.
-- جدول المشاهد المعتمد، وتقارير `media_check.py seq` لكل مشهد.
+- المشاهد المعتمدة (`script/scenes-v<k>.md`)، و`voice/timings.json`، وتقارير `media_check.py seq` لكل مشهد.
 
 ## 1. الخادم
 
@@ -36,7 +33,7 @@ filmcraft-cli mcp
    `media_import {"paths": ["<video>/scenes/S01/frames/frame_00001.png"], "image_sequence": true}` لكل مشهد: أول إطار من تسلسله، فيُستورد
    التسلسل كله مقطعًا واحدًا. ثم `project_inspect` لمعرفة معرّف كل مقطع ومدته (= إطاراته ÷ 30).
 3. `timeline.place {"item": <id>, "track": "V1", "frame": <start_frame>, "duration": {"frame": <frames>}}` للمشاهد بترتيبها، والرقمان من
-   `voice/timings.json`، فتتلاصق بلا فراغ.
+   `voice/timings.json`، فتتلاصق بلا فراغ. لا تُسرَّع ولا تُبطَّأ.
 4. `sequence_inspect`: عدد المقاطع = عدد المشاهد، **وترتيبها ترتيب المشاهد** (مصدر كل مقطع `scenes/S<nn>/frames` بالترتيب)، وبداية كل
    مقطع = `start_frame` مشهده، ولا فراغ. `media_check.py video` لا يرى ترتيب المقاطع، فهذا الفحص هنا.
 5. احفظ: `file.saveAs {"path": "<video>/edit/reel.fcproj"}`.
@@ -44,32 +41,26 @@ filmcraft-cli mcp
 ## 3. الانتقالات
 
 - القطع افتراضي (`rules/REELS-FORMAT.md` §3). الذوبان بـ`command_list {"filter": "transition"}` (و`sequence.setTransition` لتعديل انتقال قائم).
-- FilmCraft لا يتحقق من إطارات زائدة خلف القطع (`crates/edit/src/transitions.rs`)، والمشاهد مصدّرة بطولها بالضبط: فالذوبان يأخذ من آخر
+- FilmCraft لا يتحقق من إطارات زائدة خلف القطع، والمشاهد مصدّرة بطولها بالضبط: فالذوبان يأخذ من آخر
   إطارات السابق وأول إطارات التالي أنفسها، ولا يغيّر مدة مشهد. افحصه بـ`render_frame` عند منتصفه.
 
 ## 4. الموسيقى والمؤثرات الصوتية [ملزم]
 
-قرار رافت (2026-12-20): للريل موسيقى ومؤثرات صوتية، ومصدرها يقرره المنفذ لكل صوت، بلا مصدر محدد. وكل ريل بتعليق رافت الصوتي (`voice/`).
+للريل موسيقى ومؤثرات صوتية، ومصدرها يقرره المنفذ لكل صوت (رافت، 2026-12-20).
 
 - الموسيقى في `edit/music/`، والمؤثرات في `edit/sfx/` باسم المشهد واللحظة (`S02-1.6-in.wav`)، لكل لحظة لها «الصوت» في «تسلسل الظهور».
 - `edit/sound.md` جدول واحد: الملف، ومن أين جاء، والمشهد واللحظة وزمنها في الريل، والمستوى.
 
-**الوضع في FilmCraft** (الأوامر من `command_list {"filter": "audio"}` و`"gain"` و`"fade"`؛ لم تُجرَّب بعد):
+**الوضع في FilmCraft** (الأوامر من `command_list {"filter": "audio"}` و`"gain"` و`"fade"`):
 
-0. **التعليق الصوتي** على مسار وحده من الثانية 0 كما سلّمه رافت، بلا قص ولا تسريع.
-1. الموسيقى على `A1` من الثانية 0، تُقص عند نهاية الريل.
-2. المؤثرات على `A2` (و`A3` إن تداخلت)، كل مؤثر عند بداية المشهد (`start` في `timings.json`) + زمن اللحظة في تسلسل الظهور.
-3. المستويات (`rules/REELS-FORMAT.md` §1). العلوّ النهائي يضبطه إعداد التصدير (§5)، فلا يُرفع مستوى مقطع يدويًا حتى يقصّ.
+1. **التعليق الصوتي** على مسار وحده من الثانية 0 كما سلّمه رافت، بلا قص ولا تسريع.
+2. الموسيقى على `A1` من الثانية 0، تُقص عند نهاية الريل.
+3. المؤثرات على `A2` (و`A3` إن تداخلت)، كل مؤثر عند بداية المشهد (`start` في `timings.json`) + زمن اللحظة في تسلسل الظهور.
+4. المستويات (`rules/REELS-FORMAT.md` §1). العلوّ النهائي يضبطه إعداد التصدير (§5)، فلا يُرفع مستوى مقطع يدويًا حتى يقصّ.
 
 ## 5. التصدير
 
 1. `export.resolve` بإعداد `"YouTube Shorts 1080×1920"` و`"range": "entire"`: يقول عدد الإطارات قبل الكتابة (= مجموع `frames`).
 2. `command_run {"id": "file.exportMedia", "params": {"path": "<video>/renders/reel-v1.mp4", "preset": "YouTube Shorts 1080×1920", "range": "entire", "wait": true}}`.
    الإعداد يضبط العلوّ عند −14 LUFS. `warnings` و`offlineMedia` في الرد: أي مقطع غائب يُرسم مكانه بديل، وهذا يمنع التسليم.
-3. `python3 tools/media_check.py video <video>/renders/reel-v1.mp4 --scenes <video>/script/scenes-v<k>.md --timings <video>/voice/timings.json`.
-
-## 7. ما لا تفعله
-
-- لا تكتب نصًا عربيًا بأداة النص في FilmCraft: عناوينه العربية معطوبة (`rules/ARABIC-TEXT.md` §1).
-- لا تجمّع بـffmpeg إن تعذّر FilmCraft (`WORKFLOW.md` §3.1). ffmpeg هنا للفحص وحده.
-- لا تغيّر مدة مشهد بالتسريع أو الإبطاء.
+3. `python3 tools/media_check.py video <video>/renders/reel-v1.mp4 --timings <video>/voice/timings.json`.
