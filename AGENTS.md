@@ -12,7 +12,8 @@
 | النص العربي على الشاشة | `rules/ARABIC-TEXT.md` |
 | التصميم وحدود فشله | `rules/DESIGN.md` |
 | اختيار الأيقونات والصور الحقيقية | `skills/vector-sourcing/SKILL.md` |
-| رسم المشاهد وتعديل الأيقونات في VectorCraft | `skills/vectorcraft-editing/SKILL.md` |
+| فكرة المشهد وتكوينه ورسمه | `skills/illustration/SKILL.md` |
+| أوامر VectorCraft: الرسم وتعديل الأيقونات | `skills/vectorcraft-editing/SKILL.md` |
 | التحريك في AniCraft | `skills/anicraft-reels/SKILL.md`، و`skills/anicraft-parts/SKILL.md` لأجزاء رسم |
 | التجميع والتصدير في FilmCraft | `skills/filmcraft-assembly/SKILL.md` |
 | الجولات ودليل البوابة | `rules/ROUNDS.md` |

@@ -19,7 +19,7 @@
 
 ## 1. البطاقة
 
-- **المهارة (إلزامية):** `skills/script-and-scenes/SKILL.md` بأقسام المرحلة 02 في §0.
+- **المهارة (إلزامية):** `skills/script-and-scenes/SKILL.md` بأقسام المرحلة 02 في §0، ومعها `skills/illustration/SKILL.md` §1 و§2.
 - **القالب:** `stages/02-scenes/scenes-template.md`.
 - **أداة الفحص:** `tools/voice_check.py` (§0)، و`tools/script_check.py --scenes` (`skills/script-and-scenes/SKILL.md` §2.2).
 - **الخطة والجولات** (`rules/ROUNDS.md` §1): الخطة في رأس `scenes-v<k>.md`؛ وكل مشهد يُقارن بمرجعه وبالاسكربت المعتمد.

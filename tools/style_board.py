@@ -20,7 +20,8 @@ The spec (JSON), paths relative to the spec's folder or absolute:
                      "particles": 30, "particle_colour": "#.."}            (tools/backgrounds.py layers)
                   or {"image": "path.png"}  (any picture or AniCraft render, filled to 1080×1920)
                   or {"colour": "#.."},
-      "elements": [{"svg": "../vectors/N01/chosen.svg", "x": 540, "y": 900, "size": 760, "rotate": 0,
+      "elements": [{"svg": "../vectors/N01/chosen.svg"}  (a scene's drawing, whole on its artboard: no x, y or size),
+                   {"svg": "../vectors/N05/chosen.svg", "x": 540, "y": 900, "size": 240, "rotate": 0,
                     "ink": "#.."  (colour for currentColor icons), "opacity": 1,
                     "recolour": {"#old": "#new"}  (a drawing's own colours in this look; the winner's map is then applied
                                      to the drawing itself in VectorCraft with recolor.apply),
@@ -50,7 +51,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import backgrounds  # noqa: E402
 from text_contrast import hexc, rgb, worst  # noqa: E402
-from vectors import render_svg  # noqa: E402
+from vectors import render_frame, render_svg  # noqa: E402
 
 REPO = HERE.parent
 W, H = 1080, 1920
@@ -92,6 +93,12 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
                                  bg.get("seed", 1))
         fr = backgrounds.frame_of(lay)
     for el in look.get("elements", []):
+        if "size" not in el:   # the scene's own drawing: the artboard is the frame
+            im = render_frame(resolve(base, el["svg"]), el.get("recolour"))
+            if el.get("opacity", 1) < 1:
+                im.putalpha(im.getchannel("A").point(lambda v, o=el["opacity"]: int(v * o)))
+            fr.alpha_composite(im)
+            continue
         im = render_svg(resolve(base, el["svg"]), int(el["size"]), el.get("ink"), el.get("recolour"))
         if el.get("rotate"):
             im = im.rotate(el["rotate"], Image.BICUBIC, expand=True)
