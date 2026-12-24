@@ -42,6 +42,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record  # noqa: E402
 from script_check import ID_LINE, ID_SCENE, VIDEO_MAX, VIDEO_MIN, cells, expand, parse_script, western, words  # noqa: E402
 
 HEAD = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id", "start": "start", "البداية": "start", "from": "start",
@@ -138,6 +139,11 @@ def main():
     ap.add_argument("--script", required=True); ap.add_argument("--scenes", help="the scenes file: each scene's length from the voice, against its seconds there")
     ap.add_argument("--audio", required=True); ap.add_argument("--timings", required=True); ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    with record.timed(a.script, "voice_check.py" + (" --scenes" if a.scenes else "")):
+        check(a)
+
+
+def check(a):
     fails, report = [], []
     F = lambda m: fails.append("FAIL " + m)
 

@@ -464,6 +464,7 @@ def main() -> int:
             return show(a)
         if a.cmd == "start":
             sock, meta = paths(a)
+            record.video_root(Path(a.log))
             sock.parent.mkdir(parents=True, exist_ok=True)
             if sock.exists():
                 try:
@@ -481,13 +482,16 @@ def main() -> int:
                     return 0
             argv = [sys.executable, os.path.abspath(__file__), "_serve"] + sys.argv[2:]
             errlog = open(sock.parent / f"{a.name}.serve.log", "ab")
-            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog, start_new_session=True)
+            behind = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog, start_new_session=True)
             for _ in range(int(a.timeout * 10)):
                 if meta.exists():
                     print("started: " + meta.read_text(encoding="utf-8"))
                     return 0
+                if behind.poll() is not None:
+                    break
                 time.sleep(0.1)
-            print(f"session did not start; see {sock.parent / (a.name + '.serve.log')}", file=sys.stderr)
+            said = Path(errlog.name).read_text(encoding="utf-8", errors="replace").strip().splitlines()
+            print(f"session did not start: {said[-1] if said else 'no message'}", file=sys.stderr)
             return 2
         if a.cmd == "call":
             args = json.loads(a.arguments)

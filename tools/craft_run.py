@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record  # noqa: E402
-from frame import find, in_repo  # noqa: E402
+from frame import find  # noqa: E402
 from mcp_call import flagged, parsed, partial  # noqa: E402
 
 
@@ -99,8 +99,8 @@ def main() -> int:
         return 0 if hits else 1
     argv = a.command[1:] if a.command[:1] == ["--"] else a.command
     log = Path(a.results or "").expanduser()
-    if not a.results or not argv or in_repo(log):
-        ap.error("give the program after --" if not argv else "the results file belongs in the video's folder")
+    if not argv:
+        ap.error("give the results file, then the program after --")
     exe = find(argv[0])
     if not exe:
         print(f"FAIL {argv[0]} not found (tools/install_tools.sh)", file=sys.stderr)

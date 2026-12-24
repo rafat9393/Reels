@@ -878,7 +878,7 @@ def cmd_build(a) -> int:
     if plan.errors:
         print(f"FAIL {sc.sid}: {len(plan.errors)} lines to correct in {script}; AniCraft was not started")
         print("\n".join(sorted(plan.errors, key=lambda e: int(re.match(r"line (\d+)", e).group(1)))))
-        record.log_time(record.video_root(sc.video), f"scene.py build {sc.sid}: the script", began, False)
+        record.log_time(sc.video, f"scene.py build {sc.sid}: the script", began, False)
         return 1
     ani = AniCraft()
     b = Builder(plan, ani)
@@ -888,10 +888,10 @@ def cmd_build(a) -> int:
         print(f"FAIL {sc.sid}: AniCraft refused {len(b.refused)} steps; nothing was saved")
         for line, e in b.refused:
             print(f"line {line or '-'}: {e.command} {json.dumps(e.params, ensure_ascii=False)}\n    {e.message}\n    takes {ani.params_of(e.command)}")
-            record.failed(record.video_root(sc.video), "AniCraft", e.command, e.params, e.message, sc.sid)
+            record.failed(sc.video, "AniCraft", e.command, e.params, e.message, sc.sid)
         run.write_text(json.dumps(ani.steps, ensure_ascii=False, indent=1), encoding="utf-8")
         ani.close()
-        record.log_time(record.video_root(sc.video), f"scene.py build {sc.sid}: {len(b.refused)} steps refused", began, False)
+        record.log_time(sc.video, f"scene.py build {sc.sid}: {len(b.refused)} steps refused", began, False)
         return 1
 
     ani.line = 0
@@ -936,9 +936,8 @@ def cmd_build(a) -> int:
               + ", ".join(f"{f / FPS:.2f}" for f in moments) + ")", *(f"full size: {p}" for p in full), f"took: {took}"]
     (sc.dir / "qa" / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
-    video = record.video_root(sc.video)
-    record.passed(video, "AniCraft", sc.sid, [(s["cmd"], s["params"]) for s in ani.steps if "error" not in s])
-    record.log_time(video, f"scene.py build {sc.sid}{' --full' if a.full else ''}: " + (f"{len(fails)} fail" if fails else "ok"), began, not fails)
+    record.passed(sc.video, "AniCraft", sc.sid, [(s["cmd"], s["params"]) for s in ani.steps if "error" not in s])
+    record.log_time(sc.video, f"scene.py build {sc.sid}{' --full' if a.full else ''}: " + (f"{len(fails)} fail" if fails else "ok"), began, not fails)
     return 1 if fails else 0
 
 
@@ -975,7 +974,7 @@ def cmd_export(a) -> int:
         sound = sound if sound.is_file() else video / "voice" / sound.name
         print(preview(video, names, Path(a.out).expanduser() if a.out else default, sound, first.start))
     print("\n".join(bad) or f"ok in {time.time() - began:.0f} s")
-    record.log_time(record.video_root(video), "scene.py export " + " ".join(a.scenes or ["(all)"]), began, not bad)
+    record.log_time(video, "scene.py export " + " ".join(a.scenes or ["(all)"]), began, not bad)
     return 1 if bad else 0
 
 
@@ -1038,7 +1037,7 @@ def cmd_brief(a) -> int:
             text = f.read_text(encoding="utf-8").strip()
             out += ["", f"## {name}", "nothing was refused yet" if text == record.HEAD.strip() else text]
     print("\n".join(out))
-    record.log_time(record.video_root(v), f"scene.py brief {sid}", began, True)
+    record.log_time(v, f"scene.py brief {sid}", began, True)
     return 0
 
 
