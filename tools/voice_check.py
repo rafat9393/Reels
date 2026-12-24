@@ -1,240 +1,217 @@
 #!/usr/bin/env python3
-"""Read Rafat's voice-over (his own recording of the approved script) and his text-timing file, match every timed cue to
-a script line, and work out when each line and each scene starts and ends (stage 02, stages/02-scenes/STAGE.md §0).
+"""Take in Rafat's voice-over and its timing file, both as he sent them to <video>/voice/, and work out when each line and each
+scene starts and ends (stage 02).
 
-  # start of stage 02, before the scenes: the lines' times
-  python3 tools/voice_check.py --script <video>/script/script-v2.md --audio <video>/voice/voice.wav \
-      --timings <video>/voice/<his timing file> --out <video>/voice
-  # end of stage 02 (and after any new recording): the same with the scenes, whose lengths must be the voice's
-  python3 tools/voice_check.py ... --scenes <video>/script/scenes-v1.md
+  python3 tools/voice_check.py <video>                # the lines' times, before the scenes are written
+  python3 tools/voice_check.py <video> --scenes       # and each scene's length, frames, and its lines' times from its own start
 
-Timing files it reads, as Rafat sends them:
-  SRT or WebVTT       00:00:01,200 --> 00:00:03,050 then the spoken text (a cue may start with a line id: L01-02)
-  CSV, TSV or a markdown table with a header: start and end (seconds, or mm:ss.ms, or hh:mm:ss.ms), and an id column
-                      (L01-02) or a text column. Header names in English or Arabic: id/المعرف، start/البداية، end/النهاية،
-                      text/النص.
-Cues are matched to script lines by their id when they carry one, otherwise in order, one cue per line, and each match
-is checked by the words it shares with its line.
+  --audio, --timings   which files of voice/ to read, when it holds more than one of a kind
 
-A scene starts where its first line starts in the voice (the first scene at 0) and ends where the next scene starts (the
-last at the end of the audio). The voice is never cut, stretched or re-timed: it is Rafat's finished recording, after his
-engineering, with its timing file taken from that same version. A scene's change happens while the voice speaks, so a
-scene too short for it is fixed in the scene, never in the voice.
+The timing file: SRT or WebVTT; or a CSV, TSV or markdown table with a header, holding start and end (seconds, mm:ss.ms or
+hh:mm:ss.ms) and a line id or the text (id/المعرف، start/البداية، end/النهاية، text/النص). A cue that starts with a line id
+(L01-02) is matched by it; otherwise the cues follow the script, one a line, each checked by the words it shares with its line.
 
-FAIL (exit 1): a script line with no cue, more or fewer cues than lines when cues carry no ids, a cue whose words share
-less than a third with its line, a cue ending before it starts, cues out of order or overlapping by more than 0.1 s,
-cues ending after the audio, a voice outside 60–90 s (rules/REELS-FORMAT.md §1), an audio file ffprobe cannot read;
-with --scenes, a scene whose seconds in the scenes file differ from its length in the voice by more than 0.05 s.
-Writes <out>/timings.json (lines, and scenes when --scenes is given, with start, end and length in seconds, and each
-scene's start_frame and frames at 30 fps, counted from the voice so the scenes meet with no gap and no overlap) and
-<out>/voice-check.txt. Needs ffprobe for the audio length.
+A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end
+of the audio). The voice is never cut, stretched or re-timed.
+
+Writes voice/timings.json when everything passes (lines, and scenes with their start, length and frames at 30 fps, which meet with
+no gap and no overlap), and voice/voice-check.txt.
+
+FAIL (exit 1; there is no timings.json then): a line with no cue, or cues without ids that are not as many as the lines; a cue
+that shares under a third of its line's words; a cue that ends before it starts, comes out of order, overlaps the next by over
+0.1 s, or ends after the audio; a voice outside 60–90 s; with --scenes, a scene whose seconds in the scene table are over 0.05 s
+off its length in the voice.
 """
 from __future__ import annotations
 
 import argparse
 import csv
-import io
 import json
 import re
-import shutil
-import subprocess
-import sys
+from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import record  # noqa: E402
-from script_check import ID_LINE, ID_SCENE, VIDEO_MAX, VIDEO_MIN, cells, expand, parse_script, western, words  # noqa: E402
+from lib import paths, record
+from lib.frame import FPS, SECONDS
+from lib.media import duration
+from lib.script import LINE, Scenes, Script, cells, shown, words
 
-HEAD = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id", "start": "start", "البداية": "start", "from": "start",
-        "end": "end", "النهاية": "end", "to": "end", "text": "text", "النص": "text"}
-
-
-def seconds(t: str) -> float:
-    t = t.strip().replace(",", ".")
-    parts = t.split(":")
-    if not all(re.fullmatch(r"\d+(\.\d+)?", p) for p in parts) or len(parts) > 3:
-        raise ValueError(f"not a time: {t!r}")
-    s = 0.0
-    for p in parts:
-        s = s * 60 + float(p)
-    return s
+AUDIO = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".aif", ".aiff")
+TIMINGS = (".srt", ".vtt", ".csv", ".tsv", ".md", ".txt")
+COLUMNS = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id", "start": "start", "البداية": "start", "from": "start",
+           "end": "end", "النهاية": "end", "to": "end", "text": "text", "النص": "text"}
 
 
-def clean(text: str) -> str:
-    return re.sub(r"[{}]|//|<[^>]+>", " ", text)
-
-
-def read_cues(path: Path) -> list[dict]:
-    raw = path.read_text(encoding="utf-8-sig")
-    arrow = re.compile(r"^\s*([\d:.,]+)\s*-->\s*([\d:.,]+)")
-    if arrow.search(raw, re.M) or "-->" in raw:
-        cues, cur = [], None
-        for line in raw.splitlines():
-            m = arrow.match(line)
-            if m:
-                cur = {"start": seconds(m.group(1)), "end": seconds(m.group(2)), "text": ""}
-                cues.append(cur)
-            elif cur is not None and line.strip() and not line.strip().isdigit():
-                cur["text"] = (cur["text"] + " " + line.strip()).strip()
-            elif not line.strip():
-                cur = None
+def the_one(folder: Path, kinds: tuple, named: str | None, what: str) -> Path:
+    if named:
+        found = [p for p in (folder / named, Path(named).expanduser()) if p.is_file()][:1]
     else:
-        rows = []
-        if raw.lstrip().startswith("|"):
-            rows = [cells(r) for r in raw.splitlines() if r.strip().startswith("|")]
-            rows = [r for r in rows if not all(re.fullmatch(r":?-+:?", c) for c in r if c)]
-        else:
-            dialect = csv.Sniffer().sniff(raw[:2000], delimiters=",\t;")
-            rows = list(csv.reader(io.StringIO(raw), dialect))
-        if not rows:
-            sys.exit("voice_check: no rows in the timing file")
-        head = [HEAD.get(c.strip().lower(), HEAD.get(c.strip(), "")) for c in rows[0]]
-        if "start" not in head or "end" not in head:
-            sys.exit("voice_check: the timing table needs start and end columns (start/end or البداية/النهاية)")
-        cues = []
-        for r in rows[1:]:
-            if not any(c.strip() for c in r):
-                continue
-            d = {h: (r[i].strip() if i < len(r) else "") for i, h in enumerate(head) if h}
-            cues.append({"start": seconds(d["start"]), "end": seconds(d["end"]), "text": d.get("text", ""),
-                         "id": d.get("id", "")})
-    for c in cues:
-        if c.get("id"):
-            m = ID_LINE.match(c["id"])
-            c["id"] = m.group(0) if m else ""
-        else:
-            m = ID_LINE.match(c["text"])
-            c["id"] = m.group(0) if m else ""
-            if m:
-                c["text"] = c["text"][m.end():].strip(" :-–")
+        found = [p for p in sorted(folder.glob("*")) if p.suffix.lower() in kinds and p.name != "voice-check.txt"]
+    if len(found) != 1:
+        raise paths.Fail(f"{folder} holds {'several' if found else 'no'} {what} ({', '.join(p.name for p in found) or ', '.join(kinds)})"
+                         + (": name the one to read" if found else ""))
+    return found[0]
+
+
+# ---------- the timing file ----------
+
+def seconds(t: str, where: str) -> float:
+    parts = t.strip().replace(",", ".").split(":")
+    if len(parts) > 3 or not all(re.fullmatch(r"\d+(\.\d+)?", p) for p in parts):
+        raise paths.Fail(f"{where}: {t.strip()!r} is not a time (seconds, mm:ss.ms or hh:mm:ss.ms)")
+    total = 0.0
+    for p in parts:
+        total = total * 60 + float(p)
+    return total
+
+
+def subtitles(raw: str) -> list[dict]:
+    cues, cur = [], None
+    for n, line in enumerate(raw.splitlines(), 1):
+        if m := re.match(r"\s*([\d:.,]+)\s*-->\s*([\d:.,]+)", line):
+            cur = {"start": seconds(m.group(1), f"line {n}"), "end": seconds(m.group(2), f"line {n}"), "id": "", "text": ""}
+            cues.append(cur)
+        elif not line.strip():
+            cur = None
+        elif cur and not (line.strip().isdigit() and cur["text"]):      # the next cue's number
+            cur["text"] = f"{cur['text']} {line.strip()}".strip()
     return cues
 
 
-def overlap(a: str, b: str) -> float:
-    wa, wb = words(clean(a)), words(clean(b))
-    if not wb:   # a line with no words matches nothing
-        return 0.0
-    pool = list(wa)
-    hit = 0
-    for w in wb:
-        if w in pool:
-            pool.remove(w)
-            hit += 1
-    return hit / len(wb)
+def rows(raw: str) -> list[dict]:
+    if raw.lstrip().startswith("|"):
+        found = [r for r in (cells(x) for x in raw.splitlines() if x.strip().startswith("|")) if not all(re.fullmatch(r":?-+:?", c) for c in r if c)]
+    else:
+        first = raw.lstrip().splitlines()[0] if raw.strip() else ""
+        found = list(csv.reader(raw.splitlines(), delimiter=max("\t;,", key=first.count)))
+    head = [COLUMNS.get(c.strip().lower(), "") for c in found[0]] if found else []
+    if "start" not in head or "end" not in head:
+        raise paths.Fail("the timing table needs start and end columns (start/end or البداية/النهاية) under a header")
+    cues = []
+    for n, r in enumerate(found[1:], 2):
+        if any(c.strip() for c in r):
+            said = {"id": "", "text": "", "start": "", "end": "", **{h: r[i].strip() for i, h in enumerate(head) if h and i < len(r)}}
+            cues.append({**said, "start": seconds(said["start"], f"row {n}"), "end": seconds(said["end"], f"row {n}")})
+    return cues
 
 
-def audio_length(path: Path) -> float | None:
-    if not shutil.which("ffprobe"):
-        return None
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
-                       capture_output=True, text=True)
+def read_cues(file: Path) -> list[dict]:
+    raw = file.read_text(encoding="utf-8-sig")
     try:
-        return float(r.stdout.strip())
-    except ValueError:
-        return None
+        cues = subtitles(raw) if "-->" in raw else rows(raw)
+    except paths.Fail as e:
+        raise paths.Fail(f"{file.name}: {e}") from e
+    if not cues:
+        raise paths.Fail(f"{file.name}: no timed cues in it")
+    for c in cues:
+        if m := LINE.match(c["id"] or c["text"]):
+            c["text"] = c["text"] if c["id"] else c["text"][m.end():].strip(" :-–")
+        c["id"] = m.group(0) if m else ""
+    return cues
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--script", required=True); ap.add_argument("--scenes", help="the scenes file: each scene's length from the voice, against its seconds there")
-    ap.add_argument("--audio", required=True); ap.add_argument("--timings", required=True); ap.add_argument("--out", required=True)
-    a = ap.parse_args()
-    with record.timed(a.script, "voice_check.py" + (" --scenes" if a.scenes else "")):
-        check(a)
+def shares(cue: str, line: str) -> float:
+    """How much of a line's words its cue holds."""
+    theirs, ours = Counter(words(re.sub(r"<[^>]+>", " ", shown(cue)))), Counter(words(shown(line)))
+    return sum((theirs & ours).values()) / max(1, sum(ours.values()))
 
 
-def check(a):
-    fails, report = [], []
-    F = lambda m: fails.append("FAIL " + m)
+# ---------- the check ----------
 
-    rows, _ = parse_script(Path(a.script).read_text(encoding="utf-8"))
-    lines = {c[0]: c[1] for c in rows if ID_LINE.fullmatch(c[0])}
-    order = list(lines)
-    cues = read_cues(Path(a.timings))
-    report.append(f"script lines: {len(order)}   timed cues: {len(cues)}")
-
+def match(cues: list[dict], script: Script, fails: list[str]) -> dict[str, dict]:
+    """Each line's cue, by its id or by its place."""
+    order = script.order
     timed: dict[str, dict] = {}
-    if cues and all(c.get("id") for c in cues):
+    if all(c["id"] for c in cues):
         for c in cues:
-            if c["id"] not in lines:
-                F(f"cue {c['id']}: no such line in the script")
+            if c["id"] not in script.lines:
+                fails.append(f"cue {c['id']}: no such line in the script")
             elif c["id"] in timed:
-                F(f"cue {c['id']}: timed twice")
+                fails.append(f"cue {c['id']}: timed twice")
             else:
                 timed[c["id"]] = c
-    elif len(cues) != len(order):
-        F(f"{len(cues)} cues for {len(order)} lines and no line ids in the cues: give one cue per line, in order, or add ids")
-    else:
+    elif len(cues) == len(order):
         timed = dict(zip(order, cues))
+    else:
+        fails.append(f"{len(cues)} cues for {len(order)} lines, and not every cue has a line id: one cue a line, in order, or ids")
+        return {}
+    fails += [f"{lid}: no cue in the timing file" for lid in order if lid not in timed]
+    return {lid: timed[lid] for lid in order if lid in timed}
 
-    for lid in order:
-        if lid not in timed:
-            F(f"{lid}: no cue in the timing file")
-            continue
-        c = timed[lid]
+
+def in_order(timed: dict[str, dict], script: Script, fails: list[str]) -> None:
+    for lid, c in timed.items():
         if c["end"] <= c["start"]:
-            F(f"{lid}: ends at {c['end']:.2f} s, before it starts at {c['start']:.2f} s")
-        if c.get("text"):
-            ov = overlap(c["text"], lines[lid])
-            if ov < 1 / 3:
-                F(f"{lid}: the cue «{c['text'][:40]}» shares {ov:.0%} of the line's words: wrong order or wrong line")
-    seq = [(lid, timed[lid]) for lid in order if lid in timed]
-    for (l1, c1), (l2, c2) in zip(seq, seq[1:]):
-        if c2["start"] < c1["start"]:
-            F(f"{l2} starts before {l1}: cues out of script order")
-        elif c2["start"] < c1["end"] - 0.1:
-            F(f"{l2} starts {c1['end'] - c2['start']:.2f} s before {l1} ends")
+            fails.append(f"{lid}: ends at {c['end']:.2f} s, before it starts at {c['start']:.2f} s")
+        if c["text"] and (part := shares(c["text"], script.lines[lid].text)) < 1 / 3:
+            fails.append(f"{lid}: the cue «{c['text'][:40]}» shares {part:.0%} of the line's words: wrong order or wrong line")
+    for (a, x), (b, y) in zip(list(timed.items()), list(timed.items())[1:]):
+        if y["start"] < x["start"]:
+            fails.append(f"{b} starts before {a}: cues out of the script's order")
+        elif y["start"] < x["end"] - 0.1:
+            fails.append(f"{b} starts {x['end'] - y['start']:.2f} s before {a} ends")
 
-    length = audio_length(Path(a.audio))
-    end = max((c["end"] for c in timed.values()), default=0.0)
-    if length is None:
-        F("ffprobe could not read the audio length: send the audio as WAV, MP3 or M4A")
-        length = end
-    elif end > length + 0.2:
-        F(f"the last cue ends at {end:.2f} s, after the audio's {length:.2f} s")
-    report.append(f"audio: {Path(a.audio).name}, {length:.2f} s   last cue ends: {end:.2f} s")
-    if not VIDEO_MIN <= length <= VIDEO_MAX:
-        F(f"the voice is {length:.2f} s; a reel is {VIDEO_MIN}–{VIDEO_MAX} s (rules/REELS-FORMAT.md §1)")
 
-    srows = [cells(r) for r in Path(a.scenes).read_text(encoding="utf-8").splitlines() if r.strip().startswith("|")] if a.scenes else []
-    srows = [c for c in srows if c and ID_SCENE.fullmatch(c[0])]
-    scenes = {}
-    starts = []
-    for c in srows:
-        ids = [i for i in (expand(c[2], order) or []) if i in timed]
-        if ids:
-            starts.append((c[0], min(timed[i]["start"] for i in ids), c[3] if len(c) > 3 else ""))
-    if a.scenes:
-        if not starts:
-            F("no scene rows with timed lines in the scenes file: | S01 | <chapter> | L01-01..L01-03 | 6.4 | ... |")
-        report.append("\n| scene | start (s) | end (s) | length from voice (s) | length in scenes file (s) |\n|---|---|---|---|---|")
-    for k, (sid, st, declared) in enumerate(starts):
-        st = 0.0 if k == 0 else st
-        en = starts[k + 1][1] if k + 1 < len(starts) else length
-        first = round(st * 30)
-        scenes[sid] = {"start": round(st, 3), "end": round(en, 3), "length": round(en - st, 3),
-                       "start_frame": first, "frames": round(en * 30) - first}
-        report.append(f"| {sid} | {st:.2f} | {en:.2f} | {en - st:.2f} | {declared} |")
-        try:
-            off = abs(float(re.sub(r"[^\d.]", "", western(declared))) - (en - st))
-        except ValueError:
-            off = None
-        if off is None or off > 0.05:
-            F(f"{sid}: the scenes file gives {declared or 'no length'} s, the voice gives {en - st:.2f} s: write the voice's "
-              "length in the scene table (the scenes follow Rafat's timing, stages/02-scenes/STAGE.md §0)")
+def scene_times(scenes: Scenes, timed: dict[str, dict], length: float, fails: list[str]) -> dict[str, dict]:
+    """Each scene from its first line to the next scene's, against its seconds in the scene table."""
+    known = [(s, [x for x in s.lines or [] if x in timed]) for s in scenes.rows]
+    if any(not lines for _, lines in known) or not known:
+        fails.append(f"a scene with no timed line in {scenes.path.name}: {', '.join(s.id for s, lines in known if not lines) or 'there are no scenes'}")
+    known = [(s, lines, min(timed[x]["start"] for x in lines) if k else 0.0) for k, (s, lines) in enumerate(x for x in known if x[1])]
+    out = {}
+    for k, (s, lines, start) in enumerate(known):
+        end = known[k + 1][2] if k + 1 < len(known) else length
+        first = round(start * FPS)
+        out[s.id] = {"start": round(start, 3), "end": round(end, 3), "length": round(end - start, 3), "start_frame": first,
+                     "frames": round(end * FPS) - first, "lines": lines}
+        if s.seconds is None or abs(s.seconds - (end - start)) > 0.05:
+            fails.append(f"{s.id}: the scene table says {s.declared or 'nothing'}, the voice gives {end - start:.2f} s: write the voice's length")
+    return out
 
-    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    data = {"audio": {"file": str(Path(a.audio)), "length": round(length, 3)},
-            "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in seq}}
-    if a.scenes:
-        data["scenes"] = scenes
-    (out / "timings.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    result = "FAIL" if fails else "PASS"
-    text = "\n".join(report + ["", f"Result: {result} ({len(fails)} fail)", ""] + fails) + "\n"
-    (out / "voice-check.txt").write_text(text, encoding="utf-8")
-    print(text)
-    sys.exit(1 if fails else 0)
+
+def check(video: Path, a) -> int:
+    folder, fails = video / "voice", []
+    script = Script(paths.newest(video / "script", "script"))
+    audio = the_one(folder, AUDIO, a.audio, "audio file")
+    cues = read_cues(the_one(folder, TIMINGS, a.timings, "timing file"))
+    timed = match(cues, script, fails)
+    in_order(timed, script, fails)
+    length, end = duration(audio), max((c["end"] for c in timed.values()), default=0.0)
+    if end > length + 0.2:
+        fails.append(f"the last cue ends at {end:.2f} s, after the audio's {length:.2f} s")
+    if not SECONDS[0] <= length <= SECONDS[1]:
+        fails.append(f"the voice is {length:.2f} s; a reel is {SECONDS[0]}–{SECONDS[1]} s")
+    report = [f"{audio.name}: {length:.2f} s; {len(cues)} timed cues for {len(script.order)} lines, the last ends at {end:.2f} s", ""]
+    data = {"audio": {"file": str(audio.relative_to(video)) if audio.is_relative_to(video) else str(audio), "length": round(length, 3)},
+            "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in timed.items()}}
+    said = lambda lid, start: f"{lid} {timed[lid]['start'] - start:.2f}–{timed[lid]['end'] - start:.2f}"
+    if a.scenes and timed:
+        data["scenes"] = scene_times(Scenes(paths.newest(video / "script", "scenes"), script.order), timed, length, fails)
+        report += ["| scene | start | length (s) | frames | its lines, from its own start |", "|---|---|---|---|---|"]
+        report += [f"| {sid} | {s['start']:.2f} | {s['length']:.2f} | {s['frames']} | {', '.join(said(x, s['start']) for x in s['lines'])} |"
+                   for sid, s in data["scenes"].items()]
+    else:
+        report += [said(lid, 0.0) for lid in timed]
+    out = folder / "timings.json"
+    out.unlink(missing_ok=True)      # times that do not pass never serve a later stage
+    if not fails:
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    text = "\n".join([*report, "", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)", *(f"FAIL {f}" for f in fails)]) + "\n"
+    (folder / "voice-check.txt").write_text(text, encoding="utf-8")
+    print(text, end="")
+    return 1 if fails else 0
+
+
+def run() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("video")
+    ap.add_argument("--scenes", action="store_true", help="the scenes' times too, against the scene table")
+    ap.add_argument("--audio")
+    ap.add_argument("--timings")
+    a = ap.parse_args()
+    video = paths.video(a.video)
+    return record.timed(video, "voice_check.py" + (" --scenes" if a.scenes else ""), check, video, a)
 
 
 if __name__ == "__main__":
-    main()
+    paths.main(run)

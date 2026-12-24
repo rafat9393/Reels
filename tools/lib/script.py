@@ -1,0 +1,153 @@
+"""The script and the scene descriptions as the tools read them (stages/01-script/script-template.md and
+stages/02-scenes/scenes-template.md)."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field as made
+from pathlib import Path
+
+LINE = re.compile(r"L\d{2}-\d{2}")
+SCENE = re.compile(r"S\d{2,3}")
+NEED = re.compile(r"N\d{2,3}")
+SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
+SYSTEM_FIELDS = ("النظام المختار", "الهوية")
+SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول", "التكوين")
+
+
+def western(s: str) -> str:
+    return s.translate({**{0x0660 + i: str(i) for i in range(10)}, **{0x06F0 + i: str(i) for i in range(10)}})
+
+
+def number(s: str) -> float | None:
+    s = western(s).strip()
+    return float(s) if re.fullmatch(r"\d+(\.\d+)?", s) else None
+
+
+def norm_word(w: str) -> str:
+    """A word as it is compared: without marks, with one form of alef, ya and ta marbuta, and without a joined و or ف."""
+    w = re.sub("[\u064b-\u0652\u0670\u0640]", "", w)
+    w = re.sub("[أإآٱ]", "ا", w).replace("ى", "ي").replace("ة", "ه").replace("ؤ", "و").replace("ئ", "ي")
+    w = re.sub(r"[^\w]", "", western(w))
+    return w[1:] if len(w) > 3 and w[0] in "وف" else w
+
+
+def words(text: str) -> list[str]:
+    return [w for w in map(norm_word, text.split()) if w]
+
+
+def shown(text: str) -> str:
+    """A line as it stands on the screen: without the {keyword} braces and the // breaks."""
+    return " ".join(text.replace("{", "").replace("}", "").replace("//", " ").split())
+
+
+def count_words(text: str) -> int:
+    return sum(1 for x in shown(text).split() if re.search(r"\w", x))
+
+
+def cells(row: str) -> list[str]:
+    return [c.strip() for c in row.strip().strip("|").split("|")]
+
+
+def table(text: str) -> list[list[str]]:
+    """The rows of every table in a text."""
+    return [cells(r) for r in text.splitlines() if r.strip().startswith("|")]
+
+
+def field(text: str, label: str) -> str | None:
+    """The text after the colon of a «**label** (hint): text» line, or None when there is no such line."""
+    m = re.search(r"^\s*(?:-\s*)?\*\*" + re.escape(label) + r"\*\*[^:\n]*:[ \t]*(.*)$", text, flags=re.M)
+    return m.group(1).strip() if m else None
+
+
+def filled(value: str | None) -> bool:
+    return value is not None and len(words(value)) >= 3
+
+
+# ---------- the script ----------
+
+@dataclass
+class Line:
+    id: str
+    text: str
+    token: str = ""
+    type: str = ""
+    whole: bool = True      # its row has every cell
+
+
+class Script:
+    """script-v<k>.md: the lines of «## 3. الاسكربت» alone, since the check table and the idea map carry line ids too."""
+
+    def __init__(self, path: Path):
+        self.path, self.text = path, path.read_text(encoding="utf-8")
+        after, self.found = [], False
+        for raw in self.text.splitlines():
+            if self.found and re.match(r"^#{1,6}\s", raw.strip()):
+                break
+            if self.found:
+                after.append(raw)
+            self.found = self.found or bool(SCRIPT_HEAD.match(raw.strip()))
+        self.rows = [Line(c[0], c[1] if len(c) > 1 else "", c[2].strip("` ") if len(c) > 2 else "", c[3] if len(c) > 3 else "", len(c) > 3)
+                     for c in table("\n".join(after)) if re.fullmatch(r"L[\d-]+", c[0])]
+        self.lines = {r.id: r for r in self.rows if LINE.fullmatch(r.id) and r.whole}
+        said = re.findall(r"^[-*]\s*أسماء وعناوين\s*:(.*)$", self.text, flags=re.M)
+        self.names = [x.strip() for s in said for x in re.split("[؛;]", s) if x.strip() and "<" not in x]
+
+    @property
+    def order(self) -> list[str]:
+        return list(self.lines)
+
+
+# ---------- the scenes ----------
+
+@dataclass
+class SceneRow:
+    """A row of the scene table and the card under «### S01: …»."""
+    id: str
+    lines: list[str] | None      # None: a range that does not run forward through the script
+    said: str
+    seconds: float | None
+    declared: str
+    card: str | None = None
+    whole: bool = True
+    needs: dict[str, str] = made(default_factory=dict)      # N03 -> رسم, صورة, or «أيقونة في N01»
+
+    @property
+    def icons(self) -> set[str]:
+        return {n for n, kind in self.needs.items() if "أيقونة" in kind}
+
+
+def expand(spec: str, order: list[str]) -> list[str] | None:
+    """The lines a scene names: L01-01..L01-03, L02-01."""
+    out = []
+    for part in filter(None, map(str.strip, re.split("[,،]", spec))):
+        a, dots, b = (x.strip() for x in part.partition(".."))
+        if not dots:
+            out.append(part)
+        elif a not in order or b not in order or order.index(a) > order.index(b):
+            return None
+        else:
+            out += order[order.index(a):order.index(b) + 1]
+    return out
+
+
+class Scenes:
+    """scenes-v<k>.md: the reel's visual system, the scene table, and a card for each scene."""
+
+    def __init__(self, path: Path, order: list[str]):
+        self.path, self.text = path, path.read_text(encoding="utf-8")
+        parts = re.split(r"^###\s+(S\d{2,3})\b.*$", self.text, flags=re.M)
+        self.head = parts[0]
+        # a card ends at the next scene card or section heading
+        cards = {sid: re.split(r"^#{1,2}\s", body, maxsplit=1, flags=re.M)[0] for sid, body in zip(parts[1::2], parts[2::2])}
+        self.rows: list[SceneRow] = []
+        for c in table(self.text):
+            if SCENE.fullmatch(c[0]):
+                card = cards.get(c[0])
+                needs = {r[0]: r[1] for r in table(card or "") if NEED.fullmatch(r[0]) and len(r) > 1}
+                self.rows.append(SceneRow(c[0], expand(c[2], order) if len(c) > 2 else [], c[2] if len(c) > 2 else "",
+                                          number(c[3]) if len(c) > 3 else None, c[3] if len(c) > 3 else "", card, len(c) > 3, needs))
+
+    def card(self, sid: str) -> str:
+        """A scene's card with its heading."""
+        m = re.search(rf"^###\s+{sid}\b.*?(?=^#{{1,3}}\s|\Z)", self.text, flags=re.M | re.S)
+        return m.group(0).strip() if m else ""
