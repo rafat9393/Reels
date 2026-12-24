@@ -1,148 +1,118 @@
 #!/usr/bin/env python3
-"""Tool check by real calls (WORKFLOW.md §3.1): one row per tool, ready to paste into the state file.
+"""Every tool the reel is made with, checked by a real call: at the start of a stage, and after an install.
 
-    python3 tools/tools_check.py                      # every tool
-    python3 tools/tools_check.py --stage 06           # only the tools stage 06 needs
+  python3 tools/tools_check.py                 # all of them
+  python3 tools/tools_check.py --stage 06      # what stage 06 needs
 
-They are looked for where tools/install_tools.sh put them (reels_root in tools/frame.py).
-Each check is a real call, never a guess: the three Craft MCP servers are started and answer initialize and tools/list
-through tools/mcp_call.py; Pillow shapes Arabic with libraqm; an SVG is rendered; each font matches its pinned sha256; the
-vector libraries are counted; ffmpeg and ffprobe print their versions.
-Exit code 0 when every checked tool is there, 1 otherwise: a stage whose tool is missing stops.
+The Craft programs answer with their pinned version and start their MCP server; Pillow joins Arabic letters; an SVG is drawn; the fonts
+are the pinned files; the icon libraries are at their pinned commits, and indexed; ffmpeg and ffprobe run.
+FAIL (exit 1): one of them is missing or is not the pinned one, so the stage stops: bash tools/install_tools.sh.
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
-import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from frame import find, reels_root  # noqa: E402
+from lib import paths
 
-FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
-         "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
-STAGES = {"01": ["python", "git"], "02": ["python", "ffmpeg"], "03": ["python", "svg", "pillow", "libraries", "git"],
-          "04": ["vectorcraft", "python", "svg", "pillow"], "05": ["python", "pillow", "fonts", "svg", "numpy"],
-          "06": ["anicraft", "python", "pillow", "fonts", "svg", "numpy", "ffmpeg"],
-          "07": ["anicraft", "python", "pillow", "fonts", "svg", "numpy", "ffmpeg"],
-          "08": ["filmcraft", "python", "pillow", "numpy", "ffmpeg"]}
-ORDER = ["python", "git", "pillow", "numpy", "svg", "fonts", "libraries", "vectorcraft", "anicraft", "filmcraft", "ffmpeg"]
+STAGES = {"01": ["python"], "02": ["python", "ffmpeg"], "03": ["python", "pillow", "svg", "libraries", "vectorcraft"], "04": ["python", "pillow", "svg", "vectorcraft", "anicraft"],
+          "05": ["python", "pillow", "svg", "fonts"], "06": ["python", "pillow", "anicraft", "ffmpeg"], "07": ["python", "pillow", "anicraft", "ffmpeg"],
+          "08": ["python", "pillow", "filmcraft", "ffmpeg"]}
 
 
-def run(argv, timeout=120):
+def first_line(*argv: str) -> str:
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-        return r.returncode == 0, (r.stdout + r.stderr).strip()
+        ran = subprocess.run(argv, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return False, str(e)
+        raise paths.Fail(f"{argv[0]}: {e}") from e
+    if ran.returncode:
+        raise paths.Fail(f"{' '.join(argv)}: {ran.stderr.strip()[:200]}")
+    return (ran.stdout.splitlines() or [""])[0]
 
 
-def mcp_check(server):
-    ok, out = run([sys.executable, str(HERE / "mcp_call.py"), "check", "--server", server], timeout=180)
-    first = out.splitlines()[-1] if out else ""
-    return ok, first[:160]
+def pinned(package: str, found: str, name: str) -> str:
+    want = paths.pins()[name]
+    if found != want:
+        raise paths.Fail(f"{package} {found}, not the pinned {want}")
+    return f"{package} {found}"
 
 
-def check(tool, root):
-    if tool == "python":
-        ok = sys.version_info >= (3, 12)
-        return ok, sys.version.split()[0] + ("" if ok else f": the tools' own Python is not in {root / 'tools' / 'venv'} (tools/install_tools.sh)")
-    if tool == "git":
-        ok, out = run(["git", "--version"])
-        return ok, out
-    if tool == "pillow":
+def python() -> str:
+    if sys.version_info < (3, 12) or Path(sys.prefix).resolve() != (paths.root() / "tools" / "venv").resolve():
+        raise paths.Fail(f"the tools' own Python is not in {paths.root() / 'tools' / 'venv'}")
+    return sys.version.split()[0]
+
+
+def pillow() -> str:
+    import numpy
+    import PIL
+    from PIL import features
+    if not features.check("raqm"):
+        raise paths.Fail("Pillow without libraqm: Arabic would come out unjoined")
+    return f"{pinned('Pillow', PIL.__version__, 'PILLOW_VERSION')} with raqm, {pinned('numpy', numpy.__version__, 'NUMPY_VERSION')}"
+
+
+def svg() -> str:
+    import cairosvg
+    from lib.svg import draw
+    red = draw(b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#f00"/></svg>', 4).getpixel((2, 2))
+    if red != (255, 0, 0, 255):
+        raise paths.Fail(f"cairosvg drew {red} for red")
+    return pinned("cairosvg", cairosvg.__version__, "CAIROSVG_VERSION")
+
+
+def fonts() -> str:
+    from lib.cards import FILES, font_file
+    return ", ".join(font_file(family).name for family in FILES)
+
+
+def libraries() -> str:
+    from lib import libraries as libs
+    if missing := [n for n in libs.LOCAL if not libs.at_its_commit(n)]:
+        raise paths.Fail(f"not at their pinned commits: {', '.join(missing)}")
+    if not libs.INDEX.is_file():
+        raise paths.Fail("not indexed (vectors.py index)")
+    return f"{len(libs.LOCAL)}, {sum(1 for _ in libs.INDEX.open(encoding='utf-8'))} icons"
+
+
+def craft(name: str) -> str:
+    from lib.mcp import Session
+    exe = paths.program(name)
+    said = pinned(name, first_line(exe, "--version").split()[-1], f"{name.upper()}_VERSION")
+    with tempfile.TemporaryDirectory() as tmp:
+        roots = ["--automation-read-root", tmp, "--automation-write-root", tmp]
+        session = Session([exe, "mcp", *{"vectorcraft": ["--headless", *roots], "anicraft": roots, "filmcraft": []}[name]], 120)
         try:
-            from PIL import Image, ImageDraw, ImageFont, features, __version__
-        except ImportError:
-            return False, "Pillow not installed"
-        if not features.check("raqm"):
-            return False, f"Pillow {__version__} without libraqm: Arabic would be unjoined"
-        return True, f"Pillow {__version__} with raqm {features.version('raqm')}"
-    if tool == "numpy":
-        try:
-            import numpy  # type: ignore
-        except ImportError:
-            return False, "numpy not installed (tools/install_tools.sh)"
-        return True, f"numpy {numpy.__version__}"
-    if tool == "svg":
-        svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#f00"/></svg>'
-        try:
-            import cairosvg  # type: ignore
-            png = cairosvg.svg2png(bytestring=svg)
-            return png[:4] == b"\x89PNG", f"cairosvg {cairosvg.__version__}: rendered a test SVG"
-        except ImportError:
-            exe = shutil.which("rsvg-convert")
-            if not exe:
-                return False, "no cairosvg and no rsvg-convert"
-            r = subprocess.run([exe], input=svg, capture_output=True)
-            return r.returncode == 0 and r.stdout[:4] == b"\x89PNG", "rsvg-convert: rendered a test SVG"
-    if tool == "fonts":
-        d = root / "tools" / "fonts"
-        rows = []
-        for name, sha in FONTS.items():
-            p = d / name
-            if not p.is_file():
-                return False, f"missing {p}"
-            if hashlib.sha256(p.read_bytes()).hexdigest() != sha:
-                return False, f"{name}: sha256 differs from the pinned font (tools/install_tools.sh)"
-            rows.append(name.split("[")[0])
-        return True, f"{', '.join(rows)} in {d}, sha256 match"
-    if tool == "libraries":
-        base = root / "library-src"
-        idx = base / "index.jsonl"
-        libs = json.loads((HERE / "libraries.json").read_text())["local"]
-        missing = [n for n, l in libs.items() if not (base / n / ".reels-commit").is_file()
-                   or (base / n / ".reels-commit").read_text().strip() != l["commit"]]
-        if missing:
-            return False, f"not fetched at the pinned commit: {', '.join(missing)} (vectors.py fetch-libs)"
-        if not idx.is_file():
-            return False, "no index (vectors.py index)"
-        n = sum(1 for _ in idx.open(encoding="utf-8"))
-        return True, f"{len(libs)} libraries at their pinned commits, {n} indexed entries"
-    if tool in ("vectorcraft", "anicraft", "filmcraft"):
-        exe = find(f"{tool}-cli")
-        if not exe:
-            return False, f"{tool}-cli is neither in {root / 'tools' / 'bin'} nor in PATH (tools/install_tools.sh)"
-        ok, ver = run([exe, "--version"])
-        if not ok:
-            return False, f"{exe} --version failed: {ver[:120]}"
-        tmp = Path(tempfile.mkdtemp(prefix=f"{tool}-check-"))
-        # Only VectorCraft takes --headless; AniCraft and FilmCraft run without a window by default and reject the flag.
-        headless = " --headless" if tool == "vectorcraft" else ""
-        roots = f" --automation-read-root {tmp} --automation-write-root {tmp}" if tool in ("vectorcraft", "anicraft") else ""
-        server = f"{exe} mcp{headless}{roots}"
-        ok, out = mcp_check(server)
-        shutil.rmtree(tmp, ignore_errors=True)
-        return ok, f"{ver.splitlines()[0]}; MCP: {out}"
-    if tool == "ffmpeg":
-        a, va = run(["ffmpeg", "-version"])
-        b, vb = run(["ffprobe", "-version"])
-        return a and b, (va.splitlines()[0] if a else "ffmpeg missing") + "; " + (vb.splitlines()[0] if b else "ffprobe missing")
-    return False, "unknown tool"
+            return f"{said}, its MCP server answers with {len(session.tools())} tools"
+        finally:
+            session.close()
 
 
-def main():
+def ffmpeg() -> str:
+    return "; ".join(first_line(x, "-version").split(" Copyright")[0] for x in ("ffmpeg", "ffprobe"))
+
+
+CHECKS = {"python": python, "pillow": pillow, "svg": svg, "fonts": fonts, "libraries": libraries, "ffmpeg": ffmpeg,
+          **{name: lambda name=name: craft(name) for name in ("vectorcraft", "anicraft", "filmcraft")}}
+
+
+def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", choices=sorted(STAGES))
     a = ap.parse_args()
-    root = reels_root()
-    tools = STAGES[a.stage] if a.stage else ORDER
-    stamp = time.strftime("%Y-%m-%d %H:%M")
-    bad = 0
-    print("| الأداة | النتيجة | التفاصيل | التاريخ |\n|---|---|---|---|")
-    for t in tools:
-        ok, msg = check(t, root)
-        bad += not ok
-        print(f"| {t} | {'متاحة' if ok else 'غائبة'} | {msg} | {stamp} |")
-    sys.exit(1 if bad else 0)
+    fails = 0
+    for name in STAGES.get(a.stage, CHECKS):
+        try:
+            print(f"ok    {name}: {CHECKS[name]()}")
+        except (paths.Fail, ImportError) as e:
+            print(f"FAIL  {name}: {e}")
+            fails += 1
+    print(f"Result: {'FAIL' if fails else 'PASS'} ({fails} fail)" + (": bash tools/install_tools.sh" if fails else ""))
+    return 1 if fails else 0
 
 
 if __name__ == "__main__":
-    main()
+    paths.main(run)

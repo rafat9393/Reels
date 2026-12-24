@@ -1,60 +1,54 @@
 ---
 name: filmcraft-assembly
-description: Assemble the reel in FilmCraft. Make its music and sound effects, write one short script for what is decided here (transitions, grain, music, sounds, levels), and run tools/reel.py, which lays the scenes and the voice on their timings, runs the script, checks where everything stands, then exports with FilmCraft's "YouTube Shorts 1080×1920" preset and checks the file, in one command. Stage 08 of WORKFLOW.md, before gate 8.
+description: Make the reel's music and sound effects, write one short script for what is decided in assembly (sounds, levels, transitions, grain), and run one command that lays the scenes and Rafat's voice on their timings in FilmCraft, checks where everything stands, exports with FilmCraft's own Shorts preset and checks the file; then write the publishing package. Holds the command recipes proven on FilmCraft 0.21.1. Stage 08 of WORKFLOW.md.
 ---
 
-# التجميع والموسيقى والتصدير في FilmCraft (المرحلة 08)
+# التجميع والصوت والتصدير في FilmCraft
 
-الموسيقى والمؤثرات أولًا (§2)، ثم سكربت قصير وأمر واحد يجمع الريل ويفحصه ويصدّره. الأوامر من وثائق FilmCraft 0.21.1، ومعطيات أي أمر:
-`python3 tools/craft_run.py --params filmcraft-cli sequence. transition`.
-
-## 0. اقرأ قبل البدء (إلزامي)
-
-- `stages/08-filmcraft/STAGE.md`، و`WORKFLOW.md` §3.1 و§3.2، و`rules/REELS-FORMAT.md` كله.
-- المشاهد المعتمدة (`script/scenes-v<k>.md`)، و`voice/timings.json`، و`learned.md`.
-
-## 1. الأمر
+الأداة تضع ما تحسمه التوقيتات: المشاهد على `V1` وصوت رافت كاملًا على `A1`. وما يقرره المنفذ في `edit/reel.jsonl`: الموسيقى والمؤثرات ومستوياتها، والانتقالات، والحبيبات.
 
 ```bash
-python3 tools/reel.py <video> [--look 12.4,30]
-python3 tools/reel.py <video> --out <video>/renders/reel-v1.mp4
+python3 tools/reel.py <video> --look 12.4,30      # يبني ويفحص، ويصوّر هذه الثواني
+python3 tools/reel.py <video> --version 1         # يبني، ويصدّر renders/reel-v1.mp4، ويفحصه
 ```
 
-كلاهما يبني المشروع من أوله، والثاني يصدّره بعده ويفحص الملف:
+الصيغة والأسماء وما يفشله الأمر في `python3 tools/reel.py --help`، وأي أمر آخر ومعطياته: `python3 tools/commands.py filmcraft <كلمة>`. والإصلاح في السكربت، ثم البناء من جديد.
 
-1. **ما تحسمه توقيتات الصوت تضعه الأداة**: التسلسل، وكل مشهد في مكانه على `V1`، وصوت رافت كاملًا على `A1` من الثانية 0.
-2. **ما يقرره المنفذ في `edit/reel.jsonl`**: الانتقالات والحبيبات (§3)، والموسيقى والمؤثرات ومستوياتها (§2). الصيغة والأسماء في `--help`.
-3. **قبل التصدير** تقف الأداة ولا تصدّر إن خالف مشهد ترتيب الصوت أو بدايته أو طوله، أو نُقل صوت رافت أو قُص، أو تجاوز شيء آخر مشهد، أو غاب ملف.
-4. **الملف**: `media_check.py`، بأرقامه ولوحة لقطاته في `renders/qa/`.
+## 1. الموسيقى والمؤثرات
 
-- الأمر المرفوض يُطبع بسطره ومعطياته. والإصلاح في السكربت، ثم التشغيل من جديد.
-- `--look` يرسم إطارات من قرب قبل التصدير، في `edit/renders/`.
-- الوقت بإطار (`frame`) أو بالثواني (`seconds`)؛ والمدة كائن: `{"frame": 203}` أو `{"seconds": 6.76}`، لأن الرقم وحده يُقرأ tick (254,016,000,000 في الثانية).
+- لكل ريل موسيقى تحته كله ومؤثرات على لحظاته، ومصدر كل صوت قرار المنفذ.
+- الموسيقى في `edit/music/`، والمؤثرات في `edit/sfx/` باسم المشهد واللحظة (`S02-1.6.wav`)، مؤثر لكل لحظة لها «الصوت» في تسلسل الظهور.
+- `edit/sound.md` جدول واحد: الملف، ومن أين جاء، والمشهد واللحظة، وزمنها في الريل، والمستوى. وزمنها بداية المشهد في `timings.json` زائد زمنها فيه.
+- **المستويات**: صوت رافت أعلى ما في الريل، والموسيقى تحته وترتفع بين الجمل، والمؤثرات فوق الموسيقى ولا تغطي كلمة. والعلوّ النهائي (−14 LUFS) يضبطه التصدير.
 
-## 2. الموسيقى والمؤثرات الصوتية [ملزم]
+## 2. الوصفات
 
-للريل موسيقى ومؤثرات صوتية، ومصدرها يقرره المنفذ لكل صوت (رافت، 2026-12-20).
+البداية بـ`"frame"` أو `"seconds"`، والمدة كائن منهما: `{"frame": 203}`، لأن الرقم وحده لا يُقرأ إطارًا ولا ثانية.
 
-- الموسيقى في `edit/music/`، والمؤثرات في `edit/sfx/` باسم المشهد واللحظة (`S02-1.6-in.wav`)، لكل لحظة لها «الصوت» في «تسلسل الظهور».
-- `edit/sound.md` جدول واحد: الملف، ومن أين جاء، والمشهد واللحظة وزمنها في الريل، والمستوى.
-- في السكربت (`--params filmcraft-cli audio gain fade`): الموسيقى على `A2` من الثانية 0، وتُقص عند نهاية الريل. والمؤثرات على `A3` (و`A4` إن تداخلت)، كل مؤثر
-  عند بداية المشهد (`start` في `timings.json`) + زمن اللحظة في تسلسل الظهور.
-- المستويات (`rules/REELS-FORMAT.md` §1). العلوّ النهائي يضبطه إعداد التصدير عند −14 LUFS، فلا يُرفع مستوى مقطع يدويًا حتى يقصّ.
+```json
+{"id": "file.import", "params": {"paths": ["edit/music/bed.wav", "edit/sfx/S02-1.6.wav"]}, "as": ["bed", "in"]}
+{"id": "timeline.place", "params": {"item": "@bed", "track": "A2", "frame": 0, "duration": {"frame": <إطارات الريل>}}, "as": "music"}
+{"id": "timeline.place", "params": {"item": "@in", "track": "A3", "frame": 251}, "as": "s1"}
+{"id": "clip.audioGain", "params": {"clips": ["@music"], "mode": "set", "db": -12}}
+{"id": "sequence.applyAudioTransition", "params": {"clip": "@music", "edge": "out", "frames": 45}}
+```
 
-## 3. الانتقالات والحبيبات
+| المطلوب | الخطوات |
+|---|---|
+| الموسيقى تخفت تحت الصوت | `essentialSound.setType {"clips": ["@voice"], "type": "dialogue"}`، و`"music"` لـ`@music`؛ ثم `essentialSound.set {"clips": ["@music"], "values": {"ducking.reduceDb": -10, "ducking.fadeS": 0.3}}` (سالبة، والموجبة تلغي الخفوت)؛ ثم `essentialSound.generateDucking {"clips": ["@music"]}` |
+| حبيبات تمنع تشرّط التدرجات بعد الضغط، على المشاهد كلها | `effects.apply {"clips": ["@scenes"], "effect": "noise"}`، ثم `effects.setParam {"clip": "@scenes", "effect": "noise", "param": "amount", "value": 3}`، ومثله `"param": "color", "value": false` |
+| ذوبان بين مشهدين | `sequence.applyVideoTransition {"clip": "@S04", "edge": "in", "frames": 12, "effect": "cross_dissolve"}` |
 
-- القطع افتراضي (`rules/REELS-FORMAT.md` §3). الذوبان من أوامر `transition` (و`sequence.setTransition` لتعديل انتقال قائم).
-- FilmCraft لا يتحقق من إطارات زائدة خلف القطع، والمشاهد مصدّرة بطولها بالضبط: فالذوبان يأخذ من آخر
-  إطارات السابق وأول إطارات التالي أنفسها، ولا يغيّر مدة مشهد. يُنظر إلى منتصفه بـ`--look`.
-- **حبيبات خفيفة على المشاهد كلها** تمنع تشرّط التدرجات بعد الضغط: `effects.apply {"clips": ["@scenes"], "effect": "noise"}`، ثم
-  `effects.setParam {"clip": "@scenes", "effect": "noise", "param": "amount", "value": 3}`، ومثله `"param": "color", "value": false`.
+القطع بين المشاهد هو الأصل. والذوبان يأخذ من آخر السابق وأول التالي أنفسهما فيظهر نصاهما معًا، فلا يمر فوق سطر لم ينته نطقه، ويُنظر إلى منتصفه بـ`--look`.
 
-## 4. MCP: تجربة قيمة قبل كتابتها
+وتجربة قيمة على ما بُني، قبل كتابتها:
 
 ```bash
-python3 tools/mcp_call.py start --name film --server "filmcraft-cli mcp" --log <video>/edit/filmcraft-calls.jsonl --images <video>/edit/renders
-python3 tools/mcp_call.py call --name film command_run '{"id": "file.open", "params": {"path": "<video>/edit/reel.fcproj"}}'
+python3 tools/mcp_call.py start <video> filmcraft
+python3 tools/mcp_call.py call filmcraft command_run '{"id": "clip.audioGain", "params": {"clips": [12], "mode": "set", "db": -14}}'
+python3 tools/mcp_call.py call filmcraft render_frame '{"seconds": 12.4, "max_side": 1920}'
 ```
 
-- بلا نافذة افتراضيًا، **ويرفض راية `--headless`**. وبعد كل بناء يُفتح المشروع من جديد، لأن الجلسة تعمل على نسختها.
-- الأدوات: `command_list`، و`command_run` (أمر واحد `{id, params}`)، و`project_inspect`، و`sequence_inspect`، و`render_frame` (إطار PNG عند ثانية).
+## 3. حزمة النشر
+
+`publish/package-v<k>.md`: ثلاثة عناوين والموصى به، كل منها 100 حرف على الأكثر؛ ووصف 5000 حرف على الأكثر؛ وثلاث لحظات للغلاف بأزمنتها. ولا يحمل العنوان والوصف ما ليس في الريل.
