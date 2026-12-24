@@ -1,11 +1,11 @@
 ---
 name: vectorcraft-editing
-description: Draw the scenes of a reel in VectorCraft from a script of steps run in a single command, pass by pass with a look after each (how to compose and draw them is skills/illustration/SKILL.md), and edit the library icons inside them over MCP; one need at a time. Named parts that move in AniCraft, SVG export and its check. Stage 04 of WORKFLOW.md, after the scenes (gate 2) and the icons (gate 3) are approved.
+description: Draw the scenes of a reel in VectorCraft from scripts of steps, one drawing or several in a single command, pass by pass with a look after each (how to compose and draw them is skills/illustration/SKILL.md), and edit the library icons inside them the same way. Named parts that move in AniCraft, SVG export and its check. Stage 04 of WORKFLOW.md, after the scenes (gate 2) and the icons (gate 3) are approved.
 ---
 
 # رسم المشاهد وتعديل الأيقونات في VectorCraft (المرحلة 04)
 
-الرسم بسكربت (§4)، وتعديل الأيقونات بـMCP (§3). الأوامر من وثائق VectorCraft 0.26.0، ومعطيات أي أمر:
+الرسم وتعديل الأيقونات بسكربت، وMCP لتجربة قيمة (§2). الأوامر من وثائق VectorCraft 0.26.0، ومعطيات أي أمر:
 `python3 tools/craft_run.py --params vectorcraft-cli <كلمة>`.
 
 ## 0. اقرأ قبل البدء (إلزامي)
@@ -15,19 +15,19 @@ description: Draw the scenes of a reel in VectorCraft from a script of steps run
 - `rules/DESIGN.md` §1–§4، و`rules/REELS-FORMAT.md` §2، و`vectors/plan.md`، و`learned.md`؛ ومن `script/scenes-v<k>.md` النظام والهوية، وبطاقات
   الرسم الجاري وحدها.
 
-## 1. حاجة واحدة في كل خطوة [ملزم]
+## 1. الأيقونة قبل رسمها
 
-كل حاجة إلى آخرها، حتى تُختار، ثم التالية (رافت، 2026-12-20). والأيقونة التي قررت المرحلة 03 تعديلها قبل رسمها.
+ما قررت المرحلة 03 تعديله يُعدَّل ويُختار قبل الرسم الذي يحمله. وكم رسمًا في كل تشغيل من صعوبتها (`WORKFLOW.md` §3.2).
 
 ## 2. خادم MCP
 
 ```bash
 python3 tools/mcp_call.py start --name vec --log <video>/vectors/N03/edit/vectorcraft-calls.jsonl --images <video>/vectors/N03/edit/renders \
-    --server "vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automation-write-root <video>/vectors/N03/edit"
+    --server "vectorcraft-cli mcp --headless --automation-read-root <video>/vectors --automation-write-root <video>/vectors/N03/edit/renders"
 python3 tools/mcp_call.py call --name vec open_file '{"path": "<video>/vectors/N03/edit/N03.vectorcraft"}'
 ```
 
-- الجذران مساران مطلقان موجودان، والكتابة في مجلد تعديل الأيقونة وحده؛ ولرسم بسكربت في `edit/renders` وحده (`WORKFLOW.md` §3.2).
+- الجذران مساران مطلقان موجودان، والكتابة في `edit/renders` وحده (`WORKFLOW.md` §3.2).
 - الأدوات: `open_file`، و`inspect_document` (الطبقات والمعرّفات والحدود والألوان)، و`command_list` و`run_command`
   (أي أمر)، و`draw_shape` و`draw_path`، و`render_preview` (صورة اللوح دون تعديل)، و`export`، و`save_file`.
 - `inspect_document` على رسم كبير يعيد شجرته كلها؛ يُحدَّد بـ`depth` (0 لهيكل الطبقات)، أو `ids`، أو `kind`، أو `limit`/`offset`.
@@ -35,15 +35,20 @@ python3 tools/mcp_call.py call --name vec open_file '{"path": "<video>/vectors/N
 
 ## 3. تعديل أيقونة
 
-1. `open_file {"path": "<video>/vectors/N03/candidates/04-....svg"}`، ثم فورًا
-   `save_file {"path": "<video>/vectors/N03/edit/N03.vectorcraft"}`: ملف `.vectorcraft` هو الأصل والإثبات.
-2. التعديل المكتوب في `vectors/plan.md`:
+التعديل المكتوب في `vectors/plan.md` بسكربت `edit/N03.jsonl`، أول سطر فيه المرشح الذي يبدأ منه، ثم خطواته كما في §4:
+
+```json
+{"from": 4, "note": "<ما يُعدَّل بجملة>"}
+```
+
+`vectors.py draw` نفسه يبنيه، ويضيفه مرشحًا في قائمة حاجته، ثم `preview` و`pick` (`skills/vector-sourcing/SKILL.md` §3 و§4). والمعرّفات في المرشح:
+`python3 tools/craft_run.py <video>/vectors/N03/edit/parts.json -- vectorcraft-cli run --in <video>/vectors/N03/candidates/04-....svg --cmd document.inspect`.
 
 | التعديل | الأوامر |
 |---|---|
-| **الألوان** | `recolor.colors` يسرد ألوان الرسم، ثم `select.all`، ثم `recolor.apply {"map": {"#ff0000": "#0055ff"}}` على المحدد. `recolor.reduce` يجمع الألوان المتقاربة إن كثرت |
-| **حذف جزء** | `edit.clear {"ids": [...]}`، بمعرّفاته من `inspect_document` |
-| **إضافة جزء** | `draw_shape` (`"shape": "rectangle"` أو `ellipse` أو `polygon` أو `star` أو `line`) أو `draw_path` (`points` أو `d`)، بلونه واسمه في النداء نفسه (`fill`، `stroke`، `strokeWidth`، والخط المتقطع `dash`) |
+| **الألوان** | `select.all`، ثم `recolor.apply {"map": {"#ff0000": "#0055ff"}}` على المحدد. وألوان المرشح في ملفه، و`recolor.reduce` يجمع المتقارب منها إن كثرت |
+| **حذف جزء** | `edit.clear {"ids": [...]}` |
+| **إضافة جزء** | الأشكال وألوانها كما في §4 |
 | **دمج رسمين** | `file.place` للثاني، ثم موضعه وحجمه بأوامر `transform` |
 | **فصل الأجزاء للتحريك** | `object.group` للأشكال التي تتحرك معًا، ثم `object.setProps {"id": ..., "name": "part-<الاسم>"}`؛ ومحور كل جزء دائرة صغيرة داخله اسمها `pivot-<الاسم>` عند مفصله (§5) |
 
@@ -51,14 +56,15 @@ python3 tools/mcp_call.py call --name vec open_file '{"path": "<video>/vectors/N
 
 ## 4. رسم المشهد بسكربت
 
-`edit/N03.jsonl`، في كل سطر خطوة `{"command": "<الأمر>", "params": {...}}`، وأمر واحد يبنيه من لوح فارغ ويصدّره ويفحص أجزاءه ويجعله رسم الحاجة:
+`vectors/N03/edit/N03.jsonl`، في كل سطر خطوة `{"command": "<الأمر>", "params": {...}}`، وأمر واحد يبني كل رسم من لوح فارغ ويصدّره ويفحص أجزاءه ويجعله رسم حاجته:
 
 ```bash
-python3 tools/vectors.py draw --dir <video>/vectors/N03
+python3 tools/vectors.py draw --dir <video>/vectors [--need N03,N07]
 ```
 
-ويكتب صوره كما خرجت من التصدير: `look.png` (الإطار بنصف مقاسه، وصغيرًا كما يُرى من بعيد)، و`drawing.png` بالمقاس الكامل، و`rig/rig-sheet.png` كل جزء مائلًا. الخطأ
-يُطبع بسطره، ومعه كل معطى لا يعرفه أمره. **دفعة، ثم نظرة إلى `look.png`، ثم الدفعة التالية** (`skills/illustration/SKILL.md` §3). الإحداثيات بالنقاط، والمحور y إلى أسفل، والأصل أعلى يسار اللوح.
+بلا `--need` يبني كل سكربت أحدث من رسمه، وما يفشل منها لا يوقف غيره. ويكتب صورها كما خرجت من التصدير: `look.png` (الإطار، وصغيرًا كما يُرى من بعيد) في مجلد الرسم إن كان وحده،
+وفي `vectors/` لعدة رسوم معًا (وصفحاته `-p2`…)، ولكل رسم `drawing.png` بالمقاس الكامل و`rig/rig-sheet.png` كل جزء مائلًا. الخطأ يُطبع بسطره، ومعه كل معطى لا يعرفه أمره.
+**تمريرة، ثم نظرة إلى `look.png`، ثم التمريرة التالية** (`skills/illustration/SKILL.md` §3). الإحداثيات بالنقاط، والمحور y إلى أسفل، والأصل أعلى يسار اللوح.
 
 1. **أول السكربت**: `file.new {"width": 1080, "height": 1920}`، ثم طبقة لكل عمق ولكل جزء يتحرك، من الخلف إلى الأمام:
    `{"command": "layer.new", "params": {"name": "part-lid", "top": true}, "as": "lid"}`، والجزء داخل جزء `layer.newSublayer {"parent": "@lid", "name": "part-knob"}`. ثم
@@ -76,16 +82,12 @@ python3 tools/vectors.py draw --dir <video>/vectors/N03
 6. **رسم لعدة مشاهد**: سطر لكل مشهد يحمله، `{"scene": "S05", "without": ["cap"], "x": 600, "y": 900, "zoom": 160}`، فتخرج صورته `drawing-S05.png` في النظرة
    واللوحة: بلا الأجزاء التي ليست على المسرح فيه، ومن موضع الكاميرا وتقريبها إن لم تكن على الإطار كله.
 
-## 5. الأجزاء والتصدير
+## 5. الأجزاء التي تتحرك
 
-1. **الأيقونة المعدلة**: `save_file {"path": "<video>/vectors/N03/edit/N03.vectorcraft"}`، ثم
-   `export {"path": "<video>/vectors/N03/edit/N03.svg", "format": "svg", "options": {"styling": "presentation", "outlineText": true, "objectIds": "layerNames", "decimals": 2, "units": "px"}}`
-   (`objectIds: "minimal"` يحذف الأسماء فتضيع الأجزاء). ثم تعود إلى ورقتها:
-   `python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --from 4 --note "<ما عُدّل بجملة>"`، ثم `preview` و`pick`
-   (`skills/vector-sourcing/SKILL.md` §3 و§4).
-2. **رسم بأجزاء تتحرك** يفحصه `draw` مع كل بناء، ويفصله ملفًا لكل جزء، وما ليس في جزء في `static.svg`؛ تبنيها `tools/scene.py`:
-   - اتفاقية الأسماء: `part-<name>` طبقة أو مجموعة تتحرك قطعة واحدة، والجزء داخل جزء ابنه ويتحرك معه؛ و`pivot-<name>` دائرة صغيرة داخل الجزء،
-     مركزها نقطة دورانه. الأسماء حروف لاتينية صغيرة وأرقام وشرطات.
-   - المحور عند المفصل. الأداة تفشل محورين في موضع واحد، ومحورًا خارج جزئه، ومحور ابن خارج أبيه، وابنًا بلا محور. وجزء لا أب له
-     ولا يدور حول مفصل لا يحتاج دائرة: محوره مركزه.
-   - وتفشل: نصًا داخل الرسم، وصورة نقطية، و`<style>`، ورابطًا خارجيًا، ومرشحًا (توهج، ظل)، ومعرّفات مكررة.
+يفحصها `draw` مع كل بناء، ويفصل الرسم ملفًا لكل جزء، وما ليس في جزء في `static.svg`؛ تبنيها `tools/scene.py`:
+
+- اتفاقية الأسماء: `part-<name>` طبقة أو مجموعة تتحرك قطعة واحدة، والجزء داخل جزء ابنه ويتحرك معه؛ و`pivot-<name>` دائرة صغيرة داخل الجزء،
+  مركزها نقطة دورانه. الأسماء حروف لاتينية صغيرة وأرقام وشرطات.
+- المحور عند المفصل. الأداة تفشل محورين في موضع واحد، ومحورًا خارج جزئه، ومحور ابن خارج أبيه، وابنًا بلا محور. وجزء لا أب له
+  ولا يدور حول مفصل لا يحتاج دائرة: محوره مركزه.
+- وتفشل: نصًا داخل الرسم، وصورة نقطية، و`<style>`، ورابطًا خارجيًا، ومرشحًا (توهج، ظل)، ومعرّفات مكررة.

@@ -8,6 +8,7 @@ into one file per part for AniCraft. Method: skills/vectorcraft-editing/SKILL.md
   --angle         rotation shown for every part around its pivot on the pose sheet
   --shared-pivot  parts that truly turn around one joint (clock hands): comma-separated, groups split by ';'
   --outside-pivot parts whose pivot is truly off the part (a pendulum, an orbit): comma-separated
+  (vectors.py draw, which runs this check, takes both from the drawing's script: {"shared-pivot": "hand-hour,hand-minute"})
 
 Convention (VectorCraft layer and object names; exported with SVG option objectIds: layerNames):
   part-<name>   a layer or group that moves as one piece; a part nested in a part is its child
@@ -285,7 +286,7 @@ def pivot_gates(parts, vw, vh, a, gate, report):
                 else:
                     gate(f"pivot-{n1} and pivot-{n2} sit at the same point ({p1[0]:g},{p1[1]:g}): put each at its own "
                          "joint (shoulder, neck, hinge); parts that truly turn around one joint, like clock hands, "
-                         "take --shared-pivot")
+                         'take {"shared-pivot": "<their names>"} in the drawing\'s script')
     for n, p in by.items():
         if n in outside_ok:
             report.append(f"pivot-{n} may sit off its part (--outside-pivot)")
@@ -298,7 +299,7 @@ def pivot_gates(parts, vw, vh, a, gate, report):
                      "draw a round overlap around it, or un-nest the part if it does not hang from that parent")
         elif not near_box(at, own, max(0.12 * math.hypot(own[2] - own[0], own[3] - own[1]), 0.01 * max(vw, vh))):
             gate(f"pivot-{n} at {at[0]:g},{at[1]:g} is outside part-{n}'s own shapes: put it where the part is attached; a "
-                 "part that truly turns around a point off itself (a pendulum, an orbit) takes --outside-pivot")
+                 'part that truly turns around a point off itself (a pendulum, an orbit) takes {"outside-pivot": "<its name>"} in the drawing\'s script')
 
 
 def check(svg_path, a):

@@ -35,10 +35,10 @@
   learned.md، time.log           ما رُفض وما نجح مكانه (§3.2)، وزمن كل تشغيل، تكتبهما الأدوات
   source/summary.txt             الملخص كما وضعه رافت، لا يُعدَّل
   script/                        المرحلة 01: script-v<k>.md، check-v<k>.md؛ والمرحلة 02: scenes-v<k>.md، references/
-  vectors/                       المرحلتان 03 و04: مجلد لكل حاجة N01، N02…: pick.json، chosen.svg، وللرسم look.png وdrawing*.png، وللأيقونة candidates/، candidates.json، sheet.png
-                                 وللرسم والأيقونة المعدلة (04): edit/ (N<nn>.vectorcraft، N<nn>.svg، وللرسم سكربته N<nn>.jsonl وناتجه N<nn>-run.jsonl)
+  vectors/                       المرحلتان 03 و04: مجلد لكل حاجة N01، N02…: pick.json، chosen.svg، وللرسم drawing*.png، وللأيقونة candidates/، candidates.json، sheet.png
+                                 وللرسم والأيقونة المعدلة (04): edit/ (السكربت N<nn>.jsonl وناتجه N<nn>-run.jsonl، وN<nn>.vectorcraft، N<nn>.svg)
                                  وإن كانت له أجزاء تتحرك (04): rig/ (report.txt، rig-sheet.png، anicraft/ ملف لكل جزء وsplit.json)
-                                 وplan.md (خطة المرحلتين)، ولوحة الاعتماد board-v<k>.png
+                                 وplan.md (خطة المرحلتين)، وicons.json (أيقونات الريل وقراراتها)، وورقتا آخر دفعة sheet.png وlook.png، ولوحة الاعتماد board-v<k>.png
   text/                          المرحلة 05: cards-v<k>.json (لون كل سطر ومكانه)، وv<k>/: بطاقة PNG لكل سطر وخطوات كتابتها، وcards.json، وsheet.png، وreport.txt
   style/                         المرحلة 05: plan.md، ولوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلتان 06 و07: notes.md (خطة التحريك وسجل الجولات)، scene.jsonl (سكربت المشهد) وناتجه scene-run.json وend.json (كيف انتهى)، scene.anicraft، frames/ (تسلسل PNG)، renders/ (لحظات بالمقاس الكامل)، qa/ (look.png، report.txt، preview.mp4)
