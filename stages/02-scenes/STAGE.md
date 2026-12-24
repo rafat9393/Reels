@@ -21,7 +21,7 @@
 - **المهارة (إلزامية):** `skills/script-and-scenes/SKILL.md` بأقسام المرحلة 02 في §0، ومعها `skills/illustration/SKILL.md` §1 و§2.
 - **القالب:** `stages/02-scenes/scenes-template.md`.
 - **الأدوات المطلوبة:** `tools/tools_check.py --stage 02`، وقراءة مجلد الفيديو على Drive والكتابة فيه.
-- **الخطة والجولات** (`rules/ROUNDS.md`): في رأس `scenes-v<k>.md`؛ وكل مشهد يُقارن بمرجعه وبالاسكربت المعتمد.
+- **الخطة والجولات** (`rules/ROUNDS.md`): في رأس `scenes-v<k>.md`؛ وتُراجع البطاقات متتالية كما سيراها المشاهد: هل يتغير ما يراه من مشهد إلى مشهد؟
 - **معيار الإنجاز:** `voice_check.py --scenes` (§0) و`script_check.py --scenes` بلا فشل.
 - **ملفات الإثبات:** `voice/` كما وصل، و`voice/timings.json` و`voice/voice-check.txt`، و`script/scenes-v<k>.md`، و`script/references/references.md`،
   و`script/check-v<k>.md`.

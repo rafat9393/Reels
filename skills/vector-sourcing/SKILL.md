@@ -9,7 +9,7 @@ description: Find, preview and pick a library icon (or, for a real subject, a ra
 
 ## 0. اقرأ قبل البدء (إلزامي)
 
-- بطاقة المرحلة `stages/03-vectors/STAGE.md`، و`rules/DESIGN.md` §1–§3، و`rules/REELS-FORMAT.md` §2 (المنطقة الآمنة).
+- بطاقة المرحلة `stages/03-vectors/STAGE.md`، و`rules/DESIGN.md` §1 و§2.
 - النظام البصري المعتمد وبطاقات المشاهد بحاجاتها (`script/scenes-v<k>.md`).
 
 ## 1. سطر الحاجة
@@ -73,5 +73,5 @@ python3 tools/vectors.py board --dir <video>/vectors --out <video>/vectors/board
     --surfaces '{"N01": "<سطح مشهدها>", ...}' [--inks '{"N05": "<لون من الهوية>"}']
 ```
 
-رسوم المشاهد إطارات كاملة بمنطقتها الآمنة، ثم الأيقونات والصور، كلٌّ على سطح مشهده وبألوانه. ما رسمه SVG بـ`currentColor` يأخذ لون حاجته
+رسوم المشاهد إطارات كاملة، ثم الأيقونات والصور، كلٌّ على سطح مشهده وبألوانه. ما رسمه SVG بـ`currentColor` يأخذ لون حاجته
 من `--inks`، وإلا يُرسم أسود. اللوحة دليل البوابة 3، ثم البوابة 4 بعد التعديل والرسم.

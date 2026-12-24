@@ -12,7 +12,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 
 - **المرحلة 01:** بطاقتها؛ ومن هذه المهارة §1 و§2 و§7؛ و`rules/REELS-FORMAT.md` §1 و§3؛ و`rules/ARABIC-TEXT.md` §3 و§4 و§5؛
   والقالبان `stages/01-script/script-template.md` و`stages/01-script/state-template.md`.
-- **المرحلة 02:** بطاقتها؛ ومن هذه المهارة §3–§7؛ و`skills/illustration/SKILL.md` §1 و§2؛ و`rules/DESIGN.md` كله؛ و`rules/REELS-FORMAT.md` §1–§3؛
+- **المرحلة 02:** بطاقتها؛ ومن هذه المهارة §3–§7؛ و`skills/illustration/SKILL.md` §1 و§2؛ و`rules/DESIGN.md` كله؛ و`rules/REELS-FORMAT.md` §1 و§3؛
   و`rules/ARABIC-TEXT.md` §3 و§5 و§6؛ والقالب `stages/02-scenes/scenes-template.md`؛ والاسكربت المعتمد.
 
 ## 1. حدود الاسكربت [ملزم]

@@ -687,8 +687,8 @@ def cmd_pick(a):
 
 def cmd_board(a):
     """Every chosen vector of the reel on one sheet, in need order, on its scene's surface and in its own colours: the
-    board of gates 3 and 4. The scenes' drawings come first, each as its whole 9:16 frame at a third of its size with the
-    safe area; then the icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
+    board of gates 3 and 4. The scenes' drawings come first, each as its whole 9:16 frame at a third of its size; then the
+    icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
     from PIL import Image, ImageDraw, ImageFont
     d = Path(a.dir).expanduser()
     picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(d.glob("*/pick.json"))]
@@ -712,7 +712,6 @@ def cmd_board(a):
         im = render_frame(p.parent / rec["file"])
         bg.paste(im, (0, 0), im)
         sheet.paste(bg.resize((fw, fh), Image.LANCZOS), (x0, y0))
-        draw_safe(sheet, x0, y0)
         dr.text((x0, y0 + fh + 8), f"{rec['need']}  drawn", fill="#F6C927", font=font)
     for i, (p, rec) in enumerate(icons):
         x0, y0 = 20 + (i % cols) * cell, top + (i // cols) * (cell + 50)
