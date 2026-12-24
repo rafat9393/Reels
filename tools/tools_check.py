@@ -3,8 +3,8 @@
 
     python3 tools/tools_check.py                      # every tool
     python3 tools/tools_check.py --stage 06           # only the tools stage 06 needs
-    python3 tools/tools_check.py --root ~/reels       # where tools/install_tools.sh put them (default: the root of this venv)
 
+They are looked for where tools/install_tools.sh put them: the root whose venv runs this file, or REELS_ROOT, or ~/reels.
 Each check is a real call, never a guess: the three Craft MCP servers are started and answer initialize and tools/list
 through tools/mcp_call.py; Pillow shapes Arabic with libraqm; an SVG is rendered; each font matches its pinned sha256; the
 vector libraries are counted; ffmpeg and ffprobe print their versions.
@@ -114,7 +114,7 @@ def check(tool, root):
     if tool in ("vectorcraft", "anicraft", "filmcraft"):
         exe = find(f"{tool}-cli", root)
         if not exe:
-            return False, f"{tool}-cli not found (tools/install_tools.sh)"
+            return False, f"{tool}-cli is neither in {root / 'tools' / 'bin'} nor in PATH (tools/install_tools.sh)"
         ok, ver = run([exe, "--version"])
         if not ok:
             return False, f"{exe} --version failed: {ver[:120]}"
@@ -136,9 +136,8 @@ def check(tool, root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", choices=sorted(STAGES))
-    ap.add_argument("--root", default=str(reels_root()))
     a = ap.parse_args()
-    root = Path(a.root).expanduser()
+    root = reels_root()
     tools = STAGES[a.stage] if a.stage else ORDER
     stamp = time.strftime("%Y-%m-%d %H:%M")
     bad = 0

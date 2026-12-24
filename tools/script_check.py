@@ -33,8 +33,8 @@ FAIL (binding, exit code 1):
   needs       an icon that no drawing of its scene carries: its row says «أيقونة في N<nn>» (rules/DESIGN.md §2)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
               word or moment, sound), a drawing, a picture or a line of the scene that never enters, a time outside the scene,
-              or everything entering in the first 0.5 s and staying, or a scene over 4 s where nothing leaves or turns before its
-              end (rules/DESIGN.md §4)
+              or a scene over 4 s, or one whose entrances are all in its first 0.5 s, with nothing written in the leaves
+              column before its end: what leaves or turns, in words or by its id (rules/DESIGN.md §4)
 When a line shows is set by Rafat's timing file (rules/ARABIC-TEXT.md §5, tools/voice_check.py), not here. {word} marks the keyword and // a forced line break
 (tools/text_cards.py): both are left out before counting and comparing.
 """
@@ -280,7 +280,7 @@ def stage_cards(text, scenes, F, report):
     parts = re.split(r"^###\s+(S\d{2,3})\b.*$", text, flags=re.M)
     # a card ends at the next scene card or section heading
     cards = {sid: re.split(r"^#{1,2}\s", body, maxsplit=1, flags=re.M)[0] for sid, body in zip(parts[1::2], parts[2::2])}
-    report.append("\n| scene | needs | moments | first entrance after 0.5 s | exits before the end |\n|---|---|---|---|---|")
+    report.append("\n| scene | needs | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|")
     for sid, (lines, dur) in scenes.items():
         body = cards.get(sid)
         if body is None:
@@ -305,27 +305,22 @@ def stage_cards(text, scenes, F, report):
             F("staging", f"{sid}: no staging table (time | enters | leaves | with which word or moment | sound)")
             report.append(f"| {sid} | {len(needs)} | 0 | – | – |")
             continue
-        enters, leaves = {}, {}
+        enters, turns = {}, False
         for c in moments:
             t = float(western(c[0]))
             if t > dur + 0.01:
                 F("staging", f"{sid}: a moment at {t:g} s, after the scene's {dur:g} s")
             for it in ITEM.findall(c[1]):
                 enters.setdefault(it, t)
-            for it in ITEM.findall(c[2]) if len(c) > 2 else []:
-                leaves.setdefault(it, t)
+            turns = turns or (bool(words(c[2])) and t < dur - 0.05)
         for it in sorted((set(needs) - icons) | set(lines)):
             if it not in enters:
                 F("staging", f"{sid}: {it} never enters in the staging table")
         late = any(t > 0.5 for t in enters.values())
-        early_exit = any(t < dur - 0.05 for t in leaves.values())
-        if enters and not late and not early_exit:
-            F("staging", f"{sid}: everything enters in the first 0.5 s and stays; bring lines and elements in during the "
-                         "scene, each when the voice says its meaning (rules/DESIGN.md §4)")
-        if dur > 4 and not early_exit:
-            F("staging", f"{sid}: a scene over 4 s where nothing leaves before its end; what has done its part leaves or "
-                         "turns into its next state (write the turn in the leaves column) (rules/DESIGN.md §4)")
-        report.append(f"| {sid} | {len(needs)} | {len(moments)} | {'yes' if late else 'no'} | {'yes' if early_exit else 'no'} |")
+        if not turns and (dur > 4 or not late):
+            F("staging", f"{sid}: nothing leaves or turns before the scene ends: write in the «يخرج أو يتحول» column what does, "
+                         "at its time (rules/DESIGN.md §4)")
+        report.append(f"| {sid} | {len(needs)} | {len(moments)} | {'yes' if late else 'no'} | {'yes' if turns else 'no'} |")
 
 
 def main():

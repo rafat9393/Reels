@@ -3,7 +3,8 @@
 learned.md   every command a Craft program refused and what worked in its place: craft_run.py, scene.py and mcp_call.py add
              a row when a command is refused, and fill its "ما نجح" when the same command next passes. The executor adds
              what it found by itself. It is read before any work in a Craft program (WORKFLOW.md §3.2), so a command
-             refused in one scene is not tried again in the next.
+             refused in one scene is not tried again in the next. It is there from the first run: an empty table says that
+             nothing was refused.
 time.log     one line for every run of craft_run.py and scene.py: when it started, how long it took and how it ended. The
              gaps between the lines are the executor's own time.
 """
@@ -35,6 +36,8 @@ def video_root(path: Path) -> Path | None:
 
 def log_time(video: Path | None, what: str, started: float, ok: bool) -> None:
     if video:
+        if not (video / "learned.md").is_file():
+            (video / "learned.md").write_text(HEAD, encoding="utf-8")
         with (video / "time.log").open("a", encoding="utf-8") as fh:
             fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(started))}  {time.time() - started:6.1f} s  "
                      f"{'ok  ' if ok else 'FAIL'}  {what}\n")

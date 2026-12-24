@@ -5,32 +5,35 @@ The method is skills/vector-sourcing/SKILL.md. This tool only gathers,
 draws and records: the choice is made by looking at the preview sheet.
 
   # once per environment: fetch the local libraries (pinned commits, sparse) and index them
-  python3 tools/vectors.py fetch-libs --root ~/reels
-  python3 tools/vectors.py index --root ~/reels
+  python3 tools/vectors.py fetch-libs
+  python3 tools/vectors.py index
 
   # one need = one folder in the video folder
-  python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
-      --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--libs lucide,tabler] [--per-lib 4] [--max 30] \
-      [--local-only]   # the web is searched too unless --local-only
-  python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 240 --surface "#241A3A" [--alt "#EFE6D8"] \
-      [--ink "#FFFDF9"] [--alt-ink "#1C1421"] [--with <video>/vectors/N01/chosen.svg] [--only 2,5,9]
+  python3 tools/vectors.py search --out <video>/vectors/N03 --need N03 \
+      --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" --libs lucide   # lists what matches there; a search in
+                                                          # another library adds to the same list
+  python3 tools/vectors.py preview --dir <video>/vectors/N03 --only 2,5,9 --size 240 --surface "#241A3A" [--alt "#EFE6D8"] \
+      [--ink "#FFFDF9"] [--alt-ink "#1C1421"]
   (--ink and --alt-ink colour line icons drawn in currentColor on each surface; colour artwork keeps its own colours)
   (six candidates a page: sheet.png, sheet-p2.png...; sheet.json lists what was drawn, and pick takes only a candidate
    drawn there whose file has not changed since)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." [--rejected "..."]
   # an icon edited in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
-  python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
-      --how edited --from 4 --note "recoloured to the reel"
-  # a drawing made in VectorCraft needs no search: it is the need's choice (chosen.svg and pick.json), and drawing.png
-  # is the whole frame as exported, to look at
-  python3 tools/vectors.py add --dir <video>/vectors/N01 --file <video>/vectors/N01/edit/N01.svg \
-      --how drawn --meaning "..." --note "..."
-  python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
+  python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --from 4 --note "..."
+  # a drawing: runs its script edit/N01.jsonl in VectorCraft, exports it, checks and splits its moving parts
+  # (tools/vector_rig_check.py, which --shared-pivot and --outside-pivot go to), and makes it the need's choice. It is looked
+  # at as exported: look.png is the frame at half size and at arm's length, drawing.png the full frame.
+  # A step is {"command": ..., "params": {...}}, one a line (# starts a comment); "as": "lid" names what it makes, and "@lid"
+  # is its id in any later step. A drawing that carries several scenes has a line for each, and a picture for each:
+  # {"scene": "S05", "without": ["cap"], "x": 600, "y": 900, "zoom": 160}: the parts not on the stage in it, and where the
+  # camera stands, in the words of tools/scene.py, if it is not on the whole frame
+  python3 tools/vectors.py draw --dir <video>/vectors/N01
+  python3 tools/vectors.py board --dir <video>/vectors --out <video>/vectors/board-v1.png \
       --surfaces '{"N01": "#241A3A", ...}' [--inks '{"N05": "#2E6B5E"}']   # every pick for gates 3 and 4
 
-Local libraries: tools/libraries.json. The web (Iconify, Openverse, Wikimedia Commons) is searched with them unless
---local-only; a web source that fails is reported. Candidates are taken in turn from each source, and each carries its
-source and its upstream path or page. board draws every pick on its scene's surface in its own colours: a drawing in
+--libs names where to look: a library of tools/libraries.json, or iconify, openverse or wikimedia on the web. A source that
+fails is reported. Each candidate carries its source and its upstream path or page, and its file is taken when it is first
+drawn. board draws every pick on its scene's surface in its own colours: a drawing in
 currentColor takes its need's colour from --inks, or renders as the SVG does with no colour set (black).
 SVG rendering needs cairosvg (pip) or rsvg-convert; Pillow draws the sheet.
 """
@@ -51,7 +54,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from frame import H, W, draw_safe, in_repo, reels_root  # noqa: E402
+from frame import H, W, in_repo, reels_root  # noqa: E402
 
 LIBS = json.loads((HERE / "libraries.json").read_text(encoding="utf-8"))
 UA = "reels-vector-search/1.0 (open vector search)"
@@ -76,7 +79,7 @@ def git(args: list[str], cwd: Path) -> None:
 
 
 def cmd_fetch_libs(a):
-    root = Path(a.root).expanduser() / "library-src"
+    root = reels_root() / "library-src"
     root.mkdir(parents=True, exist_ok=True)
     names = a.only.split(",") if a.only else list(LIBS["local"])
     bad = 0
@@ -227,7 +230,7 @@ def index_library(name: str, base: Path) -> list[dict]:
 
 
 def cmd_index(a):
-    root = Path(a.root).expanduser() / "library-src"
+    root = reels_root() / "library-src"
     out, report = [], []
     for name in LIBS["local"]:
         base = root / name
@@ -310,12 +313,12 @@ def is_svg(data: bytes) -> bool:
     return root.tag.rsplit("}", 1)[-1].lower() == "svg"
 
 
-def online_iconify(terms, per):
+def online_iconify(terms):
     out = []
     for t in terms:
-        d = http_json("https://api.iconify.design/search?" + urllib.parse.urlencode({"query": t, "limit": max(per * 3, 32)}))
+        d = http_json("https://api.iconify.design/search?" + urllib.parse.urlencode({"query": t, "limit": 32}))
         cols = d.get("collections", {})
-        for full in d.get("icons", [])[: per * 3]:
+        for full in d.get("icons", []):
             prefix, name = full.split(":", 1)
             c = cols.get(prefix, {})
             out.append({"source": "iconify", "id": full, "name": name, "style": c.get("name", prefix),
@@ -324,10 +327,10 @@ def online_iconify(terms, per):
     return out
 
 
-def online_openverse(terms, per):
+def online_openverse(terms):
     out = []
     for t in terms:
-        q = urllib.parse.urlencode({"q": t, "extension": "svg", "page_size": per})
+        q = urllib.parse.urlencode({"q": t, "extension": "svg", "page_size": 20})
         d = http_json("https://api.openverse.org/v1/images/?" + q)
         for r in d.get("results", []):
             out.append({"source": "openverse", "id": r.get("id", ""), "name": r.get("title", ""), "style": r.get("provider", ""),
@@ -335,11 +338,11 @@ def online_openverse(terms, per):
     return out
 
 
-def online_wikimedia(terms, per):
+def online_wikimedia(terms):
     out, api = [], "https://commons.wikimedia.org/w/api.php?"
     for t in terms:
         s = http_json(api + urllib.parse.urlencode({"action": "query", "format": "json", "list": "search", "srnamespace": 6,
-                                                    "srsearch": f"{t} filemime:image/svg+xml", "srlimit": per}))
+                                                    "srsearch": f"{t} filemime:image/svg+xml", "srlimit": 20}))
         titles = [x["title"] for x in s.get("query", {}).get("search", [])]
         if not titles:
             continue
@@ -352,7 +355,11 @@ def online_wikimedia(terms, per):
     return out
 
 
+WEB = {"iconify": online_iconify, "openverse": online_openverse, "wikimedia": online_wikimedia}
+
+
 def cmd_search(a):
+    """What matches the words in the libraries named, best first, added to the need's list. Looking comes after (preview)."""
     out = Path(a.out).expanduser()
     outside_repo(out, "the candidates")
     terms = [t.strip().lower() for t in a.q.split(",") if t.strip()]
@@ -360,67 +367,63 @@ def cmd_search(a):
         die("give the search words in English, separated by commas (skills/vector-sourcing/SKILL.md §2)")
     if re.search("[\u0600-\u06ff]", a.q):
         die("search words are English (the libraries name things in English); the Arabic meaning goes in --meaning")
-    root = Path(a.root).expanduser() / "library-src"
+    libs = [x.strip() for x in a.libs.split(",") if x.strip()]
+    if not libs or set(libs) - {*LIBS["local"], *WEB}:
+        die("--libs takes " + "; ".join([f"{k} ({v['kind']})" for k, v in LIBS["local"].items()] + [f"{k} (web)" for k in WEB]))
+    root = reels_root() / "library-src"
     global CACHE
-    CACHE = Path(a.root).expanduser() / "cache" / "web"
+    CACHE = reels_root() / "cache" / "web"
     idx = root / "index.jsonl"
-    cand_dir = out / "candidates"
-    cand_dir.mkdir(parents=True, exist_ok=True)
+    if set(libs) & set(LIBS["local"]) and not idx.is_file():
+        die(f"no local index ({idx}): run fetch-libs and index")
+    rows = [json.loads(ln) for ln in idx.read_text(encoding="utf-8").splitlines() if ln.strip()] if set(libs) & set(LIBS["local"]) else []
     found, report = [], []
-
-    if idx.is_file():
-        rows = [json.loads(l) for l in idx.read_text(encoding="utf-8").splitlines() if l.strip()]
-        libs = a.libs.split(",") if a.libs else list(LIBS["local"])
-        for name in libs:
-            lib = LIBS["local"][name]
-            hits = sorted(((score(r, terms), r) for r in rows if r["lib"] == name), key=lambda x: -x[0])
-            hits = [r for s, r in hits if s >= 6][: a.per_lib]
-            report.append(f"{name}: {len(hits)} candidate(s)" if hits else f"{name}: no result for {', '.join(terms)}")
-            for r in hits:
-                found.append({"source": name, "id": r["id"], "name": r["name"], "style": r["style"],
-                              "page": f"{lib['repo']}/blob/{lib['commit']}/{urllib.parse.quote(r['path'])}", "file": str(root / name / r["path"]),
-                              "commit": lib["commit"]})
-    else:
-        report.append(f"local index missing ({idx}); run fetch-libs and index")
-
-    web = "skipped" if a.local_only else "tried"
-    if not a.local_only:
-        for label, fn in (("iconify", online_iconify), ("openverse", online_openverse), ("wikimedia", online_wikimedia)):
+    for name in libs:
+        if name in WEB:
             try:
-                res = fn(terms, a.per_lib)
-                report.append(f"{label}: {len(res)} result(s)")
-                found += res
+                hits = WEB[name](terms)
             except Exception as e:  # noqa: BLE001 - every failure is reported by name
-                report.append(f"{label}: FAILED ({type(e).__name__}: {e})")
-
-    # in turn from each source (the best hit of every source first), so the first libraries never crowd out the rest
-    by_src: dict[str, list[dict]] = {}
+                report.append(f"{name}: FAILED ({type(e).__name__}: {e})")
+                continue
+        else:
+            lib = LIBS["local"][name]
+            scored = sorted(((score(r, terms), r) for r in rows if r["lib"] == name), key=lambda x: -x[0])
+            hits = [{"source": name, "id": r["id"], "name": r["name"], "style": r["style"], "commit": lib["commit"],
+                     "page": f"{lib['repo']}/blob/{lib['commit']}/{urllib.parse.quote(r['path'])}", "file": str(root / name / r["path"])}
+                    for m, r in scored if m >= 6]
+        report.append(f"{name}: {len(hits)} for {', '.join(terms)}")
+        found += hits
+    listed = out / "candidates.json"
+    meta = json.loads(listed.read_text(encoding="utf-8")) if listed.is_file() else {"need": a.need, "searches": [], "candidates": []}
+    meta["meaning"] = a.meaning
+    meta["searches"].append({"on": dt.date.today().isoformat(), "libs": libs, "terms": terms, "report": report})
+    known, new = {(c["source"], c["id"]) for c in meta["candidates"]}, []
     for c in found:
-        by_src.setdefault(c["source"], []).append(c)
-    kept = []
-    for i in range(max((len(v) for v in by_src.values()), default=0)):
-        kept += [v[i] for v in by_src.values() if i < len(v)]
-    kept = kept[: a.max]
-    for i, c in enumerate(kept, 1):
-        safe = re.sub(r"[^\w.-]+", "_", f"{c['source']}-{c['id']}")[:80]
-        dest = cand_dir / f"{i:02d}-{safe}.svg"
-        try:
-            data = local_candidate(c["source"], Path(c["file"]).read_bytes()) if "file" in c else http_bytes(c["download"])
-            if not is_svg(data):
-                raise ValueError("not an SVG (its root element is not <svg>)")
-            dest.write_bytes(data)
-            c["n"], c["candidate"] = i, str(dest.relative_to(out))
-        except Exception as e:  # noqa: BLE001
-            c["n"], c["error"] = i, f"{type(e).__name__}: {e}"
-    meta = {"need": a.need, "meaning": a.meaning, "terms": terms, "searched": dt.date.today().isoformat(),
-            "web": web, "report": report, "candidates": kept}
-    (out / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        if (c["source"], c["id"]) not in known:
+            known.add((c["source"], c["id"]))
+            new.append({"n": len(meta["candidates"]) + len(new) + 1, **c})
+    meta["candidates"] += new
+    out.mkdir(parents=True, exist_ok=True)
+    listed.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n".join(report))
-    for c in kept:
-        flag = f"  ERROR {c['error']}" if "error" in c else ""
-        print(f"{c['n']:>2}  {c['source']}:{c['id']}{flag}")
-    print(f"candidates: {out / 'candidates.json'}")
-    sys.exit(0 if any("candidate" in c for c in kept) else 1)
+    for c in new:
+        print(f"{c['n']:>2}  {c['source']}:{c['id']}" + (f"  {c['name']}" if c["name"] not in c["id"] else ""))
+    print(f"candidates: {listed}")
+    sys.exit(0 if new else 1)
+
+
+def take(c: dict, d: Path) -> None:
+    """The candidate's own file, copied from its library or downloaded, the first time it is drawn."""
+    if "candidate" in c:
+        return
+    data = local_candidate(c["source"], Path(c["file"]).read_bytes()) if "file" in c else http_bytes(c["download"])
+    if not is_svg(data):
+        raise ValueError("not an SVG (its root element is not <svg>)")
+    safe = re.sub(r"[^\w.-]+", "_", f"{c['source']}-{c['id']}")[:80]
+    dest = d / "candidates" / f"{c['n']:02d}-{safe}.svg"
+    dest.parent.mkdir(exist_ok=True)
+    dest.write_bytes(data)
+    c["candidate"] = str(dest.relative_to(d))
 
 
 # ---------------------------------------------------------------- render and preview
@@ -477,11 +480,36 @@ def svg_png(data: bytes, width: int) -> bytes:
         return subprocess.run([exe, "-w", str(width), "-f", "png"], input=data, capture_output=True, check=True).stdout
 
 
-def render_frame(path: Path, colours: dict[str, str] | None = None):
-    """A whole-frame drawing as it stands on its 1080×1920 artboard: nothing cropped, nothing moved."""
+def seen_in(data: bytes, view: dict) -> bytes:
+    """A drawing as one of its scenes shows it: the parts not on the stage left out, and the camera's part of it on the frame."""
+    import xml.etree.ElementTree as ET
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    root = ET.fromstring(data)
+    gone = {f"part-{name}" for name in view.get("without", [])}
+    known = {el.get("id") for el in root.iter()}
+    if gone - known:
+        die(f"{view.get('scene', 'a look')}: without names no part {', '.join(sorted(x[5:] for x in gone - known))}")
+    for parent in list(root.iter()):
+        for el in [x for x in parent if x.get("id") in gone]:
+            parent.remove(el)
+    k = 100 / view.get("zoom", 100)
+    w, h = W * k, H * k
+    root.set("viewBox", f"{view.get('x', W / 2) - w / 2:g} {view.get('y', H / 2) - h / 2:g} {w:g} {h:g}")
+    root.set("width", str(W))
+    root.set("height", str(H))
+    return ET.tostring(root)
+
+
+def render_frame(path: Path, colours: dict[str, str] | None = None, view: dict | None = None):
+    """A whole-frame drawing as it stands on its 1080×1920 artboard, or as one of its scenes shows it."""
     from PIL import Image
     data = path.read_bytes()
-    im = Image.open(io.BytesIO(svg_png(recoloured(data, colours, path.name) if colours else data, W))).convert("RGBA")
+    if colours:
+        data = recoloured(data, colours, path.name)
+    if view:
+        data = seen_in(data, view)
+    im = Image.open(io.BytesIO(svg_png(data, W))).convert("RGBA")
     if im.size != (W, H):
         die(f"{path} is {im.width}×{im.height} at {W} wide, not a {W}×{H} frame (skills/vectorcraft-editing/SKILL.md §4)")
     return im
@@ -517,7 +545,7 @@ def cmd_preview(a):
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     d = Path(a.dir).expanduser()
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
-    cands = [c for c in meta["candidates"] if "candidate" in c]
+    cands = meta["candidates"]
     if a.only:  # a shortlist, or an edited icon beside the one it came from
         keep = {int(x) for x in a.only.split(",") if x.strip().isdigit()}
         cands = [c for c in cands if c["n"] in keep]
@@ -539,6 +567,7 @@ def cmd_preview(a):
         drawn += [{"n": c["n"], "candidate": c["candidate"],
                    "sha256": hashlib.sha256((d / c["candidate"]).read_bytes()).hexdigest()} for c in ok]
         failed += [c["n"] for c in bad]
+    (d / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     (d / "sheet.json").write_text(json.dumps({"pages": names, "size": a.size, "surface": a.surface, "alt": a.alt,
                                                 "drawn": drawn, "failed": failed}, ensure_ascii=False, indent=2),
                                     encoding="utf-8")
@@ -553,22 +582,21 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
     from PIL import Image, ImageDraw, ImageFilter
     ok, bad = [], []
     size, surf, alt = a.size, a.surface, a.alt
-    phone_w, phone_h = W // 3, H // 3
-    cell = max(size, phone_w) + 40
-    rows_h = [phone_h + 20, size + 20, size + 20, size // 2 + 20] + ([size + 20] if alt else [])
+    cell = max(size, 240) + 40
+    rows_h = [size + 20, size + 20, size // 2 + 20] + ([size + 20] if alt else [])
     label_h = 64
     sheet = Image.new("RGB", (cell * len(cands) + 160, label_h + sum(rows_h) + 30), "#1A1225")
     dr = ImageDraw.Draw(sheet)
-    row_names = ["in the 9:16 frame", "real size", "squint (blur)", "half size"] + (["second surface"] if alt else [])
+    row_names = ["real size", "squint (blur)", "half size"] + (["second surface"] if alt else [])
     y = label_h
     for nm, h in zip(row_names, rows_h):
         dr.text((10, y + h // 2 - 9), nm, fill="#FFFDF9", font=font)
         y += h
-    neighbours = [render_svg(Path(p), size // 3, a.ink) for p in a.with_ or []]
     for i, c in enumerate(cands):
         x0 = 160 + i * cell
         lab = f"{c['n']}  {c['source']}"
         try:
+            take(c, d)
             im = render_svg(d / c["candidate"], size, a.ink)
         except Exception as e:  # noqa: BLE001 - one broken file must not hide the others
             dr.text((x0, 8), lab, fill="#F6C927", font=font)
@@ -580,32 +608,21 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
         dr.text((x0, 8), lab, fill="#F6C927", font=font)
         dr.text((x0, 32), (c["name"] or c["id"])[:34], fill="#FFFDF9", font=font)
         y = label_h
-        # 1. phone frame at 1/3 scale, with the safe area of rules/REELS-FORMAT.md §2
-        ph = Image.new("RGB", (phone_w, phone_h), surf)
-        draw_safe(ph)
-        small = im.resize((max(1, im.width // 3), max(1, im.height // 3)), Image.LANCZOS)
-        ph.paste(small, ((phone_w - small.width) // 2, int(phone_h * 0.42) - small.height // 2), small)
-        nx = 10
-        for nb in neighbours:  # elements already picked for the same scene, at the same 1/3 scale
-            ph.paste(nb, (nx, phone_h - nb.height - 20), nb)
-            nx += nb.width + 10
-        sheet.paste(ph, (x0, y))
-        y += rows_h[0]
-        # 2. real size on the surface
+        # 1. real size on the surface
         bg = Image.new("RGB", (cell - 20, size), surf)
         bg.paste(im, ((bg.width - im.width) // 2, (size - im.height) // 2), im)
         sheet.paste(bg, (x0, y))
-        y += rows_h[1]
-        # 3. squint test
+        y += rows_h[0]
+        # 2. squint test
         sheet.paste(bg.filter(ImageFilter.GaussianBlur(max(2, size // 45))), (x0, y))
-        y += rows_h[2]
-        # 4. half size
+        y += rows_h[1]
+        # 3. half size
         half = im.resize((max(1, im.width // 2), max(1, im.height // 2)), Image.LANCZOS)
         hb = Image.new("RGB", (cell - 20, size // 2), surf)
         hb.paste(half, ((hb.width - half.width) // 2, (hb.height - half.height) // 2), half)
         sheet.paste(hb, (x0, y))
-        y += rows_h[3]
-        # 5. second surface
+        y += rows_h[2]
+        # 4. second surface
         if alt:
             im2 = render_svg(d / c["candidate"], size, a.alt_ink) if a.alt_ink else im
             ab = Image.new("RGB", (cell - 20, size), alt)
@@ -615,11 +632,97 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
     return ok, bad
 
 
-# ---------------------------------------------------------------- add, pick, board
+# ---------------------------------------------------------------- draw, add, pick, board
+
+def numbered(script: Path) -> tuple[list[dict], list[int], list[dict]]:
+    """The script's steps as VectorCraft takes them, each name turned into the number of the step that made it ("$N.id"), the
+    line each step stands on, and the scenes the drawing carries."""
+    steps, lines, scenes, names, bad = [], [], [], {}, []
+
+    def ids(v):
+        if isinstance(v, dict):
+            return {k: ids(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [ids(x) for x in v]
+        if isinstance(v, str) and v.startswith("@"):
+            if v[1:] not in names:
+                bad.append(f"line {n}: nothing before it is named {v[1:]}")
+            return names.get(v[1:], v)
+        return v
+    for n, raw in enumerate(script.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        try:
+            d = json.loads(raw)
+            if "scene" in d:
+                if set(d) - {"scene", "without", "x", "y", "zoom"}:
+                    bad.append(f"line {n}: a scene takes without, x, y and zoom")
+                scenes.append(d)
+                continue
+            step = {"command": d["command"], "params": ids(d.get("params", {}))}
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
+            continue
+        if d.get("as"):      # a copy answers with a list of ids
+            names[d["as"]] = f"${len(steps)}." + ("ids.0" if d["command"] in ("edit.duplicate", "object.transformEach") else "id")
+        steps.append(step)
+        lines.append(n)
+    if bad:
+        die(f"{script.name}, VectorCraft was not started:\n" + "\n".join(bad), 1)
+    return steps, lines, scenes
+
+
+def cmd_draw(a):
+    """One build of a drawing, from its script to the pictures it is judged on. A drawing that fails its check is not made the
+    need's choice, but is still drawn, so that it can be looked at."""
+    from PIL import Image
+    d = Path(a.dir).expanduser().resolve()
+    outside_repo(d, "the drawing")
+    edit, need = d / "edit", d.name
+    script, svg = edit / f"{need}.jsonl", edit / f"{need}.svg"
+    if not script.is_file():
+        die(f"no {script}: the drawing's steps, one a line (skills/vectorcraft-editing/SKILL.md §4)")
+    steps, lines, scenes = numbered(script)
+    given = edit / f"{need}-steps.jsonl"
+    given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
+    ran = subprocess.run([sys.executable, str(HERE / "craft_run.py"), str(edit / f"{need}-run.jsonl"), "--", "vectorcraft-cli", "run", "--commands",
+                          str(given), "--export", str(edit / f"{need}.vectorcraft"), "--export", str(svg)], capture_output=True, text=True)
+    given.unlink()
+    at = lambda m: m.group(0) + (f", line {lines[int(m.group(1))]} of {script.name}" if int(m.group(1)) < len(lines) else "")
+    print(re.sub(r"\bstep (\d+)", at, (ran.stdout + ran.stderr).strip()))
+    if ran.returncode:
+        sys.exit(1)
+    for old in d.glob("drawing*.png"):
+        old.unlink()
+    frames = {f"drawing-{v['scene']}.png": render_frame(svg, view=v) for v in scenes} or {"drawing.png": render_frame(svg)}
+    k = 3 if len(frames) > 1 else 2      # each frame, and beside it the same at arm's length
+    step, row = W // k + W // (3 * k) + 40, H // k + 20
+    look = Image.new("RGB", (min(3, len(frames)) * step + 20, -(-len(frames) // 3) * row + 20), "#1A1225")
+    for i, (name, frame) in enumerate(frames.items()):
+        frame.save(d / name)
+        for size, x in ((k, 20 + i % 3 * step), (3 * k, 30 + i % 3 * step + W // k)):
+            small = frame.resize((W // size, H // size), Image.LANCZOS)
+            look.paste(small, (x, 20 + i // 3 * row), small)
+    look.save(d / "look.png")
+    pictures = f"look: {d / 'look.png'}; full size: {', '.join(str(d / x) for x in frames)}"
+    shutil.rmtree(d / "rig", ignore_errors=True)
+    if b'id="part-' in svg.read_bytes():
+        flags = [x for name in ("shared_pivot", "outside_pivot") if getattr(a, name) for x in ("--" + name.replace("_", "-"), getattr(a, name))]
+        rig = subprocess.run([sys.executable, str(HERE / "vector_rig_check.py"), str(svg), "--out", str(d / "rig"), *flags], capture_output=True, text=True)
+        print("\n".join(ln for ln in (rig.stdout + rig.stderr).splitlines() if not ln.startswith(("pose sheet", "split for"))).strip())
+        pictures += f"; its parts turned: {d / 'rig' / 'rig-sheet.png'}"
+        if rig.returncode:
+            print(pictures)
+            sys.exit(1)
+    shutil.copyfile(svg, d / "chosen.svg")
+    (d / "pick.json").write_text(json.dumps({"need": need, "picked": dt.date.today().isoformat(), "source": "vectorcraft", "how": "drawn",
+                                             "file": "chosen.svg", "vectorcraft_file": str(svg.with_suffix(".vectorcraft")), "scenes": scenes},
+                                            ensure_ascii=False, indent=2), encoding="utf-8")
+    print(pictures)
+
 
 def cmd_add(a):
-    """Take a vector made in VectorCraft into its need: an edited icon joins the candidates it is picked among, and a
-    drawing, which nothing in the libraries competes with, is the need's choice."""
+    """Take an icon edited in VectorCraft into its need, beside the candidates it is picked among."""
     d = Path(a.dir).expanduser()
     src = Path(a.file).expanduser()
     if not src.is_file() or not is_svg(src.read_bytes()):
@@ -627,33 +730,22 @@ def cmd_add(a):
     if not (src.parent / f"{src.stem}.vectorcraft").is_file():
         die(f"no {src.stem}.vectorcraft beside {src.name}: the VectorCraft file is the source and the proof (WORKFLOW.md §3.1)")
     if len(a.note.split()) < 3:
-        die("--note says in a sentence what was edited or drawn")
-    if a.how == "drawn":
-        if not (a.meaning or "").strip():
-            die("--how drawn needs --meaning: what the drawing says in its scene")
-        shutil.copyfile(src, d / "chosen.svg")
-        rec = {"need": d.resolve().name, "meaning": a.meaning, "picked": dt.date.today().isoformat(), "source": "vectorcraft",
-               "id": "drawn", "name": "drawn in VectorCraft", "how": "drawn", "note": a.note, "file": "chosen.svg",
-               "vectorcraft_file": str(src.with_suffix(".vectorcraft"))}
-        (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
-        render_frame(src).save(d / "drawing.png")
-        print(f"{rec['need']}: drawn in VectorCraft -> {d / 'chosen.svg'}; look at {d / 'drawing.png'}, the frame as exported")
-        return
+        die("--note says in a sentence what was edited")
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     base = {c["n"]: c for c in meta["candidates"]}.get(a.from_)
     if not base:
-        die("--how edited needs --from <the candidate number it was edited from>")
+        die(f"no candidate {a.from_} to have been edited from")
     n = max((c["n"] for c in meta["candidates"]), default=0) + 1
-    dest = d / "candidates" / f"{n:02d}-vectorcraft-{a.how}.svg"
+    dest = d / "candidates" / f"{n:02d}-vectorcraft-edited.svg"
     dest.parent.mkdir(exist_ok=True)
     shutil.copyfile(src, dest)
-    c = {"n": n, "source": "vectorcraft", "id": f"{a.how}-{n:02d}", "name": f"{a.how} in VectorCraft", "style": a.how,
-         "page": "", "candidate": str(dest.relative_to(d)), "how": a.how, "note": a.note,
+    c = {"n": n, "source": "vectorcraft", "id": f"edited-{n:02d}", "name": "edited in VectorCraft", "style": "edited",
+         "page": "", "candidate": str(dest.relative_to(d)), "how": "edited", "note": a.note,
          "vectorcraft_file": str(src.with_suffix(".vectorcraft")),
          "from": {"n": a.from_, "source": base["source"], "id": base["id"]}}
     meta["candidates"].append(c)
     (d / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"candidate {n}: {a.how} in VectorCraft -> {dest}; preview again before picking")
+    print(f"candidate {n}: edited in VectorCraft -> {dest}; preview again before picking")
 
 
 def cmd_pick(a):
@@ -675,10 +767,10 @@ def cmd_pick(a):
     if not a.why.strip():
         die("--why says why this candidate was picked")
     shutil.copyfile(d / c["candidate"], d / "chosen.svg")
-    rec = {"need": meta["need"], "meaning": meta["meaning"], "terms": meta["terms"], "picked": dt.date.today().isoformat(),
+    rec = {"need": meta["need"], "meaning": meta["meaning"], "picked": dt.date.today().isoformat(),
            "why": a.why, "rejected": a.rejected or "", "source": c["source"], "id": c["id"], "name": c["name"], "style": c["style"],
            "page": c.get("page", ""), "commit": c.get("commit", ""), "file": "chosen.svg",
-           "web": meta.get("web", "not recorded"), "sources_seen": sorted({x["source"] for x in by_n.values()})}
+           "searches": [{k: x[k] for k in ("libs", "terms")} for x in meta["searches"]]}
     if c["source"] == "vectorcraft":
         rec.update({"how": c["how"], "from": c.get("from"), "note": c["note"], "vectorcraft_file": c["vectorcraft_file"]})
     (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -687,18 +779,18 @@ def cmd_pick(a):
 
 def cmd_board(a):
     """Every chosen vector of the reel on one sheet, in need order, on its scene's surface and in its own colours: the
-    board of gates 3 and 4. The scenes' drawings come first, each as its whole 9:16 frame at a third of its size with the
-    safe area; then the icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
+    board of gates 3 and 4. The drawings come first, a 9:16 frame at a third of its size for every scene each carries; then the
+    icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
     from PIL import Image, ImageDraw, ImageFont
-    v = Path(a.video).expanduser()
-    picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(v.glob("vectors/*/pick.json"))]
+    d = Path(a.dir).expanduser()
+    picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(d.glob("*/pick.json"))]
     if not picks:
-        die("no pick.json under vectors/: pick first")
+        die(f"no pick.json in the folders of {d}: pick first")
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 18)
     except OSError:
         font = ImageFont.load_default()
-    frames = [x for x in picks if x[1].get("how") == "drawn"]
+    frames = [(p, rec, v) for p, rec in picks if rec.get("how") == "drawn" for v in rec.get("scenes") or [None]]
     icons = [x for x in picks if x[1].get("how") != "drawn"]
     fw, fh = W // 3, H // 3
     fcols, cell, cols = min(5, len(frames)), a.size + 40, min(6, len(icons))
@@ -706,14 +798,13 @@ def cmd_board(a):
     sheet = Image.new("RGB", (max(fcols * (fw + 20), cols * cell) + 20,
                               top + (-(-len(icons) // cols) * (cell + 50) if icons else 0)), "#1A1225")
     dr = ImageDraw.Draw(sheet)
-    for i, (p, rec) in enumerate(frames):
+    for i, (p, rec, view) in enumerate(frames):
         x0, y0 = 20 + (i % fcols) * (fw + 20), 20 + (i // fcols) * (fh + 50)
         bg = Image.new("RGB", (W, H), (a.surfaces or {}).get(rec["need"], a.surface))
-        im = render_frame(p.parent / rec["file"])
+        im = render_frame(p.parent / rec["file"], view=view)
         bg.paste(im, (0, 0), im)
         sheet.paste(bg.resize((fw, fh), Image.LANCZOS), (x0, y0))
-        draw_safe(sheet, x0, y0)
-        dr.text((x0, y0 + fh + 8), f"{rec['need']}  drawn", fill="#F6C927", font=font)
+        dr.text((x0, y0 + fh + 8), rec["need"] + (f"  {view['scene']}" if view else "  drawn"), fill="#F6C927", font=font)
     for i, (p, rec) in enumerate(icons):
         x0, y0 = 20 + (i % cols) * cell, top + (i // cols) * (cell + 50)
         bg = Image.new("RGB", (cell - 20, cell - 20), (a.surfaces or {}).get(rec["need"], a.surface))
@@ -722,7 +813,7 @@ def cmd_board(a):
         sheet.paste(bg, (x0, y0))
         dr.text((x0, y0 + cell - 14), f"{rec['need']}  {rec['source']}", fill="#F6C927", font=font)
         dr.text((x0, y0 + cell + 8), (rec.get("name") or rec.get("id", ""))[:30], fill="#FFFDF9", font=font)
-    out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
+    out = Path(a.out).expanduser() if a.out else d / "board.png"
     sheet.save(out)
     print(f"board: {out} ({len(picks)} picks)")
 
@@ -730,20 +821,18 @@ def cmd_board(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("fetch-libs"); p.add_argument("--root", default=str(reels_root())); p.add_argument("--only")
+    p = sub.add_parser("fetch-libs"); p.add_argument("--only")
     p.set_defaults(fn=cmd_fetch_libs)
-    p = sub.add_parser("index"); p.add_argument("--root", default=str(reels_root())); p.set_defaults(fn=cmd_index)
+    p = sub.add_parser("index"); p.set_defaults(fn=cmd_index)
     p = sub.add_parser("search")
-    p.add_argument("--root", default=str(reels_root())); p.add_argument("--out", required=True); p.add_argument("--need", required=True)
-    p.add_argument("--meaning", required=True); p.add_argument("--q", required=True); p.add_argument("--libs")
-    p.add_argument("--local-only", action="store_true", help="leave the web out of this need")
-    p.add_argument("--per-lib", type=int, default=4)
-    p.add_argument("--max", type=int, default=30); p.set_defaults(fn=cmd_search)
+    p.add_argument("--out", required=True); p.add_argument("--need", required=True)
+    p.add_argument("--meaning", required=True); p.add_argument("--q", required=True)
+    p.add_argument("--libs", required=True, help="where to look, comma-separated: libraries of libraries.json, iconify, openverse, wikimedia")
+    p.set_defaults(fn=cmd_search)
     p = sub.add_parser("preview")
     p.add_argument("--dir", required=True); p.add_argument("--size", type=int, default=480)
     p.add_argument("--surface", default="#241A3A"); p.add_argument("--alt"); p.add_argument("--ink", default="#FFFDF9")
     p.add_argument("--alt-ink", default="#1C1421")
-    p.add_argument("--with", dest="with_", action="append")
     p.add_argument("--only", help="comma-separated candidate numbers to draw")
     p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("pick")
@@ -752,11 +841,11 @@ def main():
     p.set_defaults(fn=cmd_pick)
     p = sub.add_parser("add")
     p.add_argument("--dir", required=True); p.add_argument("--file", required=True)
-    p.add_argument("--how", choices=["edited", "drawn"], required=True)
-    p.add_argument("--from", dest="from_", type=int, help="the candidate number an edited icon started from")
-    p.add_argument("--meaning", help="with --how drawn: what the drawing says in its scene")
+    p.add_argument("--from", dest="from_", type=int, required=True, help="the candidate number it started from")
     p.add_argument("--note", required=True); p.set_defaults(fn=cmd_add)
-    p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
+    p = sub.add_parser("draw"); p.add_argument("--dir", required=True)
+    p.add_argument("--shared-pivot"); p.add_argument("--outside-pivot"); p.set_defaults(fn=cmd_draw)
+    p = sub.add_parser("board"); p.add_argument("--dir", required=True, help="the folder of the needs' folders"); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
     p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EFE6D8", ...} a surface per need')
     p.add_argument("--inks", type=json.loads, help='JSON: {"N05": "#2E6B5E", ...} a colour for a need drawn in currentColor')
