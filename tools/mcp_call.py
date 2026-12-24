@@ -301,7 +301,7 @@ def serve(a) -> int:
     sock, meta = paths(a)
     sess = Session(shlex.split(a.server), a.timeout, Path(a.stderr) if a.stderr else None)
     info = sess.initialize()
-    log, images = Path(a.log), Path(a.images) if a.images else None
+    log, images = Path(a.log).expanduser().resolve(), Path(a.images) if a.images else None
     log.parent.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
 
@@ -466,8 +466,19 @@ def main() -> int:
             sock, meta = paths(a)
             sock.parent.mkdir(parents=True, exist_ok=True)
             if sock.exists():
-                print(f"session '{a.name}' already running ({meta})", file=sys.stderr)
-                return 2
+                try:
+                    ask(a, {"op": "tools"})
+                except (McpError, OSError, ValueError):      # its process is gone
+                    sock.unlink(missing_ok=True)
+                    meta.unlink(missing_ok=True)
+                else:
+                    live = json.loads(meta.read_text(encoding="utf-8"))
+                    if (live["server"], live["log"]) != (a.server, str(Path(a.log).expanduser().resolve())):
+                        print(f"session '{a.name}' is running on {live['log']}: stop --name {a.name} first, or give this one another --name",
+                              file=sys.stderr)
+                        return 2
+                    print("already running: " + json.dumps(live, ensure_ascii=False))
+                    return 0
             argv = [sys.executable, os.path.abspath(__file__), "_serve"] + sys.argv[2:]
             errlog = open(sock.parent / f"{a.name}.serve.log", "ab")
             subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog, start_new_session=True)
@@ -486,6 +497,10 @@ def main() -> int:
                           "images": str(Path(a.images).resolve()) if a.images else None})
         else:
             out = ask(a, {"op": a.cmd})
+            for _ in range(100 if a.cmd == "stop" else 0):      # the name is free once its files are gone
+                if not any(p.exists() for p in paths(a)):
+                    break
+                time.sleep(0.1)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"bad arguments: {exc}", file=sys.stderr)
         return 2
