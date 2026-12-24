@@ -6,6 +6,7 @@ imports this file before any installed package: whichever python3 started it, it
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -34,6 +35,12 @@ def find(exe: str) -> str | None:
     """A program where tools/install_tools.sh put it, or in PATH."""
     installed = reels_root() / "tools" / "bin" / exe
     return str(installed) if installed.exists() else shutil.which(exe)
+
+
+def newest(folder: Path, stem: str) -> Path | None:
+    """The highest version of an output: script-v3.md over script-v2.md."""
+    found = [(int(m.group(1)), p) for p in folder.glob(f"{stem}-v*.md") if (m := re.fullmatch(rf"{stem}-v(\d+)", p.stem))]
+    return max(found)[1] if found else None
 
 
 def _own_python() -> None:

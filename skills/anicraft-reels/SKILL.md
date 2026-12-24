@@ -1,6 +1,6 @@
 ---
 name: anicraft-reels
-description: Animate one reel scene in AniCraft at 1080×1920 and 30 fps from a short script (scene.jsonl) that says what is on the stage, when it enters and how it moves; tools/scene.py gathers what the scene is built from, builds it in AniCraft, checks it and shows its moments in one command, then exports the PNG sequence and a preview with the voice. Moving the parts of a drawing about their joints is here too. Use in stage 06 for the model scene and in stage 07 for every other scene, and when a scene's motion is changed after gate 6 or 7.
+description: Animate reel scenes in AniCraft at 1080×1920 and 30 fps, each from a short script (scene.jsonl) that says what is on the stage, when it enters and how it moves; tools/scene.py gathers what one scene or several are built from, builds them in AniCraft, checks them and shows their moments in one command, then exports the PNG sequences and a preview with the voice. Moving the parts of a drawing about their joints is here too. Use in stage 06 for the model scene and in stage 07 for every other scene, and when a scene's motion is changed after gate 6 or 7.
 ---
 
 # تحريك مشهد الريل في AniCraft (المرحلتان 06 و07)
@@ -17,11 +17,11 @@ description: Animate one reel scene in AniCraft at 1080×1920 and 30 fps from a 
 ## 1. ما يُبنى منه المشهد
 
 ```bash
-python3 tools/scene.py brief <video> S03
+python3 tools/scene.py brief <video> S03 [S04 ...]
 ```
 
-رد واحد فيه بطاقة المشهد والهوية، وأسطره بأزمنتها من بداية المشهد، ورسومه بأجزائها ومحاورها وصورها، وكيف انتهى المشهد الذي قبله، و`scenes/model.md`،
-و`learned.md`. انظر معه إلى صورة كل رسم وإلى آخر إطار من المشهد السابق، ثم اكتب الخطة في `notes.md`.
+رد واحد فيه الهوية و`scenes/model.md` و`learned.md`، ثم لكل مشهد بطاقته، وأسطره بأزمنتها من بدايته، ورسومه بأجزائها ومحاورها وصورها، وكيف انتهى المشهد الذي قبله.
+انظر معه إلى صورة كل رسم وإلى آخر إطار من المشهد السابق، ثم اكتب الخطة في `notes.md`.
 
 ## 2. السكربت: `scenes/S03/scene.jsonl`
 
@@ -36,25 +36,26 @@ python3 tools/scene.py brief <video> S03
 ## 3. البناء والنظر
 
 ```bash
-python3 tools/scene.py build <video> S03 [--look 1.2,3.4]
-python3 tools/scene.py build <video> S03 --full
+python3 tools/scene.py build <video> S03 [S04 ...]
+python3 tools/scene.py build <video> S03 [S04 ...] --full
 ```
 
-- **خطأ في السكربت أو أمر رفضه AniCraft**: يُطبع كل ما رُفض دفعة واحدة بمعطيات أمره، ولا يُحفظ شيء. أصلحها كلها ثم أعد البناء.
+- **عدة مشاهد** تُبنى بترتيب الريل، يبدأ كل منها من نهاية ما قبله كما بُني الآن. فإن تغيرت نهاية مشهد أُعيد معه ما يكمله.
+- **خطأ في السكربت أو أمر رفضه AniCraft**: يُطبع كل ما رُفض دفعة واحدة بمعطيات أمره، ولا يُحفظ ذلك المشهد، ولا ينتظره إلا ما يكمله. أصلحها كلها ثم أعد البناء.
 - **`qa/look.png`**: آخر إطار من المشهد السابق، ثم لحظات هذا المشهد كلها بمقاس قريب من الهاتف. عليها تُراجع الجولات: هل يكمل ما قبله، وهل يُرى كل معنى
-  لحظة نطقه، وهل يبقى الإطار ممتلئًا في كل لحظة؟ وما لا يُعرف فيها يُكبَّر أو يُدمج في الرسم أو يُحذف. و`--look` يخرج لحظات بالمقاس الكامل لتُرى من قرب.
+  لحظة نطقه، وهل يبقى الإطار ممتلئًا في كل لحظة؟ وما لا يُعرف فيها يُكبَّر أو يُدمج في الرسم أو يُحذف. و`--look 1.2,3.4` لمشهد واحد يخرج لحظات بالمقاس الكامل لتُرى من قرب.
 - **الجولة الأخيرة** بـ`--full`: كل لحظة بالمقاس الكامل في `renders/`، ويُنظر إليها كلها (`rules/ROUNDS.md` §1).
 - **ما يفشله البناء** يُطبع ويُكتب في `qa/report.txt`، وحدوده في `--help`.
 
 ## 4. التصدير والمعاينة
 
 ```bash
-python3 tools/scene.py export <video> S03
+python3 tools/scene.py export <video> S03 [S04 ...]
 python3 tools/scene.py export <video> --out <video>/renders/preview-v1.mp4
 ```
 
-الأول إطارات المشهد الكاملة في `frames/` ومعاينته بصوت رافت في `qa/preview.mp4`؛ والثاني الريل كله. ما صُدّر بعد آخر بناء له لا يُصدَّر ثانية، فيعمل تصدير مشهد
-في الخلفية ويبدأ العمل على التالي.
+الأول إطارات المشاهد الكاملة في `frames/` ومعاينتها بصوت رافت (`qa/preview.mp4` لمشهد وحده، و`renders/preview-S03-S04.mp4` لما يتتابع)؛ والثاني الريل كله. وهو أبطأ ما في
+المرحلة: لكل مشهد مرة بعد جولته الأخيرة، في الخلفية والعمل على الدفعة التالية. ما صُدّر بعد آخر بناء له لا يُصدَّر ثانية.
 
 ## 5. أوامر AniCraft المباشرة
 

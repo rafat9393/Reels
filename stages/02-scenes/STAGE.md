@@ -13,8 +13,15 @@
    وأزمنة «تسلسل الظهور» من أزمنة أسطره بطرح بداية المشهد.
 4. **التحول يحدث أثناء الكلام** (رافت، 2026-12-22): الصوت نسخته النهائية بعد هندسته، بلا وقفات تُنتظر. إن ضاق مشهد على تحوله، يُصلح في
    المشهد (كيف تُجمع أسطره، أو تحول أبسط)، لا في الصوت.
-5. بعد كتابة المشاهد: `voice_check.py` نفسه **ومعه `--scenes <video>/script/scenes-v<k>.md`**: يكتب بداية كل مشهد وعدد إطاراته، ويفشل مشهدًا
-   تختلف مدته عن مدته في الصوت بأكثر من 0.05 ثانية.
+5. **بعد كتابة المشاهد كلها، الفحصان معًا**: `voice_check.py` نفسه ومعه `--scenes`، فيكتب بداية كل مشهد وعدد إطاراته، ويفشل مشهدًا تختلف مدته عن مدته في الصوت
+   بأكثر من 0.05 ثانية؛ و`script_check.py`:
+
+   ```bash
+   python3 tools/voice_check.py --script <video>/script/script-v<k>.md --audio <video>/voice/<الملف> --timings <video>/voice/<ملف التوقيتات> \
+       --out <video>/voice --scenes <video>/script/scenes-v<k>.md
+   python3 tools/script_check.py --source <video>/source/summary.txt --script <video>/script/script-v<k>.md \
+       --scenes <video>/script/scenes-v<k>.md --out <video>/script/check-v<k>.md
+   ```
 
 ## 1. البطاقة
 
