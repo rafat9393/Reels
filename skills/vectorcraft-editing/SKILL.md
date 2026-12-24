@@ -12,7 +12,8 @@ description: Draw the scenes of a reel in VectorCraft from a script of steps run
 
 - `WORKFLOW.md` §3.1 و§3.2؛ ومن `skills/vector-sourcing/SKILL.md`: §6، ومعه §3 و§4 إن كانت أيقونة ستُعدَّل.
 - `skills/illustration/SKILL.md` كله: كيف يُرسم المشهد. وهذه المهارة أوامره.
-- `rules/DESIGN.md` §1–§4، و`rules/REELS-FORMAT.md` §2، والمشاهد المعتمدة (`script/scenes-v<k>.md`)، و`vectors/plan.md`، و`learned.md`.
+- `rules/DESIGN.md` §1–§4، و`rules/REELS-FORMAT.md` §2، و`vectors/plan.md`، و`learned.md`؛ ومن `script/scenes-v<k>.md` النظام والهوية، وبطاقات
+  الرسم الجاري وحدها.
 
 ## 1. حاجة واحدة في كل خطوة [ملزم]
 
@@ -50,41 +51,38 @@ python3 tools/mcp_call.py call --name vec open_file '{"path": "<video>/vectors/N
 
 ## 4. رسم المشهد بسكربت
 
-`edit/N03.jsonl`، في كل سطر خطوة `{"command": "<الأمر>", "params": {...}}`، يبني الرسم من لوح فارغ في كل تشغيل، ويحفظه ويصدّره ويصوّره:
+`edit/N03.jsonl`، في كل سطر خطوة `{"command": "<الأمر>", "params": {...}}`، وأمر واحد يبنيه من لوح فارغ ويصدّره ويفحص أجزاءه ويجعله رسم الحاجة:
 
 ```bash
-mkdir -p <video>/vectors/N03/edit/renders
-python3 tools/craft_run.py <video>/vectors/N03/edit/N03-run.jsonl -- vectorcraft-cli run --commands <video>/vectors/N03/edit/N03.jsonl \
-    --export <video>/vectors/N03/edit/N03.vectorcraft --export <video>/vectors/N03/edit/N03.svg --export <video>/vectors/N03/edit/renders/look.png --height 640
+python3 tools/vectors.py draw --dir <video>/vectors/N03
 ```
 
-يقف عند أول خطأ ويسمّي خطوته، ولا يكتب شيئًا. لوح الرسم هو الإطار، والتكوين المعتمد في بطاقة المشهد يُرسم عليه كله، من الكبير إلى الصغير
-(`skills/illustration/SKILL.md` §3): **دفعة، ثم نظرة إلى `look.png`، ثم الدفعة التالية في آخر السكربت**. الإحداثيات بالنقاط، والمحور y إلى أسفل،
-والأصل أعلى يسار اللوح.
+ويكتب صوره كما خرجت من التصدير: `look.png` (الإطار بنصف مقاسه، وصغيرًا كما يُرى من بعيد)، و`drawing.png` بالمقاس الكامل، و`rig/rig-sheet.png` كل جزء مائلًا. الخطأ
+يُطبع بسطره. **دفعة، ثم نظرة إلى `look.png`، ثم الدفعة التالية** (`skills/illustration/SKILL.md` §3). الإحداثيات بالنقاط، والمحور y إلى أسفل، والأصل أعلى يسار اللوح.
 
 1. **أول السكربت**: `file.new {"width": 1080, "height": 1920}`، ثم طبقة لكل عمق ولكل جزء يتحرك، من الخلف إلى الأمام:
-   `layer.new {"name": "part-<الاسم>", "top": true}`، والجزء داخل جزء `layer.newSublayer {"parent": "$2.id", "name": "part-<الاسم>"}`. ثم
-   `paint.setStroke {"none": true}`، وإلا أخذ كل شكل خطًا أسود.
-   و`"$N.id"` معرّف ما صنعته الخطوة N، والعد من 0، فالسطر الأول 0.
-2. **الأشكال**: `path.create {"d": "...", "onLayer": "$2.id"}`، و`shape.rectangle` و`shape.ellipse` (`x`، `y`، `width`، `height`)، و`shape.polygon`
-   و`shape.star` و`shape.line`. `onLayer` يضع الشكل على طبقته متى رُسم. وأداتا MCP `draw_shape` و`draw_path` ليستا أمرين هنا.
-3. **الأيقونة المختارة** داخل الرسم، على ما يحملها: `layer.setCurrent {"id": "$2.id"}` لطبقته، ثم
+   `{"command": "layer.new", "params": {"name": "part-lid", "top": true}, "as": "lid"}`، والجزء داخل جزء `layer.newSublayer {"parent": "@lid", "name": "part-knob"}`. ثم
+   `paint.setStroke {"none": true}`، وإلا أخذ كل شكل خطًا أسود. و`"as"` يسمّي ما صنعته أي خطوة، و`"@الاسم"` معرّفه بعدها.
+2. **الأشكال**: `path.create {"d": "...", "onLayer": "@lid"}`، و`shape.rectangle` و`shape.ellipse` (`x`، `y`، `width`، `height`)، و`shape.polygon`
+   و`shape.star` و`shape.line`. وأداتا MCP `draw_shape` و`draw_path` ليستا أمرين هنا.
+3. **بعد الشكل**، وهو محدد: لونه `paint.setFill {"color": "#rrggbb"}`، وتأخذه الأشكال بعده حتى يتغير. وإن لزم اسمه وشفافيته
+   `object.setProps {"name": "...", "opacity": 60}`.
+4. **ما يتكرر يُرسم مرة**: `object.group {"ids": ["@a", "@b"]}`، ثم `edit.duplicate {"ids": ["@ball"], "dx": 260, "dy": 60}` لكل نسخة، وتبقى محددة:
+   `object.transformEach {"scaleH": 80, "scaleV": 80, "rotate": 15}`.
+5. **الأيقونة المختارة** داخل الرسم، على ما يحملها: `layer.setCurrent {"id": "@lid"}` لطبقته، ثم
    `file.place {"path": "<video>/vectors/N05/chosen.svg", "rect": [x, y, width, height]}` فتدخل محددة، ثم لونها
    `recolor.apply {"map": {"#000000": "#rrggbb"}}` (ما رُسم بـ`currentColor` يدخل أسود).
-4. **بعد كل شكل**، وهو محدد: لونه `paint.setFill {"color": "#rrggbb"}`، وإن لزم اسمه وشفافيته `object.setProps {"name": "...", "opacity": 60}`.
 
-## 5. التصدير والفحص والتسجيل
+## 5. الأجزاء والتصدير
 
 1. **الأيقونة المعدلة**: `save_file {"path": "<video>/vectors/N03/edit/N03.vectorcraft"}`، ثم
-   `export {"path": "<video>/vectors/N03/edit/N03.svg", "format": "svg", "options": {"styling": "presentation", "outlineText": true, "objectIds": "layerNames", "decimals": 2, "units": "px"}}`:
-   وفي SVG الأيقونة والرسم تصير كل طبقة أو مجموعة `<g>` معرّفها اسمها، ولا نص داخل الرسم. `objectIds: "minimal"` يحذف الأسماء فتضيع الأجزاء.
-2. **رسم بأجزاء تتحرك**: `python3 tools/vector_rig_check.py <video>/vectors/N03/edit/N03.svg --out <video>/vectors/N03/rig`.
+   `export {"path": "<video>/vectors/N03/edit/N03.svg", "format": "svg", "options": {"styling": "presentation", "outlineText": true, "objectIds": "layerNames", "decimals": 2, "units": "px"}}`
+   (`objectIds: "minimal"` يحذف الأسماء فتضيع الأجزاء). ثم تعود إلى ورقتها:
+   `python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --from 4 --note "<ما عُدّل بجملة>"`، ثم `preview` و`pick`
+   (`skills/vector-sourcing/SKILL.md` §3 و§4).
+2. **رسم بأجزاء تتحرك** يفحصه `draw` مع كل بناء، ويفصله ملفًا لكل جزء، وما ليس في جزء في `static.svg`؛ تبنيها `tools/scene.py`:
    - اتفاقية الأسماء: `part-<name>` طبقة أو مجموعة تتحرك قطعة واحدة، والجزء داخل جزء ابنه ويتحرك معه؛ و`pivot-<name>` دائرة صغيرة داخل الجزء،
      مركزها نقطة دورانه. الأسماء حروف لاتينية صغيرة وأرقام وشرطات.
    - المحور عند المفصل. الأداة تفشل محورين في موضع واحد، ومحورًا خارج جزئه، ومحور ابن خارج أبيه، وابنًا بلا محور. وجزء لا أب له
      ولا يدور حول مفصل لا يحتاج دائرة: محوره مركزه.
    - وتفشل: نصًا داخل الرسم، وصورة نقطية، و`<style>`، ورابطًا خارجيًا، ومرشحًا (توهج، ظل)، ومعرّفات مكررة.
-   - `rig-sheet.png` يُري كل جزء مائلًا ±15° حول مفصله، و`anicraft/` فيه ملف لكل جزء، و`static.svg` لما ليس في جزء، تبنيها `tools/scene.py`.
-3. **الرسم**: `python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --how drawn --meaning "<معناه>" --note "<ما رُسم بجملة>"`
-   يجعله رسم الحاجة، ويكتب `drawing.png`: الإطار كما خرج من التصدير، وعليه النظرة الأخيرة (`skills/illustration/SKILL.md` §6). **والأيقونة المعدلة**: `--how edited --from 4 --note "<ما عُدّل بجملة>"`، ثم `preview` و`pick`
-   (`skills/vector-sourcing/SKILL.md` §3 و§4).

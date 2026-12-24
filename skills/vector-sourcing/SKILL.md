@@ -48,7 +48,7 @@ python3 tools/vectors.py preview --dir <video>/vectors/N03 --only 2,5 --size <ا
 
   لا يقبل إلا مرشحًا رُسم في آخر معاينة ولم يتغير بعدها. `pick.json` يحفظ القرار والمصدر، و`chosen.svg` نسخة المختار.
 - **تعديل في VectorCraft**: قريبة تحتاج حذف جزء أو إضافته، أو فصل أجزائها لتتحرك. تُعدَّل في المرحلة 04
-  (`skills/vectorcraft-editing/SKILL.md` §3 و§5)، ثم تعود إلى ورقتها مرشحًا بـ`vectors.py add --how edited`، فتُعاين مع أصلها (`--only`) وتُختار.
+  (`skills/vectorcraft-editing/SKILL.md` §3 و§5)، ثم تعود إلى ورقتها مرشحًا بـ`vectors.py add`، فتُعاين مع أصلها (`--only`) وتُختار.
 - **ما لم يوجد** يُرسم في المرحلة 04.
 
 المختارة توضع داخل رسمها في المرحلة 04 (`skills/vectorcraft-editing/SKILL.md` §4). والأيقونة نفسها تُعاد في مشهد آخر حيث يقول المعنى نفسه، برقم الحاجة نفسه.

@@ -19,12 +19,13 @@ draws and records: the choice is made by looking at the preview sheet.
    drawn there whose file has not changed since)
   python3 tools/vectors.py pick --dir <video>/vectors/N03 --choose 4 --why "..." [--rejected "..."]
   # an icon edited in VectorCraft joins the same sheet (skills/vectorcraft-editing/SKILL.md)
-  python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg \
-      --how edited --from 4 --note "recoloured to the reel"
-  # a drawing made in VectorCraft needs no search: it is the need's choice (chosen.svg and pick.json), and drawing.png
-  # is the whole frame as exported, to look at
-  python3 tools/vectors.py add --dir <video>/vectors/N01 --file <video>/vectors/N01/edit/N01.svg \
-      --how drawn --meaning "..." --note "..."
+  python3 tools/vectors.py add --dir <video>/vectors/N03 --file <video>/vectors/N03/edit/N03.svg --from 4 --note "..."
+  # a drawing: runs its script edit/N01.jsonl in VectorCraft, exports it, checks and splits its moving parts
+  # (tools/vector_rig_check.py, which --shared-pivot and --outside-pivot go to), and makes it the need's choice. It is looked
+  # at as exported: look.png is the frame at half size and at arm's length, drawing.png the full frame.
+  # A step is {"command": ..., "params": {...}}, one a line (# starts a comment); "as": "lid" names what it makes, and "@lid"
+  # is its id in any later step
+  python3 tools/vectors.py draw --dir <video>/vectors/N01
   python3 tools/vectors.py board --dir <video>/vectors --out <video>/vectors/board-v1.png \
       --surfaces '{"N01": "#241A3A", ...}' [--inks '{"N05": "#2E6B5E"}']   # every pick for gates 3 and 4
 
@@ -604,11 +605,87 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
     return ok, bad
 
 
-# ---------------------------------------------------------------- add, pick, board
+# ---------------------------------------------------------------- draw, add, pick, board
+
+def numbered(script: Path) -> tuple[list[dict], list[int]]:
+    """The script's steps as VectorCraft takes them, each name turned into the number of the step that made it ("$N.id"), and the
+    line each step stands on."""
+    steps, lines, names, bad = [], [], {}, []
+
+    def ids(v):
+        if isinstance(v, dict):
+            return {k: ids(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [ids(x) for x in v]
+        if isinstance(v, str) and v.startswith("@"):
+            if v[1:] not in names:
+                bad.append(f"line {n}: nothing before it is named {v[1:]}")
+            return names.get(v[1:], v)
+        return v
+    for n, raw in enumerate(script.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        try:
+            d = json.loads(raw)
+            step = {"command": d["command"], "params": ids(d.get("params", {}))}
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
+            continue
+        if d.get("as"):      # a copy answers with a list of ids
+            names[d["as"]] = f"${len(steps)}." + ("ids.0" if d["command"] in ("edit.duplicate", "object.transformEach") else "id")
+        steps.append(step)
+        lines.append(n)
+    if bad:
+        die(f"{script.name}, VectorCraft was not started:\n" + "\n".join(bad), 1)
+    return steps, lines
+
+
+def cmd_draw(a):
+    """One build of a drawing, from its script to the pictures it is judged on. A drawing that fails its check is not made the
+    need's choice, but is still drawn, so that it can be looked at."""
+    from PIL import Image
+    d = Path(a.dir).expanduser().resolve()
+    outside_repo(d, "the drawing")
+    edit, need = d / "edit", d.name
+    script, svg = edit / f"{need}.jsonl", edit / f"{need}.svg"
+    if not script.is_file():
+        die(f"no {script}: the drawing's steps, one a line (skills/vectorcraft-editing/SKILL.md §4)")
+    steps, lines = numbered(script)
+    given = edit / f"{need}-steps.jsonl"
+    given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
+    ran = subprocess.run([sys.executable, str(HERE / "craft_run.py"), str(edit / f"{need}-run.jsonl"), "--", "vectorcraft-cli", "run", "--commands",
+                          str(given), "--export", str(edit / f"{need}.vectorcraft"), "--export", str(svg)], capture_output=True, text=True)
+    given.unlink()
+    at = lambda m: m.group(0) + (f", line {lines[int(m.group(1))]} of {script.name}" if int(m.group(1)) < len(lines) else "")
+    print(re.sub(r"\bstep (\d+)", at, (ran.stdout + ran.stderr).strip()))
+    if ran.returncode:
+        sys.exit(1)
+    frame = render_frame(svg)
+    frame.save(d / "drawing.png")
+    look = Image.new("RGB", (W // 2 + W // 6 + 60, H // 2 + 40), "#1A1225")
+    for k, x in ((2, 20), (6, W // 2 + 40)):
+        small = frame.resize((W // k, H // k), Image.LANCZOS)
+        look.paste(small, (x, 20), small)
+    look.save(d / "look.png")
+    pictures = f"look: {d / 'look.png'}; full size: {d / 'drawing.png'}"
+    shutil.rmtree(d / "rig", ignore_errors=True)
+    if b'id="part-' in svg.read_bytes():
+        flags = [x for name in ("shared_pivot", "outside_pivot") if getattr(a, name) for x in ("--" + name.replace("_", "-"), getattr(a, name))]
+        rig = subprocess.run([sys.executable, str(HERE / "vector_rig_check.py"), str(svg), "--out", str(d / "rig"), *flags], capture_output=True, text=True)
+        print("\n".join(ln for ln in (rig.stdout + rig.stderr).splitlines() if not ln.startswith(("pose sheet", "split for"))).strip())
+        pictures += f"; its parts turned: {d / 'rig' / 'rig-sheet.png'}"
+        if rig.returncode:
+            print(pictures)
+            sys.exit(1)
+    shutil.copyfile(svg, d / "chosen.svg")
+    (d / "pick.json").write_text(json.dumps({"need": need, "picked": dt.date.today().isoformat(), "source": "vectorcraft", "how": "drawn",
+                                             "file": "chosen.svg", "vectorcraft_file": str(svg.with_suffix(".vectorcraft"))},
+                                            ensure_ascii=False, indent=2), encoding="utf-8")
+    print(pictures)
+
 
 def cmd_add(a):
-    """Take a vector made in VectorCraft into its need: an edited icon joins the candidates it is picked among, and a
-    drawing, which nothing in the libraries competes with, is the need's choice."""
+    """Take an icon edited in VectorCraft into its need, beside the candidates it is picked among."""
     d = Path(a.dir).expanduser()
     src = Path(a.file).expanduser()
     if not src.is_file() or not is_svg(src.read_bytes()):
@@ -616,33 +693,22 @@ def cmd_add(a):
     if not (src.parent / f"{src.stem}.vectorcraft").is_file():
         die(f"no {src.stem}.vectorcraft beside {src.name}: the VectorCraft file is the source and the proof (WORKFLOW.md §3.1)")
     if len(a.note.split()) < 3:
-        die("--note says in a sentence what was edited or drawn")
-    if a.how == "drawn":
-        if not (a.meaning or "").strip():
-            die("--how drawn needs --meaning: what the drawing says in its scene")
-        shutil.copyfile(src, d / "chosen.svg")
-        rec = {"need": d.resolve().name, "meaning": a.meaning, "picked": dt.date.today().isoformat(), "source": "vectorcraft",
-               "id": "drawn", "name": "drawn in VectorCraft", "how": "drawn", "note": a.note, "file": "chosen.svg",
-               "vectorcraft_file": str(src.with_suffix(".vectorcraft"))}
-        (d / "pick.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
-        render_frame(src).save(d / "drawing.png")
-        print(f"{rec['need']}: drawn in VectorCraft -> {d / 'chosen.svg'}; look at {d / 'drawing.png'}, the frame as exported")
-        return
+        die("--note says in a sentence what was edited")
     meta = json.loads((d / "candidates.json").read_text(encoding="utf-8"))
     base = {c["n"]: c for c in meta["candidates"]}.get(a.from_)
     if not base:
-        die("--how edited needs --from <the candidate number it was edited from>")
+        die(f"no candidate {a.from_} to have been edited from")
     n = max((c["n"] for c in meta["candidates"]), default=0) + 1
-    dest = d / "candidates" / f"{n:02d}-vectorcraft-{a.how}.svg"
+    dest = d / "candidates" / f"{n:02d}-vectorcraft-edited.svg"
     dest.parent.mkdir(exist_ok=True)
     shutil.copyfile(src, dest)
-    c = {"n": n, "source": "vectorcraft", "id": f"{a.how}-{n:02d}", "name": f"{a.how} in VectorCraft", "style": a.how,
-         "page": "", "candidate": str(dest.relative_to(d)), "how": a.how, "note": a.note,
+    c = {"n": n, "source": "vectorcraft", "id": f"edited-{n:02d}", "name": "edited in VectorCraft", "style": "edited",
+         "page": "", "candidate": str(dest.relative_to(d)), "how": "edited", "note": a.note,
          "vectorcraft_file": str(src.with_suffix(".vectorcraft")),
          "from": {"n": a.from_, "source": base["source"], "id": base["id"]}}
     meta["candidates"].append(c)
     (d / "candidates.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"candidate {n}: {a.how} in VectorCraft -> {dest}; preview again before picking")
+    print(f"candidate {n}: edited in VectorCraft -> {dest}; preview again before picking")
 
 
 def cmd_pick(a):
@@ -738,10 +804,10 @@ def main():
     p.set_defaults(fn=cmd_pick)
     p = sub.add_parser("add")
     p.add_argument("--dir", required=True); p.add_argument("--file", required=True)
-    p.add_argument("--how", choices=["edited", "drawn"], required=True)
-    p.add_argument("--from", dest="from_", type=int, help="the candidate number an edited icon started from")
-    p.add_argument("--meaning", help="with --how drawn: what the drawing says in its scene")
+    p.add_argument("--from", dest="from_", type=int, required=True, help="the candidate number it started from")
     p.add_argument("--note", required=True); p.set_defaults(fn=cmd_add)
+    p = sub.add_parser("draw"); p.add_argument("--dir", required=True)
+    p.add_argument("--shared-pivot"); p.add_argument("--outside-pivot"); p.set_defaults(fn=cmd_draw)
     p = sub.add_parser("board"); p.add_argument("--dir", required=True, help="the folder of the needs' folders"); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
     p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EFE6D8", ...} a surface per need')
