@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Run one command line of VectorCraft or FilmCraft (a script of steps, or a single command) and answer in a few lines
+"""Run one command line of a Craft program (a script of steps, or a single command) and answer in a few lines
 (WORKFLOW.md §3.2). The program's whole output goes to a results file, a proof file at the gate.
 
-    python3 tools/craft_run.py [--show 2-9,14] <results file> -- <program> <its arguments>
+    python3 tools/craft_run.py <results file> -- <program> <its arguments>
     python3 tools/craft_run.py --params <program> <word> ...      # the commands whose id holds a word, with their parameters
 
-    python3 tools/craft_run.py <video>/edit/reel-run.jsonl -- filmcraft-cli --save-as <video>/edit/reel.fcproj run <video>/edit/reel.jsonl
+    python3 tools/craft_run.py <video>/vectors/N03/edit/parts.json -- vectorcraft-cli run --in <file.svg> --cmd document.inspect
     python3 tools/craft_run.py --params anicraft-cli camera.set element.set_
 
 Prints `ok` with the number of results, then whole, one a line:
-- the results --show names (the ids a script's first steps give), or the only result when there is one;
+- the only result, when there is one;
 - a result that carries warnings, a note, skipped, missing or unpainted items, named in brackets.
 FAIL (exit 1): the program failed, with its own message and the refused command's parameters; or a step answered without an
 error but its output is not whole (AniCraft's left_out, FilmCraft's offlineMedia, or a file not imported: errors); or, before
@@ -51,14 +51,6 @@ def results(text: str) -> list[tuple[int, str, object]]:
     if isinstance(whole, list):                      # AniCraft's run: an array
         return [(i, "", r) for i, r in enumerate(whole, 1)]
     return [] if whole is None else [(1, "", whole)]   # one command
-
-
-def numbers(spec: str) -> set[int]:
-    out: set[int] = set()
-    for part in filter(None, spec.split(",")):
-        a, _, b = part.partition("-")
-        out |= set(range(int(a), int(b or a) + 1))
-    return out
 
 
 def catalogue(exe: str) -> dict[str, str]:
@@ -143,7 +135,6 @@ def refused(message: str, argv: list[str]) -> tuple[str, object]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--show", type=numbers, default=set(), help="steps whose results to print, e.g. 2-9,14")
     ap.add_argument("--params", nargs="+", metavar=("PROGRAM", "WORD"), help="print the commands whose id holds a word")
     ap.add_argument("results", nargs="?", help="file for the program's whole output, in the video's folder")
     ap.add_argument("command", nargs=argparse.REMAINDER, help="-- program and its arguments")
@@ -185,7 +176,7 @@ def main() -> int:
             gaps += [str(e) for e in r.get("errors") or []] + ([str(r["error"])] if r.get("error") else [])
         flags = flagged({"structured": r})
         bad = bad or bool(gaps)
-        if gaps or flags or n in a.show or len(rows) == 1:
+        if gaps or flags or len(rows) == 1:
             head = ("FAIL " if gaps else "") + f"#{n}" + (f" {command}" if command else "") + (f" ({', '.join(flags)})" if flags else "")
             shown.append(f"{head}: " + ("; ".join(gaps) if gaps else json.dumps(r, ensure_ascii=False, separators=(",", ":"))))
     print(("FAIL" if bad else "ok") + f" {len(rows)} results -> {log}" + (f" (exit {done.returncode})" if done.returncode else ""))

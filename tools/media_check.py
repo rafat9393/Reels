@@ -98,7 +98,7 @@ def loudness(path: Path) -> tuple[float | None, float | None]:
 
 def length_check(timings: Path, dur: float, fails: list):
     """The scenes of voice/timings.json against the reel, and the reel against the voice's last line. The order of the clips
-    on the timeline is read in FilmCraft itself (sequence_inspect, skills/filmcraft-assembly/SKILL.md §2), not here."""
+    on the timeline is checked in FilmCraft itself, before the export (tools/reel.py), not here."""
     t = json.loads(timings.expanduser().read_text(encoding="utf-8"))
     total = max((float(v["end"]) for v in t.get("scenes", {}).values()), default=0.0)
     last_line = max((float(v["end"]) for v in t.get("lines", {}).values()), default=0.0)
@@ -106,7 +106,7 @@ def length_check(timings: Path, dur: float, fails: list):
         fails.append(f"FAIL scenes: no scenes in {timings}: run voice_check.py --scenes (stages/02-scenes/STAGE.md §0)")
     elif abs(total - dur) > 2 / FPS:
         fails.append(f"FAIL scenes: the scenes add up to {total:.2f} s, the reel is {dur:.2f} s: a scene was cut, stretched "
-                     "or left out (skills/filmcraft-assembly/SKILL.md §2)")
+                     "or left out (tools/reel.py)")
     if dur + 1 / FPS < last_line:
         fails.append(f"FAIL voice: the reel ends at {dur:.2f} s, before the voice's last line ends at {last_line:.2f} s")
 
