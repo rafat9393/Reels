@@ -58,15 +58,16 @@ python3 tools/vectors.py draw --dir <video>/vectors/N03
 ```
 
 ويكتب صوره كما خرجت من التصدير: `look.png` (الإطار بنصف مقاسه، وصغيرًا كما يُرى من بعيد)، و`drawing.png` بالمقاس الكامل، و`rig/rig-sheet.png` كل جزء مائلًا. الخطأ
-يُطبع بسطره. **دفعة، ثم نظرة إلى `look.png`، ثم الدفعة التالية** (`skills/illustration/SKILL.md` §3). الإحداثيات بالنقاط، والمحور y إلى أسفل، والأصل أعلى يسار اللوح.
+يُطبع بسطره، ومعه كل معطى لا يعرفه أمره. **دفعة، ثم نظرة إلى `look.png`، ثم الدفعة التالية** (`skills/illustration/SKILL.md` §3). الإحداثيات بالنقاط، والمحور y إلى أسفل، والأصل أعلى يسار اللوح.
 
 1. **أول السكربت**: `file.new {"width": 1080, "height": 1920}`، ثم طبقة لكل عمق ولكل جزء يتحرك، من الخلف إلى الأمام:
    `{"command": "layer.new", "params": {"name": "part-lid", "top": true}, "as": "lid"}`، والجزء داخل جزء `layer.newSublayer {"parent": "@lid", "name": "part-knob"}`. ثم
-   `paint.setStroke {"none": true}`، وإلا أخذ كل شكل خطًا أسود. و`"as"` يسمّي ما صنعته أي خطوة، و`"@الاسم"` معرّفه بعدها.
+   `paint.setStroke {"none": true, "defaultsOnly": true}`، وإلا أخذ كل شكل خطًا أسود. و`"as"` يسمّي ما صنعته أي خطوة، و`"@الاسم"` معرّفه بعدها.
 2. **الأشكال**: `path.create {"d": "...", "onLayer": "@lid"}`، و`shape.rectangle` و`shape.ellipse` (`x`، `y`، `width`، `height`)، و`shape.polygon`
    و`shape.star` و`shape.line`. وأداتا MCP `draw_shape` و`draw_path` ليستا أمرين هنا.
-3. **بعد الشكل**، وهو محدد: لونه `paint.setFill {"color": "#rrggbb"}`، وتأخذه الأشكال بعده حتى يتغير. وإن لزم اسمه وشفافيته
-   `object.setProps {"name": "...", "opacity": 60}`.
+3. **بعد الشكل**، وهو محدد: لونه `paint.setFill {"color": "#rrggbb"}`، وتأخذه الأشكال بعده حتى يتغير. وخطه `paint.setStroke {"color": "#rrggbb"}` ثم
+   `stroke.set {"weight": 6, "cap": "round", "join": "round"}`، ويوقفه لما بعده سطر البند 1 نفسه: بلا `defaultsOnly` يُمحى خط الشكل المحدد أيضًا. وإن لزم
+   اسمه وشفافيته `object.setProps {"name": "...", "opacity": 60}`.
 4. **ما يتكرر يُرسم مرة**: `object.group {"ids": ["@a", "@b"]}`، ثم `edit.duplicate {"ids": ["@ball"], "dx": 260, "dy": 60}` لكل نسخة، وتبقى محددة:
    `object.transformEach {"scaleH": 80, "scaleV": 80, "rotate": 15}`.
 5. **الأيقونة المختارة** داخل الرسم، على ما يحملها: `layer.setCurrent {"id": "@lid"}` لطبقته، ثم
