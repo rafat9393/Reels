@@ -46,8 +46,7 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 
 1. **النظام البصري للريل أولًا** (`rules/DESIGN.md` §1، والقالب §0)، ومعه رسوم الريل: أي مشاهد يحملها كل رسم (`rules/DESIGN.md` §2).
 2. **التقسيم** على توقيت صوت رافت (`stages/02-scenes/STAGE.md` §0). لكل مشهد بطاقة من القالب: فكرته وتكوينه (`skills/illustration/SKILL.md` §1 و§2)، ثم حاجاته (§5) وتسلسل ظهوره (§6).
-3. **الفحص**: `python3 tools/script_check.py --source source/summary.txt --script script/script-v<k>.md --scenes script/scenes-v<k>.md
-   --out script/check-v<k>.md`، وإصلاح كل `FAIL`.
+3. **الفحص** (`stages/02-scenes/STAGE.md` §0 البند 5)، وإصلاح كل `FAIL`.
 
 ## 4. المراجع المصورة
 
