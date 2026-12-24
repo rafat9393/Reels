@@ -516,6 +516,24 @@ def render_frame(path: Path, colours: dict[str, str] | None = None, view: dict |
     return im
 
 
+def scene_frame(drawing: Path, scene: str | None, colours: dict[str, str] | None = None):
+    """A need's drawing (its folder vectors/N03, or another version of it as a file there) as one of the scenes it carries
+    shows it; or the photo of a real subject, filling the frame."""
+    from PIL import Image, ImageOps
+    if drawing.is_dir():
+        drawing = next((p for p in (drawing / "chosen.png", drawing / "chosen.svg") if p.is_file()), drawing / "chosen.svg")
+    if not drawing.is_file():
+        die(f"no {drawing}", 1)
+    if drawing.suffix.lower() != ".svg":
+        with Image.open(drawing) as im:
+            return ImageOps.fit(im.convert("RGBA"), (W, H), Image.LANCZOS)
+    pick = next((p for p in (drawing.parent / "pick.json", drawing.parent.parent / "pick.json") if p.is_file()), None)
+    views = {v["scene"]: v for v in json.loads(pick.read_text(encoding="utf-8")).get("scenes") or []} if pick else {}
+    if scene and views and scene not in views:
+        die(f"{pick.parent.name} carries no {scene}; it carries {', '.join(views)}", 1)
+    return render_frame(drawing, colours, views.get(scene))
+
+
 def render_svg(path: Path, px: int, ink: str | None, colours: dict[str, str] | None = None):
     """Render a pick (an SVG, or the photo of a real subject) so that its longest visible side is px; returns an RGBA
     Pillow image trimmed to its ink."""

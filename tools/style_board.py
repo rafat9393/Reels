@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draw four genuinely different looks for a reel on one board, from the reel's own art, before any animation.
 
-Four executions of the reel's one approved visual system on one moment of the model scene (stages/05-style/STAGE.md §2),
-built from the approved drawings and text cards, so the winner can be produced as it looks. Every colour, light,
+Four executions of the reel's one approved visual system on one moment of the model scene (stages/05-style/STAGE.md §1),
+built from the approved drawings and the script's own lines, so the winner can be produced as it looks. Every colour, light,
 position and size is written by the executor in the spec.
 
   python3 tools/style_board.py draw --spec <video>/style/board-v1.json --out <video>/style/v1
@@ -19,15 +19,15 @@ The spec (JSON), paths relative to the spec's folder or absolute:
                                      drawing itself in VectorCraft with recolor.apply)},
                    {"svg": "../vectors/N05/chosen.png", "x": 540, "y": 900, "size": 240, "rotate": 0, "opacity": 1}, ...],
                                     (the photo of a real subject)
-      "text": [{"png": "../text/v1/g1/L00-01.png", "x": 540, "y": 440}, ...],
+      "text": [{"line": "L01-01", "x": 540, "y": 440}, ...],  (lines of the script, drawn here in this look's colours)
       "ink": "#..", "accent": "#.."},
      ...]}
   or, for a look already built in AniCraft: {"name": ..., "idea": ..., "frame": "renders/look-2.png"}.
 
 Writes look-1.png … look-4.png (full 1080×1920), board.png (the four side by side at 1/3, with the safe area, each
 look's name and its failures) and board.json. FAIL (exit 1): not four looks; two looks that are not genuinely
-different (palette overlap and layout correlation both at least 0.85); text under 4.5:1 on what is right under its letters; a
-look that leaves part of the frame undrawn. A failing look is redrawn or replaced, so the choice is made among four that
+different (palette overlap and layout correlation both at least 0.85); text under 4.5:1 on what is right under its letters, or
+outside the safe area; a look that leaves part of the frame undrawn. A failing look is redrawn or replaced, so the choice is made among four that
 can work. Needs Pillow, numpy and an SVG renderer.
 """
 from __future__ import annotations
@@ -40,9 +40,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import record  # noqa: E402
-from frame import CONTRAST, H, W, draw_safe, in_repo, letters_mask, rgb, worst  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
-from vectors import render_frame, render_svg  # noqa: E402
+from frame import H, W, draw_safe, newest  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont, ImageOps  # noqa: E402
+from text_cards import make_card, parse_rows, stands  # noqa: E402
+from vectors import render_svg, scene_frame  # noqa: E402
 
 
 def resolve(base: Path, p: str) -> Path:
@@ -50,29 +51,14 @@ def resolve(base: Path, p: str) -> Path:
     return q if q.is_absolute() else (base / q).resolve()
 
 
-def fill(im: Image.Image) -> Image.Image:
-    """Scale and centre-crop a picture to cover 1080×1920."""
-    r = max(W / im.width, H / im.height)
-    im = im.convert("RGBA").resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
-    x0, y0 = (im.width - W) // 2, (im.height - H) // 2
-    return im.crop((x0, y0, x0 + W, y0 + H))
-
-
-def draw_look(look: dict, base: Path, fails: list) -> tuple[Image.Image, Image.Image, list]:
-    """(frame without text, frame with text, a mask under each text card's letters) for one look. A frame not drawn whole is
-    added to `fails`."""
+def draw_look(look: dict, base: Path, rows: dict, fails: list) -> tuple[Image.Image, float | None]:
+    """The frame of one look with its text, and the text's lowest contrast. What it fails is added to `fails`."""
     if "frame" in look:
-        fr = fill(Image.open(resolve(base, look["frame"])))
-        return fr, fr, []
+        return ImageOps.fit(Image.open(resolve(base, look["frame"])).convert("RGBA"), (W, H), Image.LANCZOS), None
     fr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     for el in look.get("elements", []):
         if "size" not in el:   # the scene's own drawing: the artboard is the frame
-            svg = resolve(base, el["svg"])
-            pick = svg.parent / "pick.json"
-            views = {v["scene"]: v for v in json.loads(pick.read_text(encoding="utf-8")).get("scenes", [])} if "scene" in el and pick.is_file() else {}
-            if "scene" in el and el["scene"] not in views:
-                sys.exit(f"style_board: {svg.parent.name} carries no {el['scene']}; it carries {', '.join(views) or 'one scene'}")
-            im = render_frame(svg, el.get("recolour"), views.get(el.get("scene")))
+            im = scene_frame(resolve(base, el["svg"]), el.get("scene"), el.get("recolour"))
             if el.get("opacity", 1) < 1:
                 im.putalpha(im.getchannel("A").point(lambda v, o=el["opacity"]: int(v * o)))
             fr.alpha_composite(im)
@@ -85,17 +71,21 @@ def draw_look(look: dict, base: Path, fails: list) -> tuple[Image.Image, Image.I
         placed = Image.new("RGBA", (W, H))
         placed.paste(im, (int(el["x"] - im.width / 2), int(el["y"] - im.height / 2)))      # an edge of the frame may cut it
         fr.alpha_composite(placed)
-    plain = fr.copy()
     empty = sum(fr.getchannel("A").histogram()[:128]) / (W * H)
     if empty > 0.001:
         fails.append(f"{empty:.0%} of the frame is not drawn: a look is the scene's whole drawing with its background")
-    boxes = []
+    plain, lowest = fr.convert("RGB"), []
     for tx in look.get("text", []):
-        card = Image.open(resolve(base, tx["png"])).convert("RGBA")
-        x0, y0 = int(tx["x"] - card.width / 2), int(tx["y"] - card.height / 2)
-        fr.alpha_composite(card, (x0, y0))
-        boxes.append(letters_mask(card, x0, y0))
-    return plain, fr, boxes
+        row = rows.get(tx["line"])
+        if not row:
+            fails.append(f"no line {tx['line']} in the script")
+            continue
+        card, _, _, wrong = make_card(row, look["ink"], look.get("accent"))
+        more, ratio, _ = stands(card, tx["x"], tx["y"], plain, {k: look[k] for k in ("ink", *(["accent"] if "{" in row["text"] else []))})
+        fails += [f"{tx['line']}: {w}" for w in wrong + more]
+        lowest.append(ratio)
+        fr.alpha_composite(card, (max(0, round(tx["x"] - card.width / 2)), max(0, round(tx["y"] - card.height / 2))))
+    return fr, min(lowest, default=None)
 
 
 def look_signature(path: Path):
@@ -115,8 +105,8 @@ def cmd_draw(a):
     spec_path = Path(a.spec).expanduser()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     out = Path(a.out).expanduser()
-    if in_repo(out):
-        sys.exit("style_board: the output stays outside the repository (WORKFLOW.md §2)")
+    script = newest(record.video_root(spec_path) / "script", "script")
+    lines = {r["id"]: r for r in parse_rows(script.read_text(encoding="utf-8"))} if script else {}
     out.mkdir(parents=True, exist_ok=True)
     looks = spec.get("looks", [])
     fails = []
@@ -125,15 +115,11 @@ def cmd_draw(a):
     rows, sigs = [], []
     for i, look in enumerate(looks, 1):
         row = {"n": i, "name": look.get("name", f"look {i}"), "idea": look.get("idea", ""), "file": f"look-{i}.png", "fails": []}
-        plain, full, boxes = draw_look(look, spec_path.parent, row["fails"])
+        full, contrast = draw_look(look, spec_path.parent, lines, row["fails"])
         path = out / f"look-{i}.png"
         full.convert("RGB").save(path)
-        if boxes and look.get("ink") and look.get("accent"):
-            for label in ("ink", "accent"):
-                c = min(worst(plain, None, rgb(look[label]), b)[0] for b in boxes)
-                row[f"{label}_contrast"] = round(c, 2)
-                if c < CONTRAST:
-                    row["fails"].append(f"{label} {look[label]} contrast {c:.2f}:1")
+        if contrast is not None:
+            row["contrast"] = round(contrast, 2)
         for f in row["fails"]:
             fails.append(f"FAIL look {i} ({row['name']}): {f}")
         rows.append(row)
@@ -168,7 +154,7 @@ def cmd_draw(a):
     (out / "board.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for row in rows:
         print(f"{row['n']}  {row['name']}"
-              + (f", ink {row.get('ink_contrast')}:1, accent {row.get('accent_contrast')}:1" if 'ink_contrast' in row else ""))
+              + (f", text at worst {row['contrast']}:1" if "contrast" in row else ""))
     print(f"board: {out / 'board.png'}")
     print("\n".join(fails) or "Result: PASS")
     sys.exit(1 if fails else 0)

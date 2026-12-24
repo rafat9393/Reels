@@ -16,7 +16,7 @@ The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment
     {"move": "camera", "at": 2, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
     {"swap": "N04", "to": "N05", "at": "L01-02"}
     {"remove": "N04", "at": 3.4}
-    {"text": "L01-02", "x": 540, "y": 380, "until": 4.2}
+    {"text": "L01-02", "until": 4.2}
     {"cmd": "layer.set_opacity", "params": {"layer": "@N04", "opacity": 60}}
 
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
@@ -37,7 +37,7 @@ move    x, y (px on the stage; for a part, where the centre of its drawing would
         move of N03 carries a drawing with parts whole.
 swap    the element shows another drawing in its place, at its scale. remove: it leaves the stage.
 text    the line's card, typed from the start of the line in the voice, on top of everything and fixed to the screen, until
-        "until" (default the scene's end).
+        "until" (default the scene's end), where text/cards-v<k>.json put it, or at "x", "y".
 allow   {"allow": "static", "why": "<the scene card's reason>"} passes one check of rules/DESIGN.md §7.
 cmd     any AniCraft command, its frames from 0. "@name" is the layer of an element, a text or the camera, "@name#symbol" its
         symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first move or swap run
@@ -68,7 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record  # noqa: E402
-from frame import CONTRAST, FPS, H, SAFE, W, find, hexc, in_repo, letters_mask, rgb, worst  # noqa: E402
+from frame import CONTRAST, FPS, H, SAFE, W, find, hexc, in_repo, letters_mask, newest, rgb, worst  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from media_check import frame_key, look_checks, preview  # noqa: E402
 from script_check import cells, parse_script  # noqa: E402
@@ -151,20 +151,11 @@ class AniCraft:
 
 # ---------- the video's files ----------
 
-def newest(folder: Path, stem: str) -> Path | None:
-    """The highest version of an output: script-v3.md over script-v2.md."""
-    found = [(int(m.group(1)), p) for p in folder.glob(f"{stem}-v*.md") if (m := re.fullmatch(rf"{stem}-v(\d+)", p.stem))]
-    return max(found)[1] if found else None
-
-
 def cards_of(video: Path) -> dict[str, dict]:
-    """Every line's text card in the newest text version that has it, with the folder and the colours of its group."""
+    """Every line's text card in the newest text version that has it, with its folder."""
     out = {}
-    version = lambda p: int(re.sub(r"\D", "", p.relative_to(video / "text").parts[0]) or 0)
-    for f in sorted((video / "text").glob("v*/**/cards.json"), key=lambda p: (version(p), str(p))):
-        group = json.loads(f.read_text(encoding="utf-8"))
-        for c in group["cards"]:
-            out[c["id"]] = {**c, "dir": f.parent, "ink": group["ink"], "accent": group["accent"]}
+    for f in sorted((video / "text").glob("v*/cards.json"), key=lambda p: int(re.sub(r"\D", "", p.parent.name) or 0)):
+        out.update({c["id"]: {**c, "dir": f.parent} for c in json.loads(f.read_text(encoding="utf-8"))["cards"]})
     return out
 
 
@@ -578,8 +569,8 @@ class Plan:
             raise Bad(f"no {lid} in the voice")
         w, h = card["size"]
         # a card's corner on a whole pixel, or its letters blur
-        x = round(float(d.get("x", W / 2)) - w / 2) + w / 2
-        y = round(float(d.get("y", (SAFE[1] + SAFE[3]) / 2)) - h / 2) + h / 2
+        x = round(float(d.get("x", card["x"])) - w / 2) + w / 2
+        y = round(float(d.get("y", card["y"])) - h / 2) + h / 2
         box = Image.open(card["dir"] / card["file"]).getchannel("A").getbbox() or (0, 0, w, h)
         left, top = x - w / 2, y - h / 2
         if left + box[0] < SAFE[0] or top + box[1] < SAFE[1] or left + box[2] > SAFE[2] or top + box[3] > SAFE[3]:
@@ -860,7 +851,7 @@ def contrast(plan: Plan, ani: AniCraft, folder: Path) -> tuple[list[str], list[s
         ratio, behind, label, f = min(found)
         line = f"{t['id']}: {label} {c[label]} at worst {ratio:.2f}:1, on {hexc(behind)} at {f / FPS:.2f} s"
         if ratio < CONTRAST:
-            fails.append(f"FAIL contrast {line}, under {CONTRAST}:1 (text_cards.py --surface {hexc(behind)} when the cards are made again)")
+            fails.append(f"FAIL contrast {line}, under {CONTRAST}:1: another place, or another colour in text/cards-v<k>.json")
         else:
             lines.append(line)
     return lines, fails
@@ -1001,7 +992,7 @@ def cmd_brief(a) -> int:
             ids.append(lid)
             c = cards.get(lid)
             out.append(f"{lid} {max(b, 0):.2f}–{min(e, sc.length):.2f}: {words.get(lid, '')}"
-                       + (f" [card {c['size'][0]}×{c['size'][1]}, ink {c['ink']}, accent {c['accent']}]" if c else " [no card]"))
+                       + (f" [card {c['size'][0]}×{c['size'][1]}, at {c['x']:g},{c['y']:g}, ink {c['ink']}, accent {c['accent']}]" if c else " [no card]"))
     out += ["", "## drawings"]
     icons = set(re.findall(r"^\|\s*(N\d{2,3})\s*\|[^|]*أيقونة", text, flags=re.M)) if scenes else set()      # an icon is in its drawing
     for need in sorted(set(re.findall(r"\bN\d{2,3}\b", card)) - icons):

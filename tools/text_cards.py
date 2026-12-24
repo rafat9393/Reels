@@ -1,45 +1,60 @@
 #!/usr/bin/env python3
-"""Render every on-screen line of the approved script as a transparent PNG text card (stage 05).
+"""Render every on-screen line of the approved script as a transparent PNG text card, and look at all of them where they will
+stand, on the scenes' own drawings (stage 05).
 
 Arabic is shaped here alone, in Pillow with libraqm (rules/ARABIC-TEXT.md §1). The cards then go into AniCraft as
 pictures (stages 06 and 07).
 
-  python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts \
-      --out <video>/text/v1 [--surface "#241A3A"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]   (--accent when a line has a keyword)
+  python3 tools/text_cards.py <video>/text/cards-v1.json [--scenes S04,S07]      # writes <video>/text/v1/
 
-Script rows are read from «## 3. الاسكربت» only:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
+The file is the executor's, and grows with the work: each scene, the drawing it stands on, and where each of its lines sits and
+in which colours. --scenes makes only these; the cards made before stay as they are.
+
+  {"S01": {"drawing": "N01", "ink": "#...", "accent": "#...", "lines": {"L01-01": {"x": 540, "y": 430}, "L01-02": {...}}},
+   "S02": ...}
+
+  x, y     the centre of the line's card on the 1080×1920 frame; tools/scene.py puts it there unless the scene's script moves it
+  accent   the keyword's colour, when a line has one
+  "type"   "word" (the default) or "letter", the typewriter's step; "align" "center" (the default) or "right"
+  ink, accent, type and align are given for the scene, or for one line beside its x and y
+
+The lines are read from «## 3. الاسكربت» of the newest script-v<k>.md:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
   {word}   the keyword: drawn in the accent colour, same weight (rules/ARABIC-TEXT.md §6)
   //       a forced line break at a phrase boundary; a line, or a part between two breaks, that does not fit the safe
            width is broken at the most balanced word boundaries, never leaving one word alone
 
-Every line enters typed (rules/ARABIC-TEXT.md §6), so it also writes <out>/<line-id>.type/01.png, 02.png…: the line
-typed word by word (--type word, the default) or letter by letter (--type letter),
-each step shaped whole on the card's canvas (the letters already typed never move; the last letter takes its final
-form until the next one joins it, as typing does), the last step equal to the card (rules/ARABIC-TEXT.md §6).
-Typing a line takes 0.8 s at most, one frame at least per step at 30 fps (rules/ARABIC-TEXT.md §6): a line with more
-than 24 steps FAILs (type it word by word instead), and cards.json gives each line's steps and the most frames per step.
+Every line enters typed (rules/ARABIC-TEXT.md §6), so it also writes <line-id>.type/01.png, 02.png…: the line typed word by
+word or letter by letter, each step shaped whole on the card's canvas (the letters already typed never move; the last letter
+takes its final form until the next one joins it, as typing does), the last step equal to the card. Typing a line takes 0.8 s
+at most, one frame at least per step at 30 fps.
 
-Writes <out>/<line-id>.png (RGBA, straight alpha, trimmed with a margin), <out>/cards.json (size, token, font and its
-sha256, lines, words, box, seam columns) and <out>/sheet.png (each card on the 1080×1920 frame at 1/3 with the safe
-area of rules/REELS-FORMAT.md §2). FAIL (exit 1): a seam at a letter join (§1 of rules/ARABIC-TEXT.md), a card wider or taller than the safe area,
-letters touching the card's edge (cut off), a keyword that
-cannot be isolated, a font whose sha256 is not the pinned one, ink or accent under contrast 4.5:1 on
-the surface, Pillow without raqm. The output stays outside the repository.
+Writes <line-id>.png (RGBA, straight alpha, trimmed with a margin), cards.json (place, colours, size, token, font and its
+sha256, lines, words, seam columns, typing steps), report.txt, which ends with the script's lines that have no place yet, and
+sheet.png (sheet-p2.png…): the drawing of every scene of this run at a third of its size with its lines in their places; lines
+that would cover one another are on a frame each, since they show in turn.
+FAIL (exit 1): ink or accent under 4.5:1 on what the drawing shows right behind the letters; letters outside the safe area
+(rules/REELS-FORMAT.md §2); a line in two scenes, or that the script does not hold; more than 24 typing steps (type it word by word); a
+seam at a letter join (rules/ARABIC-TEXT.md §1); letters touching the card's edge (cut off); a keyword that cannot be isolated;
+a font whose sha256 is not the pinned one; Pillow without raqm.
 """
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import math
 import re
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from frame import CONTRAST, FPS, H as FRAME_H, SAFE, W as FRAME_W, contrast, draw_safe, in_repo, rgb  # noqa: E402
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features  # noqa: E402
+import record  # noqa: E402
+from frame import CONTRAST, FPS, H as FRAME_H, SAFE, W as FRAME_W, draw_safe, hexc, letters_mask, newest, reels_root, rgb, worst  # noqa: E402
+from PIL import Image, ImageChops, ImageDraw, ImageFont, features  # noqa: E402
 from script_check import cells, script_section  # noqa: E402
+from vectors import scene_frame  # noqa: E402
 
 TYPE_MAX_S = 0.8   # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, one frame at least per step
 FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"),
@@ -48,9 +63,9 @@ FONTS = {"cairo": ("Cairo[slnt,wght].ttf", "667c987182391c91f4e57a2f455b1794fb5e
 TOKENS = {"t-display": ("cairo", 900, 96, 1.30), "t-quote": ("cairo", 700, 72, 1.35),
           "t-body": ("readex", 500, 62, 1.40), "t-label": ("readex", 600, 50, 1.40),
           "t-min": ("readex", 500, 42, 1.40)}
-SAFE_X0, SAFE_Y0, SAFE_X1, SAFE_Y1 = SAFE
-SAFE_W = SAFE_X1 - SAFE_X0
+SAFE_W = SAFE[2] - SAFE[0]
 LTR = re.compile(r"[A-Za-z0-9]")
+LOOK = {"ink", "accent", "type", "align"}      # given for a scene, or for one line of it
 SS = 8  # Pillow with raqm already draws a line as one mask, yet at 1x it leaves thin semi-transparent seams where
         # Arabic letters join (Cairo 900 at 96 px: 45 seam columns, alpha down to 132; Cairo 700 at 72: 40, down to 59;
         # measured 2026-12-19). Drawing at 4x alone left faint ones (Cairo 700: 11, alpha 225). Drawing at 8x, closing
@@ -61,9 +76,10 @@ def die(msg):
     sys.exit("text_cards: " + msg)
 
 
-def load_font(fonts_dir, family, weight, px):
+@functools.cache
+def load_font(family, weight, px):
     name, sha = FONTS[family]
-    path = fonts_dir / name
+    path = reels_root() / "tools" / "fonts" / name
     if not path.is_file():
         die(f"font missing: {path} (tools/install_tools.sh puts it there)")
     got = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -145,7 +161,8 @@ def draw_line(font, text, ink, accent, px, frame=None):
     mask = Image.new("L", (W, H), 0)
     if plain:
         ImageDraw.Draw(mask).text((pad - l, pad - t), plain, font=font, fill=255, anchor="ra", direction="rtl", language="ar")
-    mask = mask.filter(ImageFilter.MaxFilter(3))            # closes the join seams; grows each edge by 1/SS px
+    for x, y in ((1, 0), (0, 1)):      # a 3 px max filter, which closes the join seams and grows each edge by 1/SS px
+        mask = ImageChops.lighter(ImageChops.lighter(mask, ImageChops.offset(mask, x, y)), ImageChops.offset(mask, -x, -y))
     colour = Image.new("RGB", (W, H), ink)
     note = None
     m = re.search(r"\{([^}]+)\}", text)
@@ -222,126 +239,174 @@ def seam_columns(alpha, run=3, thr=235):
     return cols, worst
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--script", required=True)
-    ap.add_argument("--fonts", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--surface", default="#241A3A")  # any default; the scene's real colour is passed in (rules/DESIGN.md §6)
-    ap.add_argument("--ink", default="#FFFDF9")
-    ap.add_argument("--accent", help="the keyword's colour, when a line has one")
-    ap.add_argument("--align", choices=["center", "right"], default="center")
-    ap.add_argument("--only", help="comma-separated line ids")
-    ap.add_argument("--type", choices=["word", "letter"], default="word",
-                    help="typewriter steps, <id>.type/NN.png, each the line typed so far, shaped whole (every line enters "
-                         "typed: rules/ARABIC-TEXT.md §6)")
-    a = ap.parse_args()
-    if not features.check("raqm"):
-        die("Pillow without libraqm: Arabic would come out unjoined (rules/ARABIC-TEXT.md §1)")
-    out = Path(a.out).expanduser()
-    if in_repo(out):
-        die("text cards stay outside the repository (WORKFLOW.md §2)")
-    out.mkdir(parents=True, exist_ok=True)
-    fonts_dir = Path(a.fonts).expanduser()
-    fails, cards = [], []
-    rows = parse_rows(Path(a.script).read_text(encoding="utf-8"))
-    if a.only:
-        keep = set(a.only.split(","))
-        rows = [r for r in rows if r["id"] in keep]
+def make_card(row, ink, accent, align="center", unit=None):
+    """One line as (its card, its typing steps, what cards.json keeps of it, its failures)."""
+    fam, wgt, px, lh = TOKENS[row["token"]]
+    font, fname, sha = load_font(fam, wgt, px)
+    lines, fails = split_lines(font, row["text"]), []
+    # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so each
+    # line keeps its whole height and all lines sit on baselines one step apart
+    boxes = [font.getbbox(ln.replace("{", "").replace("}", ""), anchor="ra", direction="rtl", language="ar") for ln in lines]
+    top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
+    frames = [(b[0], top, b[2], bottom) for b in boxes]
+    drawn = [draw_line(font, ln, ink, accent, px, frame=fr) for ln, fr in zip(lines, frames)]
+    fails += [note for _, note in drawn if note]
+    step = round(px * lh)
+    w, h = max(im.width for im, _ in drawn), drawn[0][0].height + step * (len(drawn) - 1)
+    xs = [(w - im.width) // 2 if align == "center" else w - im.width for im, _ in drawn]
+
+    def canvas(images):
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        for k, im in enumerate(images):
+            if im:
+                out.alpha_composite(im, (xs[k], k * step))
+        return out
+    card = canvas([im for im, _ in drawn])
+    typed = []
+    for cut in type_cuts(lines, unit) if unit else []:
+        typed.append(canvas([im if n == len(ln.replace("{", "").replace("}", "")) else
+                             draw_line(font, prefix_marked(ln, n), ink, accent, px, frame=fr)[0] if n else None
+                             for (im, _), ln, fr, n in zip(drawn, lines, frames, cut)]))
+    budget = round(TYPE_MAX_S * FPS)
+    if typed and typed[-1].tobytes() != card.tobytes():
+        fails.append("the last typewriter step differs from the card")
+    if len(typed) > budget:
+        fails.append(f"{len(typed)} typing steps; a line is typed in {TYPE_MAX_S} s ({budget} frames) at one frame a step at most: type it "
+                     "word by word (rules/ARABIC-TEXT.md §6)")
+    alpha = card.getchannel("A")
+    if max(alpha.crop(b).getextrema()[1] for b in ((0, 0, w, 1), (0, h - 1, w, h), (0, 0, 1, h), (w - 1, 0, w, h))):
+        fails.append("letters touch the card's edge, so part of a letter or a mark is cut off")
+    seams, low = seam_columns(alpha)
+    if seams:
+        fails.append(f"{seams} seam column(s) at letter joins, alpha down to {low} (rules/ARABIC-TEXT.md §1)")
+    words = len([x for x in row["text"].replace("//", " ").replace("{", "").replace("}", "").split() if re.search(r"\w", x)])
+    kept = {"id": row["id"], "text": row["text"], "token": row["token"], "font": fname, "font_sha256": sha, "weight": wgt, "px": px,
+            "lines": lines, "words": words, "size": [w, h], "seam_columns": seams, "file": f"{row['id']}.png"}
+    if unit:
+        kept["type"] = {"unit": unit, "steps": len(typed), "dir": f"{row['id']}.type",
+                        "max_frames_per_step": max(1, budget // max(1, len(typed))), "max_type_s": TYPE_MAX_S}
+    return card, typed, kept, fails
+
+
+def stands(card, x, y, ground, colours):
+    """What is wrong with a card at a place on a drawing, and its lowest contrast there."""
+    x0, y0 = round(x - card.width / 2), round(y - card.height / 2)
+    a, b, c, d = card.getchannel("A").getbbox()
+    fails = []
+    if x0 + a < SAFE[0] or y0 + b < SAFE[1] or x0 + c > SAFE[2] or y0 + d > SAFE[3]:
+        fails.append(f"its letters lie at x {x0 + a}–{x0 + c}, y {y0 + b}–{y0 + d}, outside the safe area x {SAFE[0]}–{SAFE[2]}, "
+                     f"y {SAFE[1]}–{SAFE[3]} (rules/REELS-FORMAT.md §2)")
+    mask, lowest = letters_mask(card, x0, y0), 99.0
+    for label, colour in colours.items():
+        ratio, behind = worst(ground, None, rgb(colour), mask)
+        lowest = min(lowest, ratio)
+        if ratio < CONTRAST:
+            fails.append(f"{label} {colour} at worst {ratio:.2f}:1, on {hexc(behind)} of the drawing behind it, under {CONTRAST}:1")
+    return fails, lowest, mask.getbbox()
+
+
+def sheets(frames, out):
+    """The frames at a third of their size, eight a page: [(label, picture, whether it passes)]."""
+    fw, fh, cols, per = FRAME_W // 3, FRAME_H // 3, 4, 8
+    for old in out.glob("sheet*.png"):
+        old.unlink()
+    pages = []
+    for p in range(0, len(frames), per):
+        page = frames[p:p + per]
+        sheet = Image.new("RGB", (min(cols, len(page)) * (fw + 16) + 16, -(-len(page) // cols) * (fh + 40) + 16), "#1A1225")
+        d = ImageDraw.Draw(sheet)
+        for i, (label, im, ok) in enumerate(page):
+            x, y = 16 + i % cols * (fw + 16), 16 + i // cols * (fh + 40)
+            small = im.convert("RGB").resize((fw, fh), Image.LANCZOS)
+            draw_safe(small)
+            sheet.paste(small, (x, y))
+            d.text((x, y + fh + 8), label, fill="#FFFDF9" if ok else "#FF7A7A")
+        pages.append(out / ("sheet.png" if not p else f"sheet-p{p // per + 1}.png"))
+        sheet.save(pages[-1])
+    return pages
+
+
+def make(spec_file, only):
+    video = record.video_root(spec_file)
+    version = re.fullmatch(r"cards-(v\d+)\.json", spec_file.name)
+    if not version:
+        die(f"{spec_file.name}: the file is text/cards-v<k>.json")
+    spec, out = json.loads(spec_file.read_text(encoding="utf-8")), spec_file.resolve().parent / version.group(1)
+    script = newest(video / "script", "script")
+    rows = {r["id"]: r for r in parse_rows(script.read_text(encoding="utf-8"))} if script else {}
     if not rows:
-        die("no script rows found (| L01-03 | line | t-body | نص | ...)")
-    if not a.accent and any("{" in r["text"] for r in rows):
-        die("a line has a {keyword}: give its colour with --accent")
-    for label, col in (("ink", a.ink), ("accent", a.accent)):
-        c = contrast(rgb(col), rgb(a.surface)) if col else CONTRAST
-        if c < CONTRAST:
-            fails.append(f"FAIL contrast: {label} {col} on {a.surface} is {c:.2f}:1, under 4.5:1")
-    for row in rows:
-        if row["token"] not in TOKENS:
-            fails.append(f"FAIL {row['id']}: unknown token {row['token']!r}")
-            continue
-        fam, wgt, px, lh = TOKENS[row["token"]]
-        font, fname, sha = load_font(fonts_dir, fam, wgt, px)
-        n = len([w for w in row["text"].replace("//", " ").replace("{", "").replace("}", "").split() if re.search(r"\w", w)])
-        lines = split_lines(font, row["text"])
-        # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so each
-        # line keeps its whole height and all lines sit on baselines one step apart
-        boxes = [font.getbbox(ln.replace("{", "").replace("}", ""), anchor="ra", direction="rtl", language="ar") for ln in lines]
-        top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
-        frames = [(b[0], top, b[2], bottom) for b in boxes]
-        imgs = []
-        for ln, fr in zip(lines, frames):
-            im, note = draw_line(font, ln, a.ink, a.accent, px, frame=fr)
-            if note:
-                fails.append(f"FAIL {row['id']}: {note}")
-            imgs.append(im)
-        step = round(px * lh)
-        W = max(i.width for i in imgs)
-        H = imgs[0].height + step * (len(imgs) - 1)
-        xs = [(W - im.width) // 2 if a.align == "center" else W - im.width for im in imgs]
-        card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        for k, im in enumerate(imgs):
-            card.alpha_composite(im, (xs[k], k * step))
-        typed = None
-        if a.type:
-            tdir = out / f"{row['id']}.type"
-            tdir.mkdir(exist_ok=True)
-            for old in tdir.glob("*.png"):
-                old.unlink()
-            cuts = type_cuts(lines, a.type)
-            for s_i, cut in enumerate(cuts, 1):
-                st = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-                for k, ln in enumerate(lines):
-                    if cut[k]:
-                        im, _ = draw_line(font, prefix_marked(ln, cut[k]), a.ink, a.accent, px, frame=frames[k])
-                        st.alpha_composite(im, (xs[k], k * step))
-                st.save(tdir / f"{s_i:02d}.png")
-            if cuts and Image.open(tdir / f"{len(cuts):02d}.png").tobytes() != card.tobytes():
-                fails.append(f"FAIL {row['id']}: the last typewriter step differs from the card")
-            budget = round(TYPE_MAX_S * FPS)
-            if len(cuts) > budget:
-                fails.append(f"FAIL {row['id']}: {len(cuts)} typing steps; a line is typed in {TYPE_MAX_S} s ({budget} frames) "
-                             f"at one frame a step at most: type it word by word (rules/ARABIC-TEXT.md §6)")
-            typed = {"unit": a.type, "steps": len(cuts), "dir": tdir.name, "max_frames_per_step": max(1, budget // max(1, len(cuts))),
-                     "max_type_s": TYPE_MAX_S}
-        alpha = card.getchannel("A")
-        edges = [alpha.crop(b).getextrema()[1] for b in ((0, 0, W, 1), (0, H - 1, W, H), (0, 0, 1, H), (W - 1, 0, W, H))]
-        if max(edges):
-            fails.append(f"FAIL {row['id']}: letters touch the card's edge, so part of a letter or a mark is cut off")
-        sc, low = seam_columns(alpha)
-        if sc:
-            fails.append(f"FAIL {row['id']}: {sc} seam column(s) at letter joins, alpha down to {low} (rules/ARABIC-TEXT.md §1)")
-        bbox = card.getchannel("A").getbbox()
-        ink_w = (bbox[2] - bbox[0]) if bbox else 0
-        if ink_w > SAFE_W:
-            fails.append(f"FAIL {row['id']}: {ink_w} px wide, the safe width is {SAFE_W} px (shorten or split the line)")
-        if H > SAFE_Y1 - SAFE_Y0:
-            fails.append(f"FAIL {row['id']}: {H} px tall, the safe area is {SAFE_Y1 - SAFE_Y0} px high")
-        card.save(out / f"{row['id']}.png")
-        cards.append({"id": row["id"], "text": row["text"], "token": row["token"], "font": fname, "font_sha256": sha,
-                      "weight": wgt, "px": px, "lines": lines, "words": n, "size": [W, H],
-                      "ink_width": ink_w, "seam_columns": sc, "file": f"{row['id']}.png", "type": typed})
-    (out / "cards.json").write_text(json.dumps({"surface": a.surface, "ink": a.ink, "accent": a.accent, "cards": cards},
-                                               ensure_ascii=False, indent=2), encoding="utf-8")
-    # preview sheet: each card on the frame at 1/3, centred in the safe area
-    fw, fh, cols = FRAME_W // 3, FRAME_H // 3, min(6, max(1, len(cards)))
-    rows_n = math.ceil(len(cards) / cols)
-    sheet = Image.new("RGB", (cols * (fw + 20) + 20, rows_n * (fh + 50) + 20), "#1A1225")
-    dr = ImageDraw.Draw(sheet)
-    for i, c in enumerate(cards):
-        x0, y0 = 20 + (i % cols) * (fw + 20), 20 + (i // cols) * (fh + 50)
-        fr = Image.new("RGBA", (fw, fh), a.surface)
-        draw_safe(fr)
-        im = Image.open(out / c["file"])
-        im = im.resize((max(1, im.width // 3), max(1, im.height // 3)), Image.LANCZOS)
-        fr.alpha_composite(im, ((SAFE_X0 + SAFE_X1) // 6 - im.width // 2, (SAFE_Y0 + SAFE_Y1) // 6 - im.height // 2))
-        sheet.paste(fr.convert("RGB"), (x0, y0))
-        dr.text((x0, y0 + fh + 8), f"{c['id']}  {c['token']}  {c['words']}w", fill="#FFFDF9")
-    sheet.save(out / "sheet.png")
-    report = [f"cards: {len(cards)} in {out}", *fails, f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
+        die(f"no script rows found under {video / 'script'} (| L01-03 | line | t-body | نص | ...)")
+    for name, given, may in [(sid, scene, {"drawing", "lines", *LOOK}) for sid, scene in spec.items()] + [
+            (lid, own, {"x", "y", *LOOK}) for scene in spec.values() for lid, own in scene.get("lines", {}).items()]:
+        if odd := set(given) - may:
+            die(f"{name} takes no {', '.join(sorted(odd))}, only {', '.join(sorted(may))}")
+        if missing := may - LOOK - set(given):
+            die(f"{name}: no {', '.join(sorted(missing))}")
+    if gone := [s for s in only if s not in spec]:
+        die(f"no {', '.join(gone)} in {spec_file.name}")
+    out.mkdir(parents=True, exist_ok=True)
+    homes = {}      # line -> the scenes it is written in
+    for sid, scene in spec.items():
+        for lid in scene["lines"]:
+            homes.setdefault(lid, []).append(sid)
+    now = [s for s in spec if not only or s in only]
+    book = out / "cards.json"
+    before = json.loads(book.read_text(encoding="utf-8"))["cards"] if book.is_file() else []
+    fails, kept, frames = [], [c for c in before if c["scene"] not in now and c["scene"] in homes.get(c["id"], [])], []
+    for sid in now:
+        scene = spec[sid]
+        ground = scene_frame(video / "vectors" / scene["drawing"], sid).convert("RGB")
+        shown = []      # frames of this scene: [picture, boxes taken, labels, passes]
+        for lid, own in scene["lines"].items():
+            say = {"align": "center", "type": "word", **{k: v for k, v in scene.items() if k in LOOK}, **own}
+            row = rows.get(lid)
+            wrong = [f"in {' and '.join(homes[lid])}"] if len(homes[lid]) > 1 else [] if row else [f"no such line in {script.name}"]
+            keyed = bool(row) and "{" in row["text"]
+            wrong += [f"unknown token {row['token']!r}"] if row and row["token"] not in TOKENS else []
+            wrong += [f"no {k}" for k in ("ink", *(["accent"] if keyed else [])) if k not in say]
+            if wrong:
+                fails += [f"FAIL {lid}: {w}" for w in wrong]
+                continue
+            card, typed, info, wrong = make_card(row, say["ink"], say.get("accent"), say["align"], say["type"])
+            more, lowest, box = stands(card, say["x"], say["y"], ground, {k: say[k] for k in ("ink", *(["accent"] if keyed else []))})
+            wrong += more
+            fails += [f"FAIL {lid}: {w}" for w in wrong]
+            card.save(out / info["file"])
+            steps = out / info["type"]["dir"]
+            shutil.rmtree(steps, ignore_errors=True)
+            steps.mkdir()
+            for i, im in enumerate(typed, 1):
+                im.save(steps / f"{i:02d}.png")
+            kept.append({**info, "scene": sid, "x": say["x"], "y": say["y"], "ink": say["ink"], "accent": say.get("accent"), "contrast": round(lowest, 2)})
+            box = box or (0, 0, 0, 0)
+            on = next((f for f in shown if all(box[2] <= b[0] or b[2] <= box[0] or box[3] <= b[1] or b[3] <= box[1] for b in f[1])), None)
+            if not on:
+                on = [ground.convert("RGBA"), [], [], True]
+                shown.append(on)
+            on[0].alpha_composite(card, (max(0, round(say["x"] - card.width / 2)), max(0, round(say["y"] - card.height / 2))))
+            on[1].append(box)
+            on[2].append(f"{lid} {lowest:.1f}:1")
+            on[3] = on[3] and not wrong
+        frames += [(f"{sid} on {scene['drawing']}: {', '.join(labels)}", im, ok) for im, _, labels, ok in shown]
+    kept.sort(key=lambda c: list(rows).index(c["id"]) if c["id"] in rows else -1)
+    book.write_text(json.dumps({"script": script.name, "cards": kept}, ensure_ascii=False, indent=2), encoding="utf-8")
+    pages, waiting = sheets(frames, out), [lid for lid in rows if lid not in {c["id"] for c in kept}]
+    report = [f"cards: {len(kept)} of {len(rows)} in {out}", *fails, f"sheet: {', '.join(map(str, pages))}",
+              f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)", *([f"no card yet: {', '.join(waiting)}"] if waiting else [])]
     (out / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     sys.exit(1 if fails else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cards", type=Path, help="<video>/text/cards-v<k>.json")
+    ap.add_argument("--scenes", default="", help="only these, comma-separated: S04,S07")
+    a = ap.parse_args()
+    if not features.check("raqm"):
+        die("Pillow without libraqm: Arabic would come out unjoined (rules/ARABIC-TEXT.md §1)")
+    with record.timed(a.cards, "text_cards.py"):
+        make(a.cards.expanduser(), [x.strip() for x in a.scenes.split(",") if x.strip()])
 
 
 if __name__ == "__main__":

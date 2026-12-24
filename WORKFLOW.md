@@ -39,7 +39,7 @@
                                  وللرسم والأيقونة المعدلة (04): edit/ (N<nn>.vectorcraft، N<nn>.svg، وللرسم سكربته N<nn>.jsonl وناتجه N<nn>-run.jsonl)
                                  وإن كانت له أجزاء تتحرك (04): rig/ (report.txt، rig-sheet.png، anicraft/ ملف لكل جزء وsplit.json)
                                  وplan.md (خطة المرحلتين)، ولوحة الاعتماد board-v<k>.png
-  text/v<k>/                     المرحلة 05: مجلد لكل مجموعة ألوان g1، g2…: بطاقة PNG لكل سطر وخطوات كتابتها، وcards.json، وsheet.png، وreport.txt
+  text/                          المرحلة 05: cards-v<k>.json (لون كل سطر ومكانه)، وv<k>/: بطاقة PNG لكل سطر وخطوات كتابتها، وcards.json، وsheet.png، وreport.txt
   style/                         المرحلة 05: plan.md، ولوحة الأنماط الأربعة board-v<k>.json، وv<k>/board.png، وboard.json بالنمط المختار
   scenes/S01/ …                  المرحلتان 06 و07: notes.md (خطة التحريك وسجل الجولات)، scene.jsonl (سكربت المشهد) وناتجه scene-run.json وend.json (كيف انتهى)، scene.anicraft، frames/ (تسلسل PNG)، renders/ (لحظات بالمقاس الكامل)، qa/ (look.png، report.txt، preview.mp4)
   voice/                         المرحلة 02: تعليق رافت الصوتي وملف توقيتاته كما وصلا بعد البوابة 1، وtimings.json وvoice-check.txt
@@ -79,7 +79,7 @@
 | 02 | النظام البصري للريل، ثم المشاهد (`stages/02-scenes/STAGE.md`) | الاسكربت المعتمد، وتعليق رافت الصوتي وتوقيتاته | `voice/`، و`script/scenes-v<k>.md`، و`script/references/` | **2: النظام البصري والمشاهد والمراجع وحاجات الرسوم** |
 | 03 | اختيار الأيقونات من المكتبات والويب (`stages/03-vectors/STAGE.md`) | أيقونات المشاهد المعتمدة | `vectors/N<nn>/` لكل أيقونة، و`vectors/plan.md`، و`vectors/board-v<k>.png` | **3: الأيقونات** |
 | 04 | رسم المشاهد في VectorCraft، وتعديل الأيقونات، وفصل الأجزاء (`stages/04-vectorcraft/STAGE.md`) | رسوم الريل وتكوينات مشاهدها المعتمدة، والأيقونات التي تُعدَّل | `vectors/N<nn>/` بـ`edit/` و`rig/`، و`vectors/board-v<k>.png` | **4: رسوم الريل** |
-| 05 | النمط: بطاقات النص ولوحة الأنماط الأربعة (`stages/05-style/STAGE.md`) | الاسكربت والرسوم المعتمدة | `text/v<k>/`، و`style/` | **5: النمط والبطاقات** |
+| 05 | النمط: لوحة الأنماط الأربعة، ثم بطاقات النص (`stages/05-style/STAGE.md`) | الاسكربت والرسوم المعتمدة | `style/`، و`text/` | **5: النمط والبطاقات** |
 | 06 | المشهد الأول في AniCraft، نموذجًا للريل (`stages/06-first-scene/STAGE.md`) | بطاقة المشهد، والرسوم والنمط والبطاقات المعتمدة، و`voice/timings.json` | `scenes/S<nn>/`، و`scenes/model.md` | **6: المشهد النموذج** |
 | 07 | بقية المشاهد في AniCraft (`stages/07-scenes/STAGE.md`) | المشهد النموذج المعتمد وبطاقات المشاهد | `scenes/S<nn>/` لكل مشهد، و`renders/preview-v<k>.mp4` | **7: حركة المشاهد** |
 | 08 | الصوت والمونتاج والتصدير في FilmCraft، ثم حزمة النشر (`stages/08-filmcraft/STAGE.md`) | تسلسلات المشاهد المعتمدة، والصوت | `edit/`، و`renders/reel-v<k>.mp4`، و`publish/package-v<k>.md` | **8: الريل والحزمة. النشر نفسه لرافت وحده** |
