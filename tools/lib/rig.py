@@ -198,7 +198,7 @@ def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
                 rig.notes.append(f"part-{a.name} and part-{b.name} share one pivot on purpose")
             else:
                 fail(f"pivot-{a.name} and pivot-{b.name} stand at one point ({a.pivot[0]:g},{a.pivot[1]:g}): each at its own joint; parts that truly "
-                     'turn about one, like clock hands, take {"shared-pivot": "<their names>"} in the drawing\'s script')
+                     'turn about one take {"shared-pivot": "<their names>"} in the drawing\'s script')
     for p in rig.parts:
         at = f"pivot-{p.name} at {p.pivot[0]:g},{p.pivot[1]:g}"
         if p.name in outside:
@@ -209,7 +209,7 @@ def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
                      "round overlap of the two, or take the part out of a parent it does not hang from")
         elif not inside(p.pivot, p.own, max(0.12 * math.dist(p.own[:2], p.own[2:]), 0.01 * side)):
             fail(f"{at} is outside its part's own shapes: put it where the part is attached; a part that truly turns about a point off itself, "
-                 'like a pendulum, takes {"outside-pivot": "<its name>"} in the drawing\'s script')
+                 'takes {"outside-pivot": "<its name>"} in the drawing\'s script')
 
 
 def read(file: Path, shared: list[set[str]], outside: set[str]) -> Rig:

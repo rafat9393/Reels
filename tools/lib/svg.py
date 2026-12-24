@@ -1,4 +1,4 @@
-"""SVG files as the tools read, recolour and draw them."""
+"""SVG files as the tools read and draw them."""
 from __future__ import annotations
 
 import io
@@ -37,23 +37,6 @@ def is_svg(data: bytes) -> bool:
         return False
 
 
-def recoloured(data: bytes, colours: dict[str, str], name: str) -> bytes:
-    """An SVG with its hex colours swapped by a map, all at once: the map VectorCraft's recolor.apply takes."""
-    def full(c: str) -> str:
-        c = c.lower()
-        return "#" + "".join(x * 2 for x in c[1:]) if len(c) == 4 else c
-    swap, used = {full(k): v for k, v in colours.items()}, set()
-
-    def one(m):
-        c = full(m.group(0).decode())
-        used.add(c)
-        return swap.get(c, m.group(0).decode()).encode()
-    data = re.sub(rb"(?<![(\w])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", one, data)
-    if set(swap) - used:
-        raise Fail(f"recolour: {', '.join(sorted(set(swap) - used))} not in {name}; its colours: {', '.join(sorted(used))}")
-    return data
-
-
 def focused(data: bytes) -> bytes:
     """Every radial gradient with its focal point written out. AniCraft 0.3.0 reads a gradient in the drawing's own units that leaves
     it out, as VectorCraft writes them all, with its light thrown to the edge of the circle (its crates/svg: coord("fx", cx, …))."""
@@ -88,7 +71,7 @@ def draw(data: bytes, width: int) -> Image.Image:
     return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
-def trimmed(file: Path, px: int, ink: str | None = None, colours: dict[str, str] | None = None) -> Image.Image:
+def trimmed(file: Path, px: int, ink: str | None = None) -> Image.Image:
     """An icon, or the photo of a real subject, cut to what it shows, its longest side px."""
     if file.suffix.lower() != ".svg":
         im = Image.open(file).convert("RGBA")
@@ -96,7 +79,7 @@ def trimmed(file: Path, px: int, ink: str | None = None, colours: dict[str, str]
         data = plain(file.read_bytes())
         if ink:
             data = data.replace(b"currentColor", ink.encode())
-        im = draw(recoloured(data, colours, file.name) if colours else data, px * 2)
+        im = draw(data, px * 2)
     if box := im.getchannel("A").getbbox():
         im = im.crop(box)
     k = px / max(im.size)
@@ -110,7 +93,7 @@ def as_seen(data: bytes, view: dict) -> bytes:
     top = ET.fromstring(data)
     gone = {f"part-{name}" for name in view.get("without", [])}
     if missing := gone - {el.get("id") for el in top.iter()}:
-        raise Fail(f"{view.get('scene', 'a look')}: without names no part {', '.join(sorted(x[5:] for x in missing))}")
+        raise Fail(f"{view['scene']}: without names no part {', '.join(sorted(x[5:] for x in missing))}")
     for parent in list(top.iter()):
         for el in [x for x in parent if x.get("id") in gone]:
             parent.remove(el)
@@ -122,10 +105,9 @@ def as_seen(data: bytes, view: dict) -> bytes:
     return ET.tostring(top)
 
 
-def frame(file: Path, view: dict | None = None, colours: dict[str, str] | None = None) -> Image.Image:
+def frame(file: Path, view: dict | None = None) -> Image.Image:
     """A whole-frame drawing as it stands on its artboard, or as one of its scenes shows it."""
     data = file.read_bytes()
-    data = recoloured(data, colours, file.name) if colours else data
     im = draw(as_seen(data, view) if view else data, W)
     if im.size != (W, H):
         raise Fail(f"{file} is {im.width}×{im.height} at {W} wide, not a {W}×{H} frame")
@@ -140,17 +122,15 @@ def chosen(need: Path) -> Path:
     return found
 
 
-def scene_frame(drawing: Path, scene: str | None, colours: dict[str, str] | None = None) -> Image.Image:
-    """A need's drawing (its folder vectors/N03, or another version of it as a file there) as one of the scenes it carries shows
-    it; or the photo of a real subject, filling the frame."""
-    file = chosen(drawing) if drawing.is_dir() else drawing
-    if not file.is_file():
-        raise Fail(f"no {file}")
+def scene_frame(need: Path, scene: str) -> Image.Image:
+    """A need's drawing (its folder vectors/N03) as one of the scenes it carries shows it; or the photo of a real subject, filling
+    the frame."""
+    file = chosen(need)
     if file.suffix.lower() != ".svg":
         with Image.open(file) as im:
             return ImageOps.fit(im.convert("RGBA"), (W, H), Image.LANCZOS)
-    pick = next((p for p in (file.parent / "pick.json", file.parent.parent / "pick.json") if p.is_file()), None)
-    views = {v["scene"]: v for v in json.loads(pick.read_text(encoding="utf-8")).get("scenes") or []} if pick else {}
-    if scene and views and scene not in views:
-        raise Fail(f"{pick.parent.name} carries no {scene}; it carries {', '.join(views)}")
-    return frame(file, views.get(scene), colours)
+    pick = need / "pick.json"
+    views = {v["scene"]: v for v in json.loads(pick.read_text(encoding="utf-8")).get("scenes") or []} if pick.is_file() else {}
+    if views and scene not in views:
+        raise Fail(f"{need.name} carries no {scene}; it carries {', '.join(views)}")
+    return frame(file, views.get(scene))

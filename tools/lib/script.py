@@ -10,8 +10,8 @@ LINE = re.compile(r"L\d{2}-\d{2}")
 SCENE = re.compile(r"S\d{2,3}")
 NEED = re.compile(r"N\d{2,3}")
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
-SYSTEM_FIELDS = ("النظام المختار", "الهوية")
-SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول", "التكوين")
+REEL_FIELDS = ("الهوية", "النمط المختار")
+SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
 
 
 def western(s: str) -> str:
@@ -109,11 +109,15 @@ class SceneRow:
     declared: str
     card: str | None = None
     whole: bool = True
-    needs: dict[str, str] = made(default_factory=dict)      # N03 -> رسم, صورة, or «أيقونة في N01»
+    needs: dict[str, str] = made(default_factory=dict)      # N03 -> رسم, «صورة حقيقية», or «أيقونة في N01»
 
     @property
     def icons(self) -> set[str]:
         return {n for n, kind in self.needs.items() if "أيقونة" in kind}
+
+    @property
+    def drawings(self) -> list[str]:
+        return [n for n, kind in self.needs.items() if "رسم" in kind and n not in self.icons]
 
 
 def expand(spec: str, order: list[str]) -> list[str] | None:
@@ -131,7 +135,7 @@ def expand(spec: str, order: list[str]) -> list[str] | None:
 
 
 class Scenes:
-    """scenes-v<k>.md: the reel's visual system, the scene table, and a card for each scene."""
+    """scenes-v<k>.md: what the reel's scenes share, the scene table, and a card for each scene."""
 
     def __init__(self, path: Path, order: list[str]):
         self.path, self.text = path, path.read_text(encoding="utf-8")

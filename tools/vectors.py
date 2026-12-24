@@ -12,7 +12,7 @@ always made by looking.
 Each works on all it finds, or on what --need N03,N07 names, and what stops one need does not stop the others.
 
 ICONS: vectors/icons.json, which the executor writes and adds to:
-  {"N03": {"meaning": "الوقت ينفد", "q": "hourglass,timer,deadline", "libs": "lucide", "size": 96, "surface": "#F4C95D", "ink": "#1B1B3A",
+  {"N03": {"meaning": "...", "q": "word,word", "libs": "lucide", "size": 96, "surface": "#rrggbb", "ink": "#rrggbb",
            "only": [2, 5, 9], "choose": 5, "why": "...", "rejected": "..."}, "N07": {...}}
   search   q and libs: libraries of tools/libraries.json, or iconify, openverse or wikimedia. A changed q or libs adds to the list
   preview  size (px on the frame), surface (the colour of what carries the icon), ink (the colour of an icon drawn in currentColor;
@@ -21,20 +21,22 @@ ICONS: vectors/icons.json, which the executor writes and adds to:
 A photo of a real subject: its files in vectors/N05/candidates/, and in icons.json "photos": {"a.jpg": "<the page it is from>", ...}
 in place of q and libs. FAIL: a photo with fewer pixels than its size.
 
-DRAWINGS: vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"command": ..., "params": {...}}. "as": "lid" names what a
-step makes ("as": ["a", "b"] for several), and "@lid" is its id in any later step. draw builds the scripts newer than their drawing, or
-whose icons are; exports each, checks and splits its moving parts (part-<name>, pivot-<name>), draws it in AniCraft too, and makes it
-the need's choice.
-  Pictures as exported: look.png (the frame, and at arm's length), in the drawing's folder, or in vectors/ for several at once
-  (look-p2.png...); drawing.png at full size; rig/rig-sheet.png, every part turned about its pivot.
-  FAIL: a step or parameter VectorCraft does not have; text, a raster image or a filter in the drawing; whatever AniCraft draws
-  otherwise than VectorCraft, both side by side in arrived.png; two pivots at one point, a pivot off its part, a child with none or
-  with one outside its parent.
+DRAWINGS: vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"command": ..., "params": {...}}. "as": "shape" names what a
+step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. draw builds the scripts newer than their drawing,
+or whose icons are; exports each, checks and splits its moving parts (part-<name>, pivot-<name>), draws it in AniCraft too, and makes
+it the need's choice.
+  Pictures as exported: look.png (the image the drawing is made over, the drawing, its outlines over the image, and the two at arm's
+  length), in the drawing's folder, or in vectors/ for several at once (look-p2.png...); drawing.png at full size; rig/rig-sheet.png,
+  every part turned about its pivot. A part of the frame larger: tools/images.py grid --at.
+  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a step or
+  parameter VectorCraft does not have; text, a raster image or a filter in the drawing; whatever AniCraft draws otherwise than
+  VectorCraft, both side by side in arrived.png; two pivots at one point, a pivot off its part, a child with none or with one
+  outside its parent.
   Lines that are no step:
-    {"scene": "S05", "without": ["cap"], "x": 600, "y": 900, "zoom": 160}   one for each scene of a drawing that carries several, each
-        with its picture: the parts not on the stage in it, and where the camera stands (as in tools/scene.py)
-    {"shared-pivot": "hand-hour,hand-minute"}   parts that truly turn about one joint
-    {"outside-pivot": "pendulum"}               parts that turn about a point off themselves
+    {"scene": "S05", "without": ["inner"], "x": 600, "y": 900, "zoom": 160}   one for each scene of a drawing that carries several,
+        each with its picture: the parts not on the stage in it, and where the camera stands (as in tools/scene.py)
+    {"shared-pivot": "one,two"}     parts that truly turn about one joint
+    {"outside-pivot": "three"}      parts that turn about a point off themselves
     {"from": 4, "note": "..."}   first in an icon's script: the candidate it opens instead of a new document, and what is edited. The
         edited icon joins its need's candidates; preview and pick go on from there
 
@@ -438,16 +440,22 @@ def as_animated(folder: Path) -> str:
 
 
 def draw_scene(folder: Path, script: Script, frames: dict) -> None:
-    """A drawing's pictures, its parts checked and split, and the whole of it as AniCraft will draw it. One that fails is still
-    drawn, so that it can be looked at, and is not made the need's choice."""
-    from lib import rig, svg
-    out, scenes = script.build(), script.said["scene"]
-    for old in (*folder.glob("drawing*.png"), *folder.glob("arrived.png")):
+    """A drawing's pictures beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that
+    fails is still drawn, so that it can be looked at, and is not made the need's choice."""
+    from lib import guides, rig, svg
+    need, scenes, video = folder.name, script.said["scene"], folder.parent.parent
+    views = [(view, guides.of(video, need, view and view["scene"])) for view in scenes or [None]]      # no image, no drawing
+    if left := sorted({f.stem for f in (video / "images").glob(f"{need}-*")} - {f"{need}-{view['scene']}" for view in scenes}):
+        raise paths.Fail(f'{", ".join(left)}: its script has no line {{"scene": ...}} for it')
+    out = script.build()
+    for old in (*folder.glob("drawing*.png"), *folder.glob("arrived.png"), *(folder / "edit").glob("N*.png")):
         old.unlink()
-    for view in scenes or [None]:
+    for view, image in views:
         im = svg.frame(out, view)
         im.save(folder / (f"drawing-{view['scene']}.png" if view else "drawing.png"))
-        frames[folder.name + (f"  {view['scene']}" if view else "")] = im
+        frames[need + (f"  {view['scene']}" if view else "")] = (guides.seen(guides.fitted(image), view), im)
+        if not (whole := folder / "edit" / f"{image.stem}.png").is_file():      # under the image's name, from where the image stands
+            (svg.frame(out, {k: view[k] for k in ("scene", "without") if k in view}) if view else im).save(whole)
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
     ok, report = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
     if report:
@@ -460,23 +468,14 @@ def draw_scene(folder: Path, script: Script, frames: dict) -> None:
         raise paths.Fail(other)
     (folder / "chosen.png").unlink(missing_ok=True)
     shutil.copyfile(out, folder / "chosen.svg")
-    save(folder / "pick.json", {"need": folder.name, "picked": dt.date.today().isoformat(), "source": "vectorcraft", "how": "drawn", "file": "chosen.svg",
-                                "vectorcraft_file": f"edit/{folder.name}.vectorcraft", "scenes": scenes})
+    save(folder / "pick.json", {"need": need, "picked": dt.date.today().isoformat(), "source": "vectorcraft", "how": "drawn", "file": "chosen.svg",
+                                "vectorcraft_file": f"edit/{need}.vectorcraft", "scenes": scenes})
 
 
 def look(frames: dict, out: Path) -> list[Path]:
-    """Frames as they are first judged, each with the same at arm's length beside it: one at half its size, more at a third."""
-    from PIL import Image
-    from lib import sheets
-    from lib.frame import H, W
-    k, tiles = 3 if len(frames) > 1 else 2, []
-    for name, frame in frames.items():
-        both = Image.new("RGB", (W // k + W // (3 * k) + 10, H // k), sheets.BACK)
-        for size, x in ((k, 0), (3 * k, W // k + 10)):
-            small = frame.resize((W // size, H // size), Image.LANCZOS)
-            both.paste(small, (x, 0), small)
-        tiles.append(sheets.Tile(both, name))
-    return sheets.pages(tiles, out, cols=3, per=6)
+    """Every drawing beside its image: one at half its size, more at a third."""
+    from lib import guides, sheets
+    return sheets.pages([sheets.Tile(guides.beside(*pair, 3 if len(frames) > 1 else 2), name) for name, pair in frames.items()], out, cols=1, per=2)
 
 
 def draw(video: Path, a) -> int:
@@ -507,8 +506,9 @@ def draw(video: Path, a) -> int:
 # ---------- the board of gates 3 and 4 ----------
 
 def board(video: Path, a) -> int:
-    """Every choice of the reel: its drawings, a frame for every scene each carries, then the icons and photos on their surfaces."""
-    from lib import sheets, svg
+    """Every choice of the reel: its drawings, each beside its image for every scene it carries, then the icons and photos on their
+    surfaces."""
+    from lib import guides, sheets, svg
     from lib.script import Scenes, Script as Words
     whole = video / "vectors"
     picks = {p.parent.name: load(p) for p in sorted(whole.glob("N*/pick.json"))}
@@ -517,13 +517,16 @@ def board(video: Path, a) -> int:
     said, frames, small = load(whole / "icons.json", {}), [], []
     for need, rec in picks.items():
         if rec.get("how") == "drawn":
-            frames += [sheets.Tile(sheets.framed(svg.frame(whole / need / rec["file"], view), 3, safe=False), need + (f"  {view['scene']}" if view else "")) for view in rec.get("scenes") or [None]]
+            for view in rec.get("scenes") or [None]:
+                image = guides.seen(guides.fitted(guides.of(video, need, view and view["scene"])), view)
+                pair = [sheets.framed(im, 3, safe=False) for im in (image, svg.frame(whole / need / rec["file"], view))]
+                frames.append(sheets.Tile(guides.row(pair), need + (f"  {view['scene']}" if view else "")))
         else:
             say = said.get(need, {})
             small.append(sheets.Tile(on(svg.trimmed(whole / need / rec["file"], 280, say.get("ink")), say.get("surface", "#241A3A"), 320, 320),
                                      f"{need}  {rec['source']}", rec.get("name") or rec.get("id", "")))
     out = whole / f"board-v{a.version}.png"
-    sheets.stack([sheets.grid(t, cols) for t, cols in ((frames, 5), (small, 6)) if t], out)
+    sheets.stack([sheets.grid(t, cols) for t, cols in ((frames, 3), (small, 6)) if t], out)
     wanted = Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order)
     waiting = sorted({n for s in wanted.rows for n in s.needs} - set(picks))
     print(f"board: {out} ({len(picks)} choices)" + (f"\nno choice yet: {', '.join(waiting)}" if waiting else ""))

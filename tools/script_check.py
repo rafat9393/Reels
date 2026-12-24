@@ -19,9 +19,9 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
 With --scenes:
   scenes      a line in no scene or in two, or a reel outside 60–90 seconds by the scene table
-  system      no «النظام المختار» or «الهوية» line at the head of the file
-  visual      a scene card without its «كيف تساعد الصورة على فهم الصوت», «التحول» or «التكوين» line
-  needs       an icon that no drawing of its scene carries: its row says «أيقونة في N<nn>»
+  reel        no «الهوية» or «النمط المختار» line at the head of the file
+  picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
+  needs       a need that is no «رسم», «أيقونة في N<nn>» or «صورة حقيقية», or an icon that no drawing of its scene carries
   staging     a scene card without its staging table; a drawing, a picture or a line that never enters; a time outside the
               scene; or a scene over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or turns
               before its end
@@ -34,7 +34,7 @@ import re
 from lib import paths, record
 from lib.frame import SECONDS, TOKENS
 from lib.numerals import spoken_numbers
-from lib.script import LINE, NEED, SCENE_FIELDS, SYSTEM_FIELDS, Scenes, Script, count_words, field, filled, number, shown, table, western, words
+from lib.script import LINE, NEED, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, number, shown, table, western, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -141,9 +141,9 @@ class Check:
     def scenes(self, scenes: Scenes, script: Script) -> None:
         if not scenes.rows:
             raise paths.Fail(f"no scene rows in {scenes.path}: a row looks like | S07 | <part> | L01-03..L01-07 | 6.4 | N03 | <change> |")
-        for f in SYSTEM_FIELDS:
+        for f in REEL_FIELDS:
             if not filled(field(scenes.head, f)):
-                self.fail("system", f"«{f}» is missing or empty in the reel's visual system")
+                self.fail("reel", f"«{f}» is missing or empty at the head of the file")
         owner, reel = {}, 0.0
         for s in scenes.rows:
             if not s.whole:
@@ -179,7 +179,10 @@ class Check:
             return 0, False, False
         for f in SCENE_FIELDS:
             if not filled(field(s.card, f)):
-                self.fail("visual", f"{s.id}: «{f}» is missing or empty")
+                self.fail("picture", f"{s.id}: «{f}» is missing or empty")
+        for n, kind in s.needs.items():
+            if n not in [*s.drawings, *s.icons] and "صورة" not in kind:
+                self.fail("needs", f"{s.id}: {n} is «{kind}»: a need is «رسم», «أيقونة في N<nn>» or «صورة حقيقية»")
         for n in sorted(s.icons):
             if not set(NEED.findall(s.needs[n])) & (set(s.needs) - s.icons):
                 self.fail("needs", f"{s.id}: {n} is an icon that no drawing carries; it is placed on a thing in the scene's drawing: «أيقونة في N<nn>»")
