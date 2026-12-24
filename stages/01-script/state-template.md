@@ -12,6 +12,7 @@ stage_current: 01
 stage_status: in_progress | delivered | changes_requested | approved
 output_version: v1
 voice: awaited | supplied (voice/<الملف>، voice/<ملف التوقيتات>)
+images: generated | supplied (من رافت)
 stage_03: needed | skipped
 ```
 
@@ -20,10 +21,10 @@ stage_03: needed | skipped
 | البوابة | ما اعتُمد وإصداره | التاريخ |
 |---|---|---|
 | 1: الاسكربت | | |
-| 2: النظام البصري والمشاهد | | |
+| 2: المشاهد وصورها ونمطها | | |
 | 3: الأيقونات | | |
 | 4: الرسوم | | |
-| 5: النمط وبطاقات النص | | |
+| 5: بطاقات النص | | |
 | 6: المشهد النموذج | | |
 | 7: حركة المشاهد | | |
 | 8: الريل وحزمته | | |

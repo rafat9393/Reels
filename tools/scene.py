@@ -15,9 +15,9 @@ The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment
 
   {"background": "#101828"}
   {"continue": "S02", "drop": ["N07"]}
-  {"add": "N03", "without": ["cap"]}
-  {"add": "N03.cap", "at": 2.4}
-  {"move": "N03.lid", "at": 1.6, "for": 0.5, "from": {"rotation": 0}, "to": {"rotation": -70}, "ease": "BackOut"}
+  {"add": "N03", "without": ["inner"]}
+  {"add": "N03.inner", "at": 2.4}
+  {"move": "N03.outer", "at": 1.6, "for": 0.5, "from": {"rotation": 0}, "to": {"rotation": -70}, "ease": "BackOut"}
   {"move": "camera", "at": 2, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
   {"swap": "N04", "to": "N05", "at": "L01-02"}
   {"remove": "N04", "at": 3.4}
@@ -31,7 +31,7 @@ add     a need's drawing or photo (vectors/N03: every part on a layer of its own
         scene), "rotation", "alpha", "behind": a name it goes under. "depth": px behind the stage, so that it moves less under the
         camera; for a drawing with parts one number, or {"<part>": px}. "filters", "blend": as AniCraft takes them. The first one
         added is at the back, except that what has more depth is drawn behind what has less.
-        "without": the parts not on the stage yet, with what follows them. {"add": "N03.cap"} brings one in, here or in a later
+        "without": the parts not on the stage yet, with what follows them. {"add": "N03.inner"} brings one in, here or in a later
         scene the drawing is carried into, in its place in the drawing as it stands: no place or size is given.
 continue the elements the scene before ended with, as they stood on its last frame, except "drop"; what a cmd changed there is not
         carried over.
@@ -297,10 +297,10 @@ def export(video: Path, a) -> int:
 def brief(video: Path, a) -> int:
     """What the scenes are built from: what they share once, then each scene."""
     from lib import stage
-    from lib.script import SYSTEM_FIELDS, Scenes, Script, field
+    from lib.script import Scenes, Script, field
     asked, script = stage.scenes(video, a.scenes), Script(paths.newest(video / "script", "script"))
     table, cards = Scenes(paths.newest(video / "script", "scenes"), script.order), stage.cards_of(video)
-    out = [f"{name}: {field(table.head, name)}" for name in SYSTEM_FIELDS]
+    out = [f"الهوية: {field(table.head, 'الهوية')}"]
     for name in ("scenes/model.md", "learned.md"):
         f = video / name
         if f.is_file():
