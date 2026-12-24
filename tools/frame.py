@@ -1,19 +1,32 @@
-"""What the other tools share: the frame, its safe area, and how contrast is measured. Not a command.
+"""What the other tools share: the frame, its safe area, how contrast is measured, and where the tools are installed. Not a
+command.
 
 A change to the safe area (rules/REELS-FORMAT.md §2) or to the contrast floor (rules/DESIGN.md §6) is made here alone."""
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 W, H, FPS = 1080, 1920, 30
 SAFE = (150, 220, 930, 1480)   # rules/REELS-FORMAT.md §2: x0, y0, x1, y1
 CONTRAST = 4.5                 # rules/DESIGN.md §6
+STROKE_BLUR = 1.5              # px at 1080×1920: the thinnest stroke of the smallest text size is about 4–5 px
 REPO = Path(__file__).resolve().parent.parent
 
 
 def in_repo(p: Path) -> bool:
     """Whether a path lies in the repository: what belongs to a video never does (WORKFLOW.md §2)."""
     return p.expanduser().resolve().is_relative_to(REPO)
+
+
+def reels_root() -> Path:
+    """Where tools/install_tools.sh put the programs, the fonts and the libraries: REELS_ROOT, or the folder whose
+    tools/venv runs this Python, or ~/reels."""
+    venv = Path(sys.prefix)
+    if "REELS_ROOT" not in os.environ and venv.name == "venv" and venv.parent.name == "tools":
+        return venv.parent.parent
+    return Path(os.environ.get("REELS_ROOT", "~/reels")).expanduser()
 
 
 def rgb(h: str) -> tuple[int, int, int]:
@@ -36,6 +49,31 @@ def lum(c) -> float:
 def contrast(a, b) -> float:
     la, lb = sorted((lum(a), lum(b)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
+
+
+def worst(im, box, colour, mask=None) -> tuple[float, tuple]:
+    """Lowest contrast of `colour` against the image, inside box, or under mask when one is given (a mask the size of the
+    image, 255 where letters sit), and the background colour where it happens. It is measured at the size of the thinnest
+    text stroke (STROKE_BLUR), so a detail as wide as a stroke counts and grain does not."""
+    import numpy as np
+    from PIL import ImageFilter
+    rgb_im = im.convert("RGB").filter(ImageFilter.GaussianBlur(STROKE_BLUR))
+    if mask is not None:
+        sel = np.asarray(mask.convert("L")) > 127
+    else:
+        sel = np.zeros((im.height, im.width), bool)
+        x0, y0, x1, y1 = box
+        sel[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+    a = np.asarray(rgb_im, np.float64)[sel]
+    if not len(a):
+        return 99.0, (0, 0, 0)
+    c = a / 255
+    lin = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    lb = lin @ np.array([0.2126, 0.7152, 0.0722])
+    lc = lum(colour)
+    ratio = (np.maximum(lb, lc) + 0.05) / (np.minimum(lb, lc) + 0.05)
+    i = int(np.argmin(ratio))
+    return float(ratio[i]), tuple(int(round(v)) for v in a[i])
 
 
 def letters_mask(card, x0: int, y0: int):

@@ -1,41 +1,21 @@
 #!/usr/bin/env python3
-"""Check what leaves AniCraft (a PNG sequence) and what leaves FilmCraft (the reel), by the numbers.
+"""Check the reel that leaves FilmCraft, by the numbers (stage 08, rules/REELS-FORMAT.md §1).
 
-  python3 tools/media_check.py seq <video>/scenes/S03/frames --frames 270 [--size 1080x1920] [--out <qa folder>]
-  python3 tools/media_check.py video <video>/renders/reel-v1.mp4 --timings <video>/voice/timings.json [--out <qa folder>]
-  python3 tools/media_check.py preview <video> --out <video>/renders/preview-v1.mp4 [--scenes S01,S02] [--scale 0.5] \
-      [--audio <voice file> --audio-start <s>]
+  python3 tools/media_check.py <video>/renders/reel-v1.mp4 --timings <video>/voice/timings.json [--out <qa folder>]
 
-seq   (stages 06 and 07, skills/anicraft-reels/SKILL.md §5): the frame count, numbering without gaps and one size.
-      --alpha: an overlay layer exported with background false has transparent pixels and
-      something drawn (a glow or a shadow that never reaches full opacity passes). Unless --alpha, also what happens in
-      the scene (rules/DESIGN.md §7), each a FAIL:
-      static (over 3 s with no visual event: no 120 px cell of the frame changes; rules/REELS-FORMAT.md §3),
-      all-on (fewer than 2 moments after the first 0.4 s where something enters or leaves the frame: everything sat
-      on screen from the first frame to the last; a swing, drifting particles or a camera push are not entrances).
-      no-change (the scene's end differs from its state a quarter in by under 3 levels: entrances, pulses, sways and
-      camera drift with no change of state; rules/DESIGN.md §4).
-      How the drawing fills the frame is judged by eye: no measure told a full flat drawing from a small icon on a plain fill.
-      Mean luma is reported, never failed, and a dark or low-contrast frame is measured against its own range
-      (stretch()), so the checks read a dim scene as they read a lit one.
-      The look is measured on small copies, so frames exported at a quarter of the size (--size 270x480) get the same verdicts.
-      --allow static|all-on|no-change with --why "<the scene card's reason>" passes that one, and the
-      report keeps it as an ALLOWED line with the reason.
-      Writes contact.png: 8 frames spread over the sequence, on a dark and a light surface.
-video (stage 08, rules/REELS-FORMAT.md §1): 1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged,
-      an AAC audio stream, integrated loudness -14 LUFS ±1 and true peak ≤ -1 dBTP; the scene lengths in voice/timings.json
-      add up to the reel's length within 2 frames, and the reel does not end before the voice's last line. A check that
-      cannot run (no colour primaries tagged, no loudness reading) FAILs: an unmeasured reel does not pass.
-      Writes contact.png: a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn over it.
-preview (stages 06 and 07): the scenes' PNG sequences (scenes/S<nn>/frames, in scene order) one after another as an
-      H.264 file at half size, with Rafat's voice-over under it, for reviewing motion and cuts at a gate. It is never the
-      reel, which is assembled and exported in FilmCraft alone (stage 08).
-FAIL exits 1. Needs Pillow and numpy; video also needs ffprobe and ffmpeg, and preview ffmpeg.
+1080×1920, 30 fps, 60–90 s, H.264 yuv420p, bt709 where tagged, an AAC audio stream, integrated loudness -14 LUFS ±1 and
+true peak ≤ -1 dBTP; the scene lengths in voice/timings.json add up to the reel's length within 2 frames, and the reel does
+not end before the voice's last line. A check that cannot run (no colour primaries tagged, no loudness reading) FAILs: an
+unmeasured reel does not pass. Writes contact.png: a frame every 5 s with the safe area of rules/REELS-FORMAT.md §2 drawn
+over it. FAIL exits 1. Needs Pillow, ffprobe and ffmpeg.
+
+look_checks() and preview() below are used by tools/scene.py, which checks a scene's frames as it builds them.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -48,181 +28,55 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frame import FPS, H, W, draw_safe  # noqa: E402
 from script_check import VIDEO_MAX, VIDEO_MIN  # noqa: E402
 
-# rules/DESIGN.md §7: failure thresholds, not targets. An event is a 120 px cell of the frame changing by over 4 levels; 90 frames are the 3 s of
-# rules/REELS-FORMAT.md §3.
+# rules/DESIGN.md §7: failure thresholds, not targets. An event is a 120 px cell of the frame changing by over 4 levels; 90
+# frames are the 3 s of rules/REELS-FORMAT.md §3.
 STILL = {"diff": 4.0, "run": 90}
-# rules/DESIGN.md §4: a scene whose end differs from its state a quarter in by under 3 levels (mean
-# change of a blurred, stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a
-# grained gradient: an element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting
-# or moving to a new state 7.0-8.9.
+# rules/DESIGN.md §4: a scene whose end differs from its state a quarter in by under 3 levels (mean change of a blurred,
+# stretched small copy) has not transformed. Calibrated 2026-12-21 on synthetic 3 s scenes over a grained gradient: an
+# element pulsing, swaying or held after its entrance scored 0.0-0.9, an element growing, splitting or moving to a new
+# state 7.0-8.9.
 SYSTEM = {"change": 3.0}
-# rules/DESIGN.md §4 and §7: staging. Calibrated 2026-12-20 on a frame of Rafat's second Gemini run (one scale and one
-# text card on screen from start to end, with a swing, drifting particles or a camera push: 0-1 moments) and on a
-# scene where five elements enter and leave as the voice says their meaning (5 moments).
-STAGE = {"cell_std": 9.0, "hold_s": 0.5, "cluster_s": 0.4, "net_cells": 2, "min_events": 2, "start_s": 0.4}
-# Dark scenes: a frame whose luma spans under REF_RANGE levels is stretched toward it before the
-# look and staging checks, by at most REF_RANGE / MIN_RANGE (grain alone is never blown up into detail).
+# A dim or low-contrast scene is measured stretched toward REF_RANGE levels, by at most REF_RANGE / MIN_RANGE (grain alone is
+# never blown up into detail). The whole scene has one stretch, so a light that changes over the frame stays a change.
 REF_RANGE, MIN_RANGE = 200.0, 48.0
 
 
-def stretch(a):
-    """A dim or low-contrast frame (numpy array, luma or RGB, 0-255) stretched toward a full range, measured on its own
-    luma percentiles; a frame that already spans REF_RANGE comes back unchanged."""
+def look_checks(files: list[Path]) -> tuple[list[tuple[str, str]], str]:
+    """What a scene's frames fail (rules/DESIGN.md §7), as (check, message), and a line of what was measured. The frames are
+    read at 270×480, so a quarter-size export gets the verdict the full one would."""
     import numpy as np
-    y = a @ np.array([0.299, 0.587, 0.114], np.float32) if a.ndim == 3 else a
-    lo, hi = np.percentile(y, (2, 98))
-    k = REF_RANGE / max(float(hi - lo), MIN_RANGE)
-    if k <= 1.0:
-        return a
-    return np.clip((a - lo) * k, 0, 255)
-
-
-def staging(files: list[Path], fps: int = 30) -> list[tuple[float, int]]:
-    """Moments where something enters (+) or leaves (-) the frame: a 16 x 9 grid of cells with real detail on a
-    blurred quarter-size copy (the blur hides drifting particles), sampled every 3 frames, a dim frame stretched first.
-    A cell that switches and holds the new state for half a second is a change; changes within 0.4 s of a moment's
-    first change are one moment (so an element that keeps moving never swallows a later entrance), which counts when
-    the cells turning on and those turning off differ by 2 or more (a swing or a sway turns as many on as off)."""
-    import numpy as np
-    step = 3
-    idx = list(range(0, len(files), step))
-    occ = []
-    for i in idx:
-        with Image.open(files[i]) as im:
-            g = im.convert("L").resize((270, 480), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2.5))
-        occ.append(stretch(np.asarray(g, np.float32)).reshape(16, 30, 9, 30).std(axis=(1, 3)) > STAGE["cell_std"])
-    occ = np.array(occ)
-    n, T = max(1, round(STAGE["hold_s"] * fps / step)), len(idx)
-    changes = []
-    for r in range(16):
-        for c in range(9):
-            s, state = occ[:, r, c], occ[0, r, c]
-            for k in range(1, T - n + 1):
-                if s[k] != state and (s[k:k + n] == s[k]).all():
-                    changes.append((idx[k] / fps, 1 if s[k] else -1))
-                    state = s[k]
-    changes.sort()
-    groups: list[list[tuple[float, int]]] = []
-    for t, d in changes:
-        if groups and t - groups[-1][0][0] <= STAGE["cluster_s"]:
-            groups[-1].append((t, d))
-        else:
-            groups.append([(t, d)])
-    return [(round(g[0][0], 2), sum(d for _, d in g)) for g in groups if abs(sum(d for _, d in g)) >= STAGE["net_cells"]]
-
-
-def look_metrics(files: list[Path]) -> dict:
-    """Mean luma, the longest stretch without a visual event and the change of state, measured on small copies of the frames; a dim
-    or low-contrast frame is measured stretched (stretch()), so darkness alone never reads as still."""
-    import numpy as np
-    w = np.array([0.299, 0.587, 0.114], np.float32)
-    lum, anchor, since, still = [], None, 0, 0
-    for i, p in enumerate(files):
+    weights = np.array([0.299, 0.587, 0.114], np.float32)
+    luma = []
+    for p in files:
         with Image.open(p) as im:
-            small = np.asarray(im.convert("RGB").resize((270, 480), Image.BILINEAR), np.float32)
-        y = small @ w
-        lum.append(float(y.mean()))
-        grid = stretch(y).reshape(16, 30, 9, 30).mean(axis=(1, 3))
+            small = im.convert("RGB")
+            luma.append(np.asarray(small if small.size == (270, 480) else small.resize((270, 480), Image.BILINEAR), np.float32) @ weights)
+    lo, hi = np.percentile(np.stack(luma[::3]), (2, 98), axis=(1, 2))
+    k = max(1.0, REF_RANGE / max(float(np.median(hi - lo)), MIN_RANGE))
+    anchor, since, still = None, 0, 0
+    for i, y in enumerate(luma):
+        grid = y.reshape(16, 30, 9, 30).mean(axis=(1, 3)) * k
         if anchor is None or np.abs(grid - anchor).max() > STILL["diff"]:   # an event: the count starts again here
             anchor, since = grid, i
         still = max(still, i - since)
-    # transformation: the scene's state at its end against its state a quarter in (rules/DESIGN.md §4)
-    def state(i):
-        with Image.open(files[i]) as im:
-            return stretch(np.asarray(im.convert("L").resize((135, 240), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)), np.float32))
-    change = float(np.abs(state(round((len(files) - 1) * 0.97)) - state(round((len(files) - 1) * 0.25))).mean())
-    return {"luma": float(np.median(lum)), "still_run": still, "change": change}
+
+    def state(at):      # the scene's state at its end against its state a quarter in
+        im = Image.fromarray(luma[round((len(luma) - 1) * at)]).resize((135, 240), Image.BILINEAR)
+        return np.asarray(im.convert("L").filter(ImageFilter.GaussianBlur(1)), np.float32) * k
+    change = float(np.abs(state(0.97) - state(0.25)).mean())
+    found = []
+    if still > STILL["run"]:
+        found.append(("static", f"{still / FPS:.1f} s pass with no visual event (at most {STILL['run'] / FPS:g}; rules/REELS-FORMAT.md §3)"))
+    if change < SYSTEM["change"]:
+        found.append(("no-change", f"the scene ends as it stood a quarter in (change {change:.1f}, at least {SYSTEM['change']}): entrances, pulses, "
+                                   "sways and camera drift are not a transformation (rules/DESIGN.md §4)"))
+    return found, f"longest stretch with no event {still / FPS:.1f} s, end against a quarter in {change:.1f}"
 
 
 def frame_key(p: Path):
     """Frames in the order of their number (frame2 before frame10), whatever the zero padding."""
     m = re.search(r"(\d+)\.png$", p.name, re.I)
     return (int(m.group(1)) if m else -1, p.name)
-
-
-def out_dir(a, default: Path) -> Path:
-    o = Path(a.out).expanduser() if a.out else default
-    o.mkdir(parents=True, exist_ok=True)
-    return o
-
-
-def cmd_seq(a):
-    d = Path(a.dir).expanduser()
-    files = sorted((p for p in d.iterdir() if p.suffix.lower() == ".png"), key=frame_key)
-    fails, notes = [], []
-    if not files:
-        sys.exit(f"media_check: no PNG in {d}")
-    nums = [int(m.group(1)) for m in (re.search(r"(\d+)\.png$", p.name, re.I) for p in files) if m]
-    if len(nums) != len(files) or nums != list(range(nums[0], nums[0] + len(nums))):
-        fails.append("FAIL numbering: frames are not numbered one after another without gaps")
-    if a.frames and len(files) != a.frames:
-        fails.append(f"FAIL count: {len(files)} frames, the scene needs {a.frames}")
-    want = tuple(int(x) for x in a.size.lower().split("x"))
-    sizes, modes = set(), set()
-    lo, hi = 255, 0
-    for p in files:
-        with Image.open(p) as im:
-            sizes.add(im.size)
-            modes.add(im.mode)
-            if im.mode == "RGBA":
-                mn, mx = im.getchannel("A").getextrema()
-                lo, hi = min(lo, mn), max(hi, mx)
-    if sizes != {want}:
-        fails.append(f"FAIL size: {sorted(sizes)}, the frame is {want[0]}×{want[1]}")
-    if a.alpha:
-        if modes != {"RGBA"}:
-            fails.append(f"FAIL alpha: modes {sorted(modes)}; export with background false")
-        elif lo > 0:
-            fails.append(f"FAIL alpha: the lowest alpha is {lo}, so nothing is transparent; export with background false")
-        elif hi == 0:
-            fails.append("FAIL alpha: every pixel is transparent, so the layer is empty")
-    allowed = set(a.allow or [])
-    if allowed and not (a.why and len(a.why.split()) >= 3):
-        fails.append("FAIL allow: --allow needs --why with the scene card's reason")
-    found = []
-    look = None
-    if not a.alpha and len(files) > 1:
-        look = look_metrics(files)
-        events = staging(files)
-        look["events"] = events
-        later = [t for t, _ in events if t > STAGE["start_s"]]
-        if len(later) < STAGE["min_events"]:
-            found.append(("all-on", f"{len(later)} moment(s) after the first {STAGE['start_s']} s where an element or a "
-                                    "line enters or leaves: everything stays on screen from start to end. Bring text and "
-                                    "elements in and out during the scene, each when the voice says its meaning (rules/DESIGN.md §4)"))
-        if look["change"] < SYSTEM["change"]:
-            found.append(("no-change", f"the scene ends as it stood a quarter in (change {look['change']:.1f}, at least "
-                                       f"{SYSTEM['change']}): entrances, pulses, sways and camera drift are not a "
-                                       "transformation; the state of the scene changes before the eye (rules/DESIGN.md §4)"))
-        if look["still_run"] > STILL["run"]:
-            found.append(("static", f"{look['still_run'] / 30:.1f} s pass with no visual event (at most "
-                                    f"{STILL['run'] / 30:g}; rules/REELS-FORMAT.md §3)"))
-    for key, msg in found:
-        if key in allowed:
-            notes.append(f"ALLOWED {key} ({a.why}): {msg}")
-        else:
-            fails.append(f"FAIL {key}: {msg}")
-    o = out_dir(a, d.parent / "qa")
-    picks = [files[round(i * (len(files) - 1) / 7)] for i in range(8)] if len(files) >= 8 else files
-    tw, th = W // 6, H // 6
-    sheet = Image.new("RGB", (len(picks) * (tw + 10) + 10, 2 * (th + 10) + 10), "#1A1225")
-    for i, p in enumerate(picks):
-        im = Image.open(p).convert("RGBA").resize((tw, th), Image.LANCZOS)
-        for row, col in enumerate(("#241A3A", "#EFE6D8")):  # a dark and a light check surface
-            bg = Image.new("RGBA", (tw, th), col)
-            bg.alpha_composite(im)
-            sheet.paste(bg.convert("RGB"), (10 + i * (tw + 10), 10 + row * (th + 10)))
-    sheet.save(o / "contact.png")
-    rep = [f"frames: {len(files)} in {d}", f"modes: {sorted(modes)}  alpha range: {lo}–{hi}"]
-    if look:
-        rep.append(f"look: luma {look['luma']:.1f}, longest stretch with no event {look['still_run'] / 30:.1f} s, "
-                   f"end against a quarter in {look['change']:.1f}")
-        rep.append("enter (+) / leave (-) moments: " + (", ".join(f"{t:g} s ({d:+d})" for t, d in look["events"]) or "none"))
-    rep += [*fails, *notes,
-           f"contact sheet: {o / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
-    print("\n".join(rep))
-    (o / "seq-check.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
-    sys.exit(1 if fails else 0)
 
 
 def probe(path: Path) -> dict:
@@ -257,7 +111,7 @@ def length_check(timings: Path, dur: float, fails: list):
         fails.append(f"FAIL voice: the reel ends at {dur:.2f} s, before the voice's last line ends at {last_line:.2f} s")
 
 
-def cmd_video(a):
+def check(a):
     f = Path(a.file).expanduser()
     info = probe(f)
     fails = []
@@ -298,7 +152,8 @@ def cmd_video(a):
     else:
         fails.append("FAIL audio: no audio stream (rules/REELS-FORMAT.md §1)")
     length_check(Path(a.timings), dur, fails)
-    o = out_dir(a, f.parent / "qa")
+    o = Path(a.out).expanduser() if a.out else f.parent / "qa"
+    o.mkdir(parents=True, exist_ok=True)
     times = [t for t in range(0, int(dur), 5)] or [0]
     tw, th = 216, 384
     sheet = Image.new("RGB", (len(times) * (tw + 10) + 10, th + 40), "#1A1225")
@@ -322,68 +177,30 @@ def cmd_video(a):
     sys.exit(1 if fails else 0)
 
 
-def cmd_preview(a):
-    import os
-    import shutil
-    root = Path(a.video).expanduser()
-    names = [n.strip() for n in a.scenes.split(",")] if a.scenes else sorted(
-        p.name for p in (root / "scenes").glob("S[0-9]*") if (p / "frames").is_dir())
-    if not names:
-        sys.exit(f"no scenes/S<nn>/frames under {root}")
-    if not shutil.which("ffmpeg"):
-        sys.exit("ffmpeg not found")
-    out = Path(a.out).expanduser()
+def preview(video: Path, names: list[str], out: Path, voice: Path, start: float) -> str:
+    """The scenes' full-size frames one after another as an H.264 file at half size with the voice under it, for reviewing
+    motion and cuts at a gate. It is never the reel, which is assembled and exported in FilmCraft alone (stage 08)."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    w, h = int(round(1080 * a.scale / 2) * 2), int(round(1920 * a.scale / 2) * 2)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
-        n, lines = 0, []
-        for name in names:
-            files = sorted((root / "scenes" / name / "frames").glob("*.png"), key=frame_key)
-            if not files:
-                sys.exit(f"FAIL {name}: no PNG frames")
-            for f in files:
-                n += 1
-                os.symlink(f.resolve(), Path(tmp) / f"{n:07d}.png")
-            lines.append(f"{name}: {len(files)} frames, {len(files) / 30:.2f} s")
-        cmd = ["ffmpeg", "-v", "error", "-y", "-framerate", "30", "-i", str(Path(tmp) / "%07d.png")]
-        if a.audio:
-            cmd += ["-ss", f"{a.audio_start:.3f}", "-i", str(Path(a.audio).expanduser())]
-        cmd += ["-vf", f"scale={w}:{h}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23"]
-        cmd += ["-map", "0:v", "-map", "1:a", "-c:a", "aac"] if a.audio else ["-an"]
-        cmd += ["-t", f"{n / 30:.3f}"]   # every frame shows; the voice is cut to the pictures, never the pictures to the voice
-        cmd.append(str(out))
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode:
-            sys.exit(f"FAIL ffmpeg: {r.stderr.strip()[-400:]}")
-    print("\n".join(lines))
-    sound = f"with Rafat's voice from {a.audio_start:g} s" if a.audio else "silent"
-    print(f"preview {out}: {n} frames, {n / 30:.2f} s, {w}x{h}, {sound}. A review aid, not the reel (stage 08 is FilmCraft).")
+        frames = [f for n in names for f in sorted((video / "scenes" / n / "frames").glob("*.png"), key=frame_key)]
+        for i, f in enumerate(frames, 1):
+            os.symlink(f.resolve(), Path(tmp) / f"{i:07d}.png")
+        length = len(frames) / FPS      # every frame shows; the voice is cut to the pictures, never the pictures to the voice
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(Path(tmp) / "%07d.png"),
+                            "-ss", f"{start:.3f}", "-i", str(voice), "-vf", f"scale={W // 2}:{H // 2}:flags=bicubic,format=yuv420p",
+                            "-c:v", "libx264", "-crf", "23", "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-t", f"{length:.3f}", str(out)],
+                           capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"FAIL ffmpeg: {r.stderr.strip()[-400:]}")
+    return f"preview {out}: {', '.join(names)}, {length:.2f} s, with the voice from {start:g} s"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("seq")
-    p.add_argument("dir"); p.add_argument("--frames", type=int); p.add_argument("--size", default="1080x1920")
-    p.add_argument("--alpha", action="store_true", help="the layer must be transparent (RGBA, alpha 0 and 255)")
-    p.add_argument("--out")
-    p.add_argument("--allow", action="append", choices=["static", "all-on", "no-change"],
-                   help="pass one check the scene card gives a reason for; needs --why")
-    p.add_argument("--why", help="the scene card's reason for --allow")
-    p.set_defaults(fn=cmd_seq)
-    p = sub.add_parser("video")
-    p.add_argument("file"); p.add_argument("--out")
-    p.add_argument("--timings", required=True, help="voice/timings.json: the scenes and the voice's lines")
-    p.set_defaults(fn=cmd_video)
-    p = sub.add_parser("preview")
-    p.add_argument("video", help="the video folder (scenes/S<nn>/frames inside it)")
-    p.add_argument("--out", required=True); p.add_argument("--scenes", help="comma-separated, default every scene in order")
-    p.add_argument("--scale", type=float, default=0.5)
-    p.add_argument("--audio", help="Rafat's voice file, laid under the preview to check that text and voice meet")
-    p.add_argument("--audio-start", type=float, default=0.0, help="where in the voice the first scene starts (timings.json)")
-    p.set_defaults(fn=cmd_preview)
-    a = ap.parse_args()
-    a.fn(a)
+    ap.add_argument("file")
+    ap.add_argument("--timings", required=True, help="voice/timings.json: the scenes and the voice's lines")
+    ap.add_argument("--out")
+    check(ap.parse_args())
 
 
 if __name__ == "__main__":

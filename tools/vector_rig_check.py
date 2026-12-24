@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check a vector whose parts will move inside it (an SVG exported from VectorCraft), draw its pose sheet, and split it
-into one file per part for AniCraft. Method: skills/vectorcraft-editing/SKILL.md §5 and skills/anicraft-parts/SKILL.md.
+into one file per part for AniCraft. Method: skills/vectorcraft-editing/SKILL.md §5; tools/scene.py builds them.
 
   python3 tools/vector_rig_check.py <video>/vectors/N03/edit/N03.svg --out <video>/vectors/N03/rig \
       [--angle 15] [--shared-pivot "hand-hour,hand-minute"] [--outside-pivot "pendulum"]
@@ -514,7 +514,7 @@ def sheet(root, rig, angle, out):
 
 
 def split(root, rig, out):
-    """One clean SVG per part, own shapes only, for AniCraft (skills/anicraft-parts/SKILL.md §2)."""
+    """One clean SVG per part, own shapes only, for AniCraft (tools/scene.py)."""
     d = out / "anicraft"
     d.mkdir()
     vx, vy, vw, vh = rig["viewBox"]

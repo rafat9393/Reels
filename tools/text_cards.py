@@ -5,12 +5,12 @@ Arabic is shaped here alone, in Pillow with libraqm (rules/ARABIC-TEXT.md §1). 
 pictures (stages 06 and 07).
 
   python3 tools/text_cards.py --script <video>/script/script-v2.md --fonts ~/reels/tools/fonts \
-      --out <video>/text/v1 [--surface "#241A3A"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]
+      --out <video>/text/v1 [--surface "#241A3A"] [--ink "#FFFDF9"] [--accent "#F6C927"] [--align center]   (--accent when a line has a keyword)
 
 Script rows are read from «## 3. الاسكربت» only:   | L01-03 | السطر {الكلمة} المفتاحية | t-body | نص | ... |
   {word}   the keyword: drawn in the accent colour, same weight (rules/ARABIC-TEXT.md §6)
-  //       a forced line break at a phrase boundary; otherwise a line that does not fit the safe width is broken
-           in two at the most balanced word boundary, never leaving one word alone
+  //       a forced line break at a phrase boundary; a line, or a part between two breaks, that does not fit the safe
+           width is broken at the most balanced word boundaries, never leaving one word alone
 
 Every line enters typed (rules/ARABIC-TEXT.md §6), so it also writes <out>/<line-id>.type/01.png, 02.png…: the line
 typed word by word (--type word, the default) or letter by letter (--type letter),
@@ -103,7 +103,7 @@ def parse_rows(text):
 
 def split_lines(font, text):
     if "//" in text:
-        return [p.strip() for p in text.split("//") if p.strip()]
+        return [line for p in text.split("//") if p.strip() for line in split_lines(font, p.strip())]
     plain = text.replace("{", "").replace("}", "")
     if width(font, plain) <= SAFE_W:
         return [text]
@@ -230,7 +230,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--surface", default="#241A3A")  # any default; the scene's real colour is passed in (rules/DESIGN.md §6)
     ap.add_argument("--ink", default="#FFFDF9")
-    ap.add_argument("--accent", default="#F6C927")
+    ap.add_argument("--accent", help="the keyword's colour, when a line has one")
     ap.add_argument("--align", choices=["center", "right"], default="center")
     ap.add_argument("--only", help="comma-separated line ids")
     ap.add_argument("--type", choices=["word", "letter"], default="word",
@@ -245,16 +245,18 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     fonts_dir = Path(a.fonts).expanduser()
     fails, cards = [], []
-    for label, col in (("ink", a.ink), ("accent", a.accent)):
-        c = contrast(rgb(col), rgb(a.surface))
-        if c < CONTRAST:
-            fails.append(f"FAIL contrast: {label} {col} on {a.surface} is {c:.2f}:1, under 4.5:1")
     rows = parse_rows(Path(a.script).read_text(encoding="utf-8"))
     if a.only:
         keep = set(a.only.split(","))
         rows = [r for r in rows if r["id"] in keep]
     if not rows:
         die("no script rows found (| L01-03 | line | t-body | نص | ...)")
+    if not a.accent and any("{" in r["text"] for r in rows):
+        die("a line has a {keyword}: give its colour with --accent")
+    for label, col in (("ink", a.ink), ("accent", a.accent)):
+        c = contrast(rgb(col), rgb(a.surface)) if col else CONTRAST
+        if c < CONTRAST:
+            fails.append(f"FAIL contrast: {label} {col} on {a.surface} is {c:.2f}:1, under 4.5:1")
     for row in rows:
         if row["token"] not in TOKENS:
             fails.append(f"FAIL {row['id']}: unknown token {row['token']!r}")
