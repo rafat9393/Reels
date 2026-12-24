@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""One scene in AniCraft, from the executor's script to its frames (stages 06 and 07, skills/anicraft-reels/SKILL.md).
+"""Scenes in AniCraft, from the executor's scripts to their frames (stages 06 and 07, skills/anicraft-reels/SKILL.md).
 
-    python3 tools/scene.py brief  <video> S03                       # what the scene is built from, in one answer
-    python3 tools/scene.py build  <video> S03 [--look 1.2,3.4]      # builds, saves, checks, and draws qa/look.png
-    python3 tools/scene.py build  <video> S03 --full                # the same, with every moment at full size (last round)
+    python3 tools/scene.py brief  <video> S03 [S04 ...]             # what they are built from, in one answer
+    python3 tools/scene.py build  <video> S03 [S04 ...]             # builds, saves, checks, and draws each one's qa/look.png
+    python3 tools/scene.py build  <video> S03 --look 1.2,3.4        # the same, with these moments at full size
+    python3 tools/scene.py build  <video> S03 [S04 ...] --full      # the same, with every moment at full size (last round)
     python3 tools/scene.py export <video> [S03 ...] [--out <file.mp4>]   # full-size frames, then a preview with the voice
+
+Several scenes are built in the reel's order, each from how the one before it ends now. A scene that cannot be built does not
+stop the others; only one that continues it waits.
 
 The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Every value in it is the executor's.
 
@@ -43,8 +47,8 @@ cmd     any AniCraft command, its frames from 0. "@name" is the layer of an elem
         symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first move or swap run
         when everything is placed and nothing has moved yet, the others last.
 
-build prints every refused line at once, each with AniCraft's message and the command's own parameters, and then saves nothing.
-Otherwise it writes scene.anicraft, scene-run.json (every step and its answer), end.json (how the scene ends, for the next
+build prints the lines to correct in every script before it starts AniCraft, then every step AniCraft refuses in a scene at once, each
+with its message and the command's own parameters, and saves nothing of that scene. Otherwise it writes scene.anicraft, scene-run.json (every step and its answer), end.json (how the scene ends, for the next
 one), qa/look.png (the last frame of the scene before, then this scene's moments) and qa/report.txt, and FAILs (exit 1):
 - text outside the safe area, or gone before its line is spoken;
 - ink or accent under 4.5:1 on what is really behind the card (rules/DESIGN.md §6);
@@ -218,12 +222,13 @@ class Element:
 
 
 class Plan:
-    def __init__(self, scene: Scene, script: Path):
+    def __init__(self, scene: Scene, script: Path, ends: dict[str, dict] | None = None):
         self.scene, self.script, self.errors = scene, script, []
+        self.ends = ends or {}      # how scenes that are not built yet will end
         self.elements: dict[str, Element] = {}
         self.groups: dict[str, dict] = {}          # a drawing with parts: where the whole of it stands
         self.texts, self.commands, self.allow, self.names = [], [], {}, {}
-        self.background, self.continued = None, False
+        self.background, self.continued = None, None
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.cards = cards_of(scene.video)
         lines = self.read()
@@ -278,16 +283,16 @@ class Plan:
 
     def on_continue(self, n, d):
         end = self.scene.video / "scenes" / str(d["continue"]) / "end.json"
-        if not end.is_file():
+        if d["continue"] not in self.ends and not end.is_file():
             raise Bad(f"no {end}: build that scene first")
-        e = json.loads(end.read_text(encoding="utf-8"))
+        e = self.ends.get(d["continue"]) or json.loads(end.read_text(encoding="utf-8"))
         drop = set(d.get("drop") or [])
         known = {x["name"] for x in e["elements"]} | set(e["groups"])
         if drop - known:
             raise Bad(f"{', '.join(sorted(drop - known))} did not end {d['continue']}; it ended with {', '.join(sorted(known))}")
         while more := {x["name"] for x in e["elements"] if x["parent"] in drop} - drop:      # what follows a part leaves with it
             drop |= more
-        self.background, self.continued = self.background or e.get("background"), True
+        self.background, self.continued = self.background or e.get("background"), d["continue"]
         self.camera, self.camera_first = dict(e["camera"]), dict(e["camera"])
         for x in e["elements"]:
             if x["name"] in drop or x["group"] in drop:
@@ -858,19 +863,59 @@ def contrast(plan: Plan, ani: AniCraft, folder: Path) -> tuple[list[str], list[s
 
 
 def cmd_build(a) -> int:
-    began, sc = time.time(), Scene(a.video, a.scene)
-    script = sc.dir / "scene.jsonl"
-    if not script.is_file():
-        die(f"no {script}")
+    if a.look and len(a.scenes) > 1:
+        die("--look names moments of one scene")
+    order = Scene(a.video, a.scenes[0]).order
+    todo = [Scene(a.video, sid) for sid in sorted(dict.fromkeys(a.scenes), key=lambda s: order.index(s) if s in order else -1)]
+    try:
+        looks = [todo[0].frame(float(x) if re.fullmatch(r"[\d.]+", x) else x, "--look") for x in a.look.split(",")] if a.look else []
+    except Bad as e:
+        die(str(e))
+    ends, stopped, failed = {}, set(), []
+
+    def ready(sc: Scene) -> Plan | None:
+        """The scene's plan, or None once what stops it is printed."""
+        began, script = time.time(), sc.dir / "scene.jsonl"
+        if not script.is_file():
+            print(f"FAIL {sc.sid}: no {script}")
+        else:
+            plan = Plan(sc, script, ends)
+            ends[sc.sid] = end_state(plan)
+            if plan.continued in stopped:
+                print(f"FAIL {sc.sid} waits: it continues {plan.continued}, which was not built")
+            elif plan.errors:
+                print(f"FAIL {sc.sid}: {len(plan.errors)} lines to correct in {script}; it was not built")
+                print("\n".join(sorted(plan.errors, key=lambda e: int(re.match(r"line (\d+)", e).group(1)))))
+                record.log_time(sc.video, f"scene.py build {sc.sid}: the script", began, False)
+            else:
+                return plan
+        stopped.add(sc.sid)
+
+    for sc in [sc for sc in todo if ready(sc)]:      # every script is read before AniCraft starts, then each again
+        ends.clear()                                 # from how the scene before it was built just now
+        if not (plan := ready(sc)):
+            continue
+        try:
+            built, passed = build(sc, plan, looks, a.full)
+        except (SystemExit, Exception) as e:  # noqa: BLE001 - one scene that stops must not hide the others
+            print(e if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}")
+            built = passed = False
+        sys.stdout.flush()
+        if not built:
+            stopped.add(sc.sid)
+        elif not passed:
+            failed.append(sc.sid)
+    bad = [sc.sid for sc in todo if sc.sid in stopped or sc.sid in failed]
+    if len(todo) > 1:
+        print(f"{len(todo) - len(bad)} of {len(todo)} scenes ok" + (f"; FAIL {', '.join(bad)}" if bad else ""))
+    return 1 if bad else 0
+
+
+def build(sc: Scene, plan: Plan, looks: list[int], everything: bool) -> tuple[bool, bool]:
+    """One scene in AniCraft: whether it was built, so that the next can continue it, and whether its checks passed."""
+    began = time.time()
     for d in ("qa", "renders"):
         (sc.dir / d).mkdir(parents=True, exist_ok=True)
-    plan = Plan(sc, script)
-    looks = [sc.frame(float(x) if re.fullmatch(r"[\d.]+", x) else x, "--look") for x in a.look.split(",")] if a.look else []
-    if plan.errors:
-        print(f"FAIL {sc.sid}: {len(plan.errors)} lines to correct in {script}; AniCraft was not started")
-        print("\n".join(sorted(plan.errors, key=lambda e: int(re.match(r"line (\d+)", e).group(1)))))
-        record.log_time(sc.video, f"scene.py build {sc.sid}: the script", began, False)
-        return 1
     ani = AniCraft()
     b = Builder(plan, ani)
     b.build()
@@ -883,7 +928,7 @@ def cmd_build(a) -> int:
         run.write_text(json.dumps(ani.steps, ensure_ascii=False, indent=1), encoding="utf-8")
         ani.close()
         record.log_time(sc.video, f"scene.py build {sc.sid}: {len(b.refused)} steps refused", began, False)
-        return 1
+        return False, False
 
     ani.line = 0
     ani.run("file.save", path=str(sc.dir / "scene.anicraft"), confirm=True)
@@ -896,7 +941,7 @@ def cmd_build(a) -> int:
     results = [ani.run("file.export_png_sequence", dir=str(small), scale=SMALL, confirm=True)]
     laps.append(time.time())
     moments = plan.moments()
-    wanted = moments if a.full else [min(f, sc.frames - 1) for f in looks]
+    wanted = moments if everything else [min(f, sc.frames - 1) for f in looks]
     for old in (sc.dir / "renders").glob("f[0-9]*.png"):
         old.unlink()
     full = [sc.dir / "renders" / f"f{f:03d}.png" for f in wanted]
@@ -928,19 +973,28 @@ def cmd_build(a) -> int:
     (sc.dir / "qa" / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     record.passed(sc.video, "AniCraft", sc.sid, [(s["cmd"], s["params"]) for s in ani.steps if "error" not in s])
-    record.log_time(sc.video, f"scene.py build {sc.sid}{' --full' if a.full else ''}: " + (f"{len(fails)} fail" if fails else "ok"), began, not fails)
-    return 1 if fails else 0
+    record.log_time(sc.video, f"scene.py build {sc.sid}{' --full' if everything else ''}: " + (f"{len(fails)} fail" if fails else "ok"), began, not fails)
+    return len(frames) == sc.frames, not fails
 
 
 def cmd_export(a) -> int:
     began, video = time.time(), Path(a.video).expanduser().resolve()
     timings = json.loads((video / "voice" / "timings.json").read_text(encoding="utf-8"))
-    names, bad = a.scenes or list(timings["scenes"]), []
+    order, bad = list(timings["scenes"]), []
+    names = [s for s in order if s in a.scenes] if a.scenes else order
+    if gone := [s for s in a.scenes if s not in order] + [s for s in names if not (video / "scenes" / s / "scene.anicraft").is_file()]:
+        die(f"not built yet: {', '.join(gone)}")
+    runs = []      # neighbours are seen in one preview, as the reel plays them
+    for sid in names:
+        if runs and order.index(sid) == order.index(runs[-1][-1]) + 1:
+            runs[-1].append(sid)
+        else:
+            runs.append([sid])
+    if a.out and len(runs) > 1:
+        die("--out is one preview, of scenes that follow each other")
     for sid in names:
         sc = Scene(a.video, sid)
         doc, out = sc.dir / "scene.anicraft", sc.dir / "frames"
-        if not doc.is_file():
-            die(f"no {doc}: build {sid} first")
         out.mkdir(exist_ok=True)
         files = sorted(out.glob("*.png"), key=frame_key)
         if len(files) != sc.frames or min(f.stat().st_mtime for f in files) < doc.stat().st_mtime:
@@ -957,13 +1011,13 @@ def cmd_export(a) -> int:
             bad.append(f"FAIL {sid}: {len(files)} frames of {sorted(sizes)}, the voice gives {sc.frames} of {W}×{H}")
         else:
             print(f"ok {sid}: {len(files)} frames in {out}")
-    if not bad:
-        first = Scene(a.video, names[0])
-        whole = names == list(timings["scenes"])
-        default = video / "renders" / "preview.mp4" if whole or len(names) > 1 else first.dir / "qa" / "preview.mp4"
+    for run in runs if not bad else []:
+        first = Scene(a.video, run[0])
+        default = first.dir / "qa" / "preview.mp4" if len(run) == 1 else \
+            video / "renders" / ("preview.mp4" if run == order else f"preview-{run[0]}-{run[-1]}.mp4")
         sound = Path(first.audio).expanduser()
         sound = sound if sound.is_file() else video / "voice" / sound.name
-        print(preview(video, names, Path(a.out).expanduser() if a.out else default, sound, first.start))
+        print(preview(video, run, Path(a.out).expanduser() if a.out else default, sound, first.start))
     print("\n".join(bad) or f"ok in {time.time() - began:.0f} s")
     record.log_time(video, "scene.py export " + " ".join(a.scenes or ["(all)"]), began, not bad)
     return 1 if bad else 0
@@ -972,29 +1026,40 @@ def cmd_export(a) -> int:
 # ---------- what a scene is built from ----------
 
 def cmd_brief(a) -> int:
-    began, sc = time.time(), Scene(a.video, a.scene)
+    began, asked = time.time(), [Scene(a.video, sid) for sid in dict.fromkeys(a.scenes)]
+    v = asked[0].video
+    scenes, script = newest(v / "script", "scenes"), newest(v / "script", "script")
+    text = scenes.read_text(encoding="utf-8") if scenes else ""
+    words = {c[0]: c[1] for c in parse_script(script.read_text(encoding="utf-8"))[0]} if script else {}
+    head = re.split(r"^###\s+S\d{2,3}\b", text, maxsplit=1, flags=re.M)[0]
+    out = [ln.strip() for ln in head.splitlines() if re.match(r"\s*-\s*\*\*(النظام المختار|الهوية)\*\*", ln)]      # what the scenes share, once
+    for name in ("scenes/model.md", "learned.md"):
+        f = v / name
+        if f.is_file():
+            kept = f.read_text(encoding="utf-8").strip()
+            out += ["", f"## {name}", "nothing was refused yet" if kept == record.HEAD.strip() else kept]
+    cards = cards_of(v)
+    icons = set(re.findall(r"^\|\s*(N\d{2,3})\s*\|[^|]*أيقونة", text, flags=re.M))      # an icon is in its drawing
+    for sc in asked:
+        out += ["", *of_scene(sc, text, words, cards, icons, {x.sid for x in asked})]
+    print("\n".join(out).strip())
+    record.log_time(v, f"scene.py brief {' '.join(sc.sid for sc in asked)}", began, True)
+    return 0
+
+
+def of_scene(sc: Scene, text: str, words: dict, cards: dict, icons: set, asked: set) -> list[str]:
+    """What one scene is built from."""
     v, sid = sc.video, sc.sid
     out = [f"# {sid}: {sc.frames} frames, {sc.length:.2f} s, from {sc.start:.2f} s of the reel; script: {sc.dir / 'scene.jsonl'}"]
-    card, ids = "", []
-    scenes, script = newest(v / "script", "scenes"), newest(v / "script", "script")
-    if scenes:
-        text = scenes.read_text(encoding="utf-8")
-        head = re.split(r"^###\s+S\d{2,3}\b", text, maxsplit=1, flags=re.M)[0]
-        out += [ln.strip() for ln in head.splitlines() if re.match(r"\s*-\s*\*\*(النظام المختار|الهوية)\*\*", ln)]
-        m = re.search(rf"^###\s+{sid}\b.*?(?=^#{{1,3}}\s|\Z)", text, flags=re.M | re.S)
-        card = m.group(0).strip() if m else ""
-        out += ["", card]
-    words = {c[0]: c[1] for c in parse_script(script.read_text(encoding="utf-8"))[0]} if script else {}
-    cards = cards_of(v)
-    out += ["", "## lines (seconds of the scene)"]
+    m = re.search(rf"^###\s+{sid}\b.*?(?=^#{{1,3}}\s|\Z)", text, flags=re.M | re.S)
+    card = m.group(0).strip() if m else ""
+    out += [card, "", f"## {sid}: lines (seconds of the scene)"]
     for lid, (b, e) in sc.voice.items():
         if -0.02 <= b < sc.length - 0.02:
-            ids.append(lid)
             c = cards.get(lid)
             out.append(f"{lid} {max(b, 0):.2f}–{min(e, sc.length):.2f}: {words.get(lid, '')}"
                        + (f" [card {c['size'][0]}×{c['size'][1]}, at {c['x']:g},{c['y']:g}, ink {c['ink']}, accent {c['accent']}]" if c else " [no card]"))
-    out += ["", "## drawings"]
-    icons = set(re.findall(r"^\|\s*(N\d{2,3})\s*\|[^|]*أيقونة", text, flags=re.M)) if scenes else set()      # an icon is in its drawing
+    out += ["", f"## {sid}: drawings"]
     for need in sorted(set(re.findall(r"\bN\d{2,3}\b", card)) - icons):
         d = v / "vectors" / need
         rig = d / "rig" / "anicraft" / "split.json"
@@ -1014,22 +1079,15 @@ def cmd_brief(a) -> int:
                 out.append("  drawn for this scene: " + json.dumps({k: x for k, x in view.items() if k != "scene"}, ensure_ascii=False))
     if sc.before:
         end = v / "scenes" / sc.before / "end.json"
-        out += ["", f"## how {sc.before} ended"]
+        out += ["", f"## {sid}: how {sc.before} ended"]
         if end.is_file():
             e = json.loads(end.read_text(encoding="utf-8"))
             show = lambda s: ", ".join(f"{k} {round(x, 2):g}" for k, x in s.items())
             out += [f"background {e['background']}; camera {show(e['camera'])}; last frame: {end.parent / 'qa' / 'last.png'}",
                     *(f"{x['name']}: {show(x['state'])}" for x in e["elements"])]
         else:
-            out.append(f"no {end}: it is not built yet")
-    for name in ("scenes/model.md", "learned.md"):
-        f = v / name
-        if f.is_file():
-            text = f.read_text(encoding="utf-8").strip()
-            out += ["", f"## {name}", "nothing was refused yet" if text == record.HEAD.strip() else text]
-    print("\n".join(out))
-    record.log_time(v, f"scene.py brief {sid}", began, True)
-    return 0
+            out.append("as its script, written with this one, leaves it" if sc.before in asked else f"no {end}: it is not built yet")
+    return out
 
 
 def main() -> int:
@@ -1037,7 +1095,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn in (("brief", cmd_brief), ("build", cmd_build)):
         p = sub.add_parser(name)
-        p.add_argument("video"); p.add_argument("scene")
+        p.add_argument("video"); p.add_argument("scenes", nargs="+", metavar="scene")
         p.set_defaults(fn=fn)
     p.add_argument("--full", action="store_true", help="every moment at full size, in renders/ (the last round)")
     p.add_argument("--look", help="moments to see at full size, in seconds: 1.2,3.4")
