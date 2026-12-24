@@ -37,11 +37,10 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
-
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from frame import CONTRAST, H, W, draw_safe, in_repo, letters_mask, rgb, worst  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 from vectors import render_frame, render_svg  # noqa: E402
 
 

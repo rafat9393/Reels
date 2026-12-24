@@ -22,10 +22,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frame import FPS, H, W, draw_safe  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 from script_check import VIDEO_MAX, VIDEO_MIN  # noqa: E402
 
 # rules/DESIGN.md §7: failure thresholds, not targets. An event is a 120 px cell of the frame changing by over 4 levels; 90

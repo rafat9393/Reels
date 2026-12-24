@@ -66,14 +66,12 @@ import tempfile
 import time
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record  # noqa: E402
-from frame import CONTRAST, FPS, H, SAFE, W, hexc, in_repo, letters_mask, reels_root, rgb, worst  # noqa: E402
+from frame import CONTRAST, FPS, H, SAFE, W, find, hexc, in_repo, letters_mask, rgb, worst  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 from media_check import frame_key, look_checks, preview  # noqa: E402
 from script_check import cells, parse_script  # noqa: E402
-from tools_check import find  # noqa: E402
 
 SMALL = 0.25        # the frames the checks and the look sheet read
 TILE = (270, 480)
@@ -110,7 +108,7 @@ class AniCraft:
     """One AniCraft session (`anicraft-cli serve`): a request a line in, an answer a line out, the document kept open."""
 
     def __init__(self, *document: str):
-        exe = find("anicraft-cli", reels_root())
+        exe = find("anicraft-cli")
         if not exe:
             die("anicraft-cli not found (tools/install_tools.sh)")
         self.err = tempfile.TemporaryFile("w+", encoding="utf-8")

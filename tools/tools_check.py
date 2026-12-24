@@ -4,7 +4,7 @@
     python3 tools/tools_check.py                      # every tool
     python3 tools/tools_check.py --stage 06           # only the tools stage 06 needs
 
-They are looked for where tools/install_tools.sh put them: the root whose venv runs this file, or REELS_ROOT, or ~/reels.
+They are looked for where tools/install_tools.sh put them (reels_root in tools/frame.py).
 Each check is a real call, never a guess: the three Craft MCP servers are started and answer initialize and tools/list
 through tools/mcp_call.py; Pillow shapes Arabic with libraqm; an SVG is rendered; each font matches its pinned sha256; the
 vector libraries are counted; ffmpeg and ffprobe print their versions.
@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from frame import reels_root  # noqa: E402
+from frame import find, reels_root  # noqa: E402
 
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
@@ -44,11 +44,6 @@ def run(argv, timeout=120):
         return False, str(e)
 
 
-def find(exe, root):
-    cand = root / "tools" / "bin" / exe
-    return str(cand) if cand.exists() else shutil.which(exe)
-
-
 def mcp_check(server):
     ok, out = run([sys.executable, str(HERE / "mcp_call.py"), "check", "--server", server], timeout=180)
     first = out.splitlines()[-1] if out else ""
@@ -58,7 +53,7 @@ def mcp_check(server):
 def check(tool, root):
     if tool == "python":
         ok = sys.version_info >= (3, 12)
-        return ok, sys.version.split()[0] + ("" if ok else ": the tools run in tools/venv, Python 3.12 or newer (WORKFLOW.md §6)")
+        return ok, sys.version.split()[0] + ("" if ok else f": the tools' own Python is not in {root / 'tools' / 'venv'} (tools/install_tools.sh)")
     if tool == "git":
         ok, out = run(["git", "--version"])
         return ok, out
@@ -112,7 +107,7 @@ def check(tool, root):
         n = sum(1 for _ in idx.open(encoding="utf-8"))
         return True, f"{len(libs)} libraries at their pinned commits, {n} indexed entries"
     if tool in ("vectorcraft", "anicraft", "filmcraft"):
-        exe = find(f"{tool}-cli", root)
+        exe = find(f"{tool}-cli")
         if not exe:
             return False, f"{tool}-cli is neither in {root / 'tools' / 'bin'} nor in PATH (tools/install_tools.sh)"
         ok, ver = run([exe, "--version"])

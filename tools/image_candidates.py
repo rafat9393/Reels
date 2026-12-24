@@ -17,9 +17,12 @@ FAIL (exit 1): a candidate with fewer pixels than the size it is shown at.
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import frame  # noqa: E402,F401
+from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
 LABEL = "#FFFDF9"
 SHEET_BG = "#1A1225"

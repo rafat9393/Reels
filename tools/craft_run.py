@@ -30,9 +30,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record  # noqa: E402
-from frame import in_repo, reels_root  # noqa: E402
+from frame import find, in_repo  # noqa: E402
 from mcp_call import flagged, parsed, partial  # noqa: E402
-from tools_check import find  # noqa: E402
 
 
 def results(text: str) -> list[tuple[int, str, object]]:
@@ -92,7 +91,7 @@ def main() -> int:
     ap.add_argument("command", nargs=argparse.REMAINDER, help="-- program and its arguments")
     a = ap.parse_args()
     if a.params:
-        exe = find(a.params[0], reels_root())
+        exe = find(a.params[0])
         if not exe:
             sys.exit(f"FAIL {a.params[0]} not found (tools/install_tools.sh)")
         hits = {k: v for k, v in catalogue(exe).items() if any(w.lower() in k.lower() for w in a.params[1:])}
@@ -102,7 +101,7 @@ def main() -> int:
     log = Path(a.results or "").expanduser()
     if not a.results or not argv or in_repo(log):
         ap.error("give the program after --" if not argv else "the results file belongs in the video's folder")
-    exe = find(argv[0], reels_root())
+    exe = find(argv[0])
     if not exe:
         print(f"FAIL {argv[0]} not found (tools/install_tools.sh)", file=sys.stderr)
         return 1

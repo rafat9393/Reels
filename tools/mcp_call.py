@@ -51,7 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record  # noqa: E402
-from frame import reels_root  # noqa: E402
+from frame import find, reels_root  # noqa: E402
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "reels-mcp-call", "version": "2"}
@@ -71,7 +71,7 @@ class Session:
         self.lines: "queue.Queue[str | None]" = queue.Queue()
         err = open(stderr_path, "ab") if stderr_path else subprocess.DEVNULL
         try:
-            self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
+            self.proc = subprocess.Popen([find(argv[0]) or argv[0], *argv[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
         except OSError as exc:
             raise McpError(f"server did not start: {exc}") from exc
         threading.Thread(target=self._reader, daemon=True).start()

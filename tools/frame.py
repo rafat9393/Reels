@@ -1,10 +1,12 @@
 """What the other tools share: the frame, its safe area, how contrast is measured, and where the tools are installed. Not a
 command.
 
-A change to the safe area (rules/REELS-FORMAT.md §2) or to the contrast floor (rules/DESIGN.md §6) is made here alone."""
+A change to the safe area (rules/REELS-FORMAT.md §2) or to the contrast floor (rules/DESIGN.md §6) is made here alone. A tool
+imports this file before any installed package: whichever python3 started it, it goes on in the tools' own Python."""
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -21,12 +23,27 @@ def in_repo(p: Path) -> bool:
 
 
 def reels_root() -> Path:
-    """Where tools/install_tools.sh put the programs, the fonts and the libraries: REELS_ROOT, or the folder whose
-    tools/venv runs this Python, or ~/reels."""
-    venv = Path(sys.prefix)
-    if "REELS_ROOT" not in os.environ and venv.name == "venv" and venv.parent.name == "tools":
-        return venv.parent.parent
+    """Where tools/install_tools.sh put the programs, the fonts and the libraries: REELS_ROOT, or the folder this repository
+    was cloned into as tools/repo (WORKFLOW.md §2.1), whatever HOME is, or ~/reels."""
+    if "REELS_ROOT" not in os.environ and (REPO.parent.name, REPO.name) == ("tools", "repo"):
+        return REPO.parent.parent
     return Path(os.environ.get("REELS_ROOT", "~/reels")).expanduser()
+
+
+def find(exe: str) -> str | None:
+    """A program where tools/install_tools.sh put it, or in PATH."""
+    installed = reels_root() / "tools" / "bin" / exe
+    return str(installed) if installed.exists() else shutil.which(exe)
+
+
+def _own_python() -> None:
+    venv = reels_root() / "tools" / "venv"
+    python = venv / "bin" / "python"
+    if Path(sys.argv[0]).resolve().parent == REPO / "tools" and python.is_file() and Path(sys.prefix).resolve() != venv.resolve():
+        os.execv(python, [str(python), *sys.argv])
+
+
+_own_python()
 
 
 def rgb(h: str) -> tuple[int, int, int]:
