@@ -35,7 +35,7 @@
   learned.md، time.log           ما رُفض وما نجح مكانه (§3.2)، وزمن كل تشغيل، تكتبهما الأدوات
   source/summary.txt             الملخص كما وضعه رافت، لا يُعدَّل
   script/                        المرحلة 01: script-v<k>.md، check-v<k>.md؛ والمرحلة 02: scenes-v<k>.md، references/
-  vectors/                       المرحلتان 03 و04: مجلد لكل حاجة N01، N02…: pick.json، chosen.svg، وللرسم look.png وdrawing.png، وللأيقونة candidates/، candidates.json، sheet.png
+  vectors/                       المرحلتان 03 و04: مجلد لكل حاجة N01، N02…: pick.json، chosen.svg، وللرسم look.png وdrawing*.png، وللأيقونة candidates/، candidates.json، sheet.png
                                  وللرسم والأيقونة المعدلة (04): edit/ (N<nn>.vectorcraft، N<nn>.svg، وللرسم سكربته N<nn>.jsonl وناتجه N<nn>-run.jsonl)
                                  وإن كانت له أجزاء تتحرك (04): rig/ (report.txt، rig-sheet.png، anicraft/ ملف لكل جزء وsplit.json)
                                  وplan.md (خطة المرحلتين)، ولوحة الاعتماد board-v<k>.png
@@ -78,7 +78,7 @@
 | 01 | التهيئة والاسكربت (`stages/01-script/STAGE.md`) | ملف txt | `00-state.md`، و`source/summary.txt`، والأدوات مثبتة ومفحوصة، و`script/script-v<k>.md` | **1: الاسكربت، ومعها طلب التعليق الصوتي وتوقيتاته** |
 | 02 | النظام البصري للريل، ثم المشاهد (`stages/02-scenes/STAGE.md`) | الاسكربت المعتمد، وتعليق رافت الصوتي وتوقيتاته | `voice/`، و`script/scenes-v<k>.md`، و`script/references/` | **2: النظام البصري والمشاهد والمراجع وحاجات الرسوم** |
 | 03 | اختيار الأيقونات من المكتبات والويب (`stages/03-vectors/STAGE.md`) | أيقونات المشاهد المعتمدة | `vectors/N<nn>/` لكل أيقونة، و`vectors/plan.md`، و`vectors/board-v<k>.png` | **3: الأيقونات** |
-| 04 | رسم المشاهد في VectorCraft، وتعديل الأيقونات، وفصل الأجزاء (`stages/04-vectorcraft/STAGE.md`) | تكوينات المشاهد المعتمدة، والأيقونات التي تُعدَّل | `vectors/N<nn>/` بـ`edit/` و`rig/`، و`vectors/board-v<k>.png` | **4: رسوم الريل** |
+| 04 | رسم المشاهد في VectorCraft، وتعديل الأيقونات، وفصل الأجزاء (`stages/04-vectorcraft/STAGE.md`) | رسوم الريل وتكوينات مشاهدها المعتمدة، والأيقونات التي تُعدَّل | `vectors/N<nn>/` بـ`edit/` و`rig/`، و`vectors/board-v<k>.png` | **4: رسوم الريل** |
 | 05 | النمط: بطاقات النص ولوحة الأنماط الأربعة (`stages/05-style/STAGE.md`) | الاسكربت والرسوم المعتمدة | `text/v<k>/`، و`style/` | **5: النمط والبطاقات** |
 | 06 | المشهد الأول في AniCraft، نموذجًا للريل (`stages/06-first-scene/STAGE.md`) | بطاقة المشهد، والرسوم والنمط والبطاقات المعتمدة، و`voice/timings.json` | `scenes/S<nn>/`، و`scenes/model.md` | **6: المشهد النموذج** |
 | 07 | بقية المشاهد في AniCraft (`stages/07-scenes/STAGE.md`) | المشهد النموذج المعتمد وبطاقات المشاهد | `scenes/S<nn>/` لكل مشهد، و`renders/preview-v<k>.mp4` | **7: حركة المشاهد** |
@@ -110,7 +110,7 @@
 
 قرار رافت (2026-12-24)، يسري على VectorCraft وAniCraft وFilmCraft:
 
-- **البناء بسكربت**: رسم كل مشهد، وتحريكه، وتجميع الريل، لكل منها ملف خطوات يُشغَّل بأمر واحد (`tools/vectors.py draw` للرسم، و`tools/scene.py`
+- **البناء بسكربت**: كل رسم، وتحريك كل مشهد، وتجميع الريل، لكل منها ملف خطوات يُشغَّل بأمر واحد (`tools/vectors.py draw` للرسم، و`tools/scene.py`
   للتحريك، و`tools/craft_run.py` للتجميع) فيبني المستند من أوله ويحفظه. والإصلاح تعديل أسطره وإعادة البناء.
 - **ما رُفض مرة لا يُجرَّب ثانية**: `learned.md` في مجلد الفيديو يُقرأ قبل كل عمل في برامج Craft. تكتب فيه الأدوات كل أمر رفضه برنامج وما نجح مكانه،
   ويضيف إليه المنفذ كل خطوة في مهارة أو بطاقة أو أداة لم تعمل كما كُتبت. وهو يغلب المهارات، وجدول فارغ فيه يعني أن شيئًا لم يُرفض. ومعطيات أي أمر قبل كتابته:

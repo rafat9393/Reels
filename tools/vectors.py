@@ -24,7 +24,9 @@ draws and records: the choice is made by looking at the preview sheet.
   # (tools/vector_rig_check.py, which --shared-pivot and --outside-pivot go to), and makes it the need's choice. It is looked
   # at as exported: look.png is the frame at half size and at arm's length, drawing.png the full frame.
   # A step is {"command": ..., "params": {...}}, one a line (# starts a comment); "as": "lid" names what it makes, and "@lid"
-  # is its id in any later step
+  # is its id in any later step. A drawing that carries several scenes has a line for each, and a picture for each:
+  # {"scene": "S05", "without": ["cap"], "x": 600, "y": 900, "zoom": 160}: the parts not on the stage in it, and where the
+  # camera stands, in the words of tools/scene.py, if it is not on the whole frame
   python3 tools/vectors.py draw --dir <video>/vectors/N01
   python3 tools/vectors.py board --dir <video>/vectors --out <video>/vectors/board-v1.png \
       --surfaces '{"N01": "#241A3A", ...}' [--inks '{"N05": "#2E6B5E"}']   # every pick for gates 3 and 4
@@ -478,11 +480,36 @@ def svg_png(data: bytes, width: int) -> bytes:
         return subprocess.run([exe, "-w", str(width), "-f", "png"], input=data, capture_output=True, check=True).stdout
 
 
-def render_frame(path: Path, colours: dict[str, str] | None = None):
-    """A whole-frame drawing as it stands on its 1080×1920 artboard: nothing cropped, nothing moved."""
+def seen_in(data: bytes, view: dict) -> bytes:
+    """A drawing as one of its scenes shows it: the parts not on the stage left out, and the camera's part of it on the frame."""
+    import xml.etree.ElementTree as ET
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    root = ET.fromstring(data)
+    gone = {f"part-{name}" for name in view.get("without", [])}
+    known = {el.get("id") for el in root.iter()}
+    if gone - known:
+        die(f"{view.get('scene', 'a look')}: without names no part {', '.join(sorted(x[5:] for x in gone - known))}")
+    for parent in list(root.iter()):
+        for el in [x for x in parent if x.get("id") in gone]:
+            parent.remove(el)
+    k = 100 / view.get("zoom", 100)
+    w, h = W * k, H * k
+    root.set("viewBox", f"{view.get('x', W / 2) - w / 2:g} {view.get('y', H / 2) - h / 2:g} {w:g} {h:g}")
+    root.set("width", str(W))
+    root.set("height", str(H))
+    return ET.tostring(root)
+
+
+def render_frame(path: Path, colours: dict[str, str] | None = None, view: dict | None = None):
+    """A whole-frame drawing as it stands on its 1080×1920 artboard, or as one of its scenes shows it."""
     from PIL import Image
     data = path.read_bytes()
-    im = Image.open(io.BytesIO(svg_png(recoloured(data, colours, path.name) if colours else data, W))).convert("RGBA")
+    if colours:
+        data = recoloured(data, colours, path.name)
+    if view:
+        data = seen_in(data, view)
+    im = Image.open(io.BytesIO(svg_png(data, W))).convert("RGBA")
     if im.size != (W, H):
         die(f"{path} is {im.width}×{im.height} at {W} wide, not a {W}×{H} frame (skills/vectorcraft-editing/SKILL.md §4)")
     return im
@@ -607,10 +634,10 @@ def draw_sheet(a, d: Path, cands: list, out: Path, font):
 
 # ---------------------------------------------------------------- draw, add, pick, board
 
-def numbered(script: Path) -> tuple[list[dict], list[int]]:
-    """The script's steps as VectorCraft takes them, each name turned into the number of the step that made it ("$N.id"), and the
-    line each step stands on."""
-    steps, lines, names, bad = [], [], {}, []
+def numbered(script: Path) -> tuple[list[dict], list[int], list[dict]]:
+    """The script's steps as VectorCraft takes them, each name turned into the number of the step that made it ("$N.id"), the
+    line each step stands on, and the scenes the drawing carries."""
+    steps, lines, scenes, names, bad = [], [], [], {}, []
 
     def ids(v):
         if isinstance(v, dict):
@@ -627,6 +654,11 @@ def numbered(script: Path) -> tuple[list[dict], list[int]]:
             continue
         try:
             d = json.loads(raw)
+            if "scene" in d:
+                if set(d) - {"scene", "without", "x", "y", "zoom"}:
+                    bad.append(f"line {n}: a scene takes without, x, y and zoom")
+                scenes.append(d)
+                continue
             step = {"command": d["command"], "params": ids(d.get("params", {}))}
         except (json.JSONDecodeError, KeyError, TypeError) as e:
             bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
@@ -637,7 +669,7 @@ def numbered(script: Path) -> tuple[list[dict], list[int]]:
         lines.append(n)
     if bad:
         die(f"{script.name}, VectorCraft was not started:\n" + "\n".join(bad), 1)
-    return steps, lines
+    return steps, lines, scenes
 
 
 def cmd_draw(a):
@@ -650,7 +682,7 @@ def cmd_draw(a):
     script, svg = edit / f"{need}.jsonl", edit / f"{need}.svg"
     if not script.is_file():
         die(f"no {script}: the drawing's steps, one a line (skills/vectorcraft-editing/SKILL.md §4)")
-    steps, lines = numbered(script)
+    steps, lines, scenes = numbered(script)
     given = edit / f"{need}-steps.jsonl"
     given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
     ran = subprocess.run([sys.executable, str(HERE / "craft_run.py"), str(edit / f"{need}-run.jsonl"), "--", "vectorcraft-cli", "run", "--commands",
@@ -660,14 +692,19 @@ def cmd_draw(a):
     print(re.sub(r"\bstep (\d+)", at, (ran.stdout + ran.stderr).strip()))
     if ran.returncode:
         sys.exit(1)
-    frame = render_frame(svg)
-    frame.save(d / "drawing.png")
-    look = Image.new("RGB", (W // 2 + W // 6 + 60, H // 2 + 40), "#1A1225")
-    for k, x in ((2, 20), (6, W // 2 + 40)):
-        small = frame.resize((W // k, H // k), Image.LANCZOS)
-        look.paste(small, (x, 20), small)
+    for old in d.glob("drawing*.png"):
+        old.unlink()
+    frames = {f"drawing-{v['scene']}.png": render_frame(svg, view=v) for v in scenes} or {"drawing.png": render_frame(svg)}
+    k = 3 if len(frames) > 1 else 2      # each frame, and beside it the same at arm's length
+    step, row = W // k + W // (3 * k) + 40, H // k + 20
+    look = Image.new("RGB", (min(3, len(frames)) * step + 20, -(-len(frames) // 3) * row + 20), "#1A1225")
+    for i, (name, frame) in enumerate(frames.items()):
+        frame.save(d / name)
+        for size, x in ((k, 20 + i % 3 * step), (3 * k, 30 + i % 3 * step + W // k)):
+            small = frame.resize((W // size, H // size), Image.LANCZOS)
+            look.paste(small, (x, 20 + i // 3 * row), small)
     look.save(d / "look.png")
-    pictures = f"look: {d / 'look.png'}; full size: {d / 'drawing.png'}"
+    pictures = f"look: {d / 'look.png'}; full size: {', '.join(str(d / x) for x in frames)}"
     shutil.rmtree(d / "rig", ignore_errors=True)
     if b'id="part-' in svg.read_bytes():
         flags = [x for name in ("shared_pivot", "outside_pivot") if getattr(a, name) for x in ("--" + name.replace("_", "-"), getattr(a, name))]
@@ -679,7 +716,7 @@ def cmd_draw(a):
             sys.exit(1)
     shutil.copyfile(svg, d / "chosen.svg")
     (d / "pick.json").write_text(json.dumps({"need": need, "picked": dt.date.today().isoformat(), "source": "vectorcraft", "how": "drawn",
-                                             "file": "chosen.svg", "vectorcraft_file": str(svg.with_suffix(".vectorcraft"))},
+                                             "file": "chosen.svg", "vectorcraft_file": str(svg.with_suffix(".vectorcraft")), "scenes": scenes},
                                             ensure_ascii=False, indent=2), encoding="utf-8")
     print(pictures)
 
@@ -742,7 +779,7 @@ def cmd_pick(a):
 
 def cmd_board(a):
     """Every chosen vector of the reel on one sheet, in need order, on its scene's surface and in its own colours: the
-    board of gates 3 and 4. The scenes' drawings come first, each as its whole 9:16 frame at a third of its size; then the
+    board of gates 3 and 4. The drawings come first, a 9:16 frame at a third of its size for every scene each carries; then the
     icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
     from PIL import Image, ImageDraw, ImageFont
     d = Path(a.dir).expanduser()
@@ -753,7 +790,7 @@ def cmd_board(a):
         font = ImageFont.truetype("DejaVuSans.ttf", 18)
     except OSError:
         font = ImageFont.load_default()
-    frames = [x for x in picks if x[1].get("how") == "drawn"]
+    frames = [(p, rec, v) for p, rec in picks if rec.get("how") == "drawn" for v in rec.get("scenes") or [None]]
     icons = [x for x in picks if x[1].get("how") != "drawn"]
     fw, fh = W // 3, H // 3
     fcols, cell, cols = min(5, len(frames)), a.size + 40, min(6, len(icons))
@@ -761,13 +798,13 @@ def cmd_board(a):
     sheet = Image.new("RGB", (max(fcols * (fw + 20), cols * cell) + 20,
                               top + (-(-len(icons) // cols) * (cell + 50) if icons else 0)), "#1A1225")
     dr = ImageDraw.Draw(sheet)
-    for i, (p, rec) in enumerate(frames):
+    for i, (p, rec, view) in enumerate(frames):
         x0, y0 = 20 + (i % fcols) * (fw + 20), 20 + (i // fcols) * (fh + 50)
         bg = Image.new("RGB", (W, H), (a.surfaces or {}).get(rec["need"], a.surface))
-        im = render_frame(p.parent / rec["file"])
+        im = render_frame(p.parent / rec["file"], view=view)
         bg.paste(im, (0, 0), im)
         sheet.paste(bg.resize((fw, fh), Image.LANCZOS), (x0, y0))
-        dr.text((x0, y0 + fh + 8), f"{rec['need']}  drawn", fill="#F6C927", font=font)
+        dr.text((x0, y0 + fh + 8), rec["need"] + (f"  {view['scene']}" if view else "  drawn"), fill="#F6C927", font=font)
     for i, (p, rec) in enumerate(icons):
         x0, y0 = 20 + (i % cols) * cell, top + (i // cols) * (cell + 50)
         bg = Image.new("RGB", (cell - 20, cell - 20), (a.surfaces or {}).get(rec["need"], a.surface))

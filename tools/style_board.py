@@ -14,6 +14,7 @@ The spec (JSON), paths relative to the spec's folder or absolute:
      {"name": "short name", "idea": "the look in one line: mood, light, why it fits",
       "elements": [{"svg": "../vectors/N01/chosen.svg",  (the scene's drawing, whole on its artboard with its own background, or
                                      another version of it exported from VectorCraft for this look)
+                    "scene": "S04"  (for a drawing that carries several scenes: the one its script calls S04),
                     "recolour": {"#old": "#new"}  (its own colours in this look; the winner's map is then applied to the
                                      drawing itself in VectorCraft with recolor.apply)},
                    {"svg": "../vectors/N05/chosen.png", "x": 540, "y": 900, "size": 240, "rotate": 0, "opacity": 1}, ...],
@@ -66,7 +67,12 @@ def draw_look(look: dict, base: Path, fails: list) -> tuple[Image.Image, Image.I
     fr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     for el in look.get("elements", []):
         if "size" not in el:   # the scene's own drawing: the artboard is the frame
-            im = render_frame(resolve(base, el["svg"]), el.get("recolour"))
+            svg = resolve(base, el["svg"])
+            pick = svg.parent / "pick.json"
+            views = {v["scene"]: v for v in json.loads(pick.read_text(encoding="utf-8")).get("scenes", [])} if "scene" in el and pick.is_file() else {}
+            if "scene" in el and el["scene"] not in views:
+                sys.exit(f"style_board: {svg.parent.name} carries no {el['scene']}; it carries {', '.join(views) or 'one scene'}")
+            im = render_frame(svg, el.get("recolour"), views.get(el.get("scene")))
             if el.get("opacity", 1) < 1:
                 im.putalpha(im.getchannel("A").point(lambda v, o=el["opacity"]: int(v * o)))
             fr.alpha_composite(im)

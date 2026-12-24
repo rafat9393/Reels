@@ -6,12 +6,12 @@
     python3 tools/scene.py build  <video> S03 --full                # the same, with every moment at full size (last round)
     python3 tools/scene.py export <video> [S03 ...] [--out <file.mp4>]   # full-size frames, then a preview with the voice
 
-The executor decides what is on the stage, where, when, how it moves and with which ease, in scenes/S03/scene.jsonl: one
-JSON object a line (# starts a comment). This tool carries it out in AniCraft step by step and never chooses a value.
+The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Every value in it is the executor's.
 
     {"background": "#101828"}
     {"continue": "S02", "drop": ["N07"]}
-    {"add": "N03", "x": 540, "y": 960, "scale": 1}
+    {"add": "N03", "without": ["cap"]}
+    {"add": "N03.cap", "at": 2.4}
     {"move": "N03.lid", "at": 1.6, "for": 0.5, "from": {"rotation": 0}, "to": {"rotation": -70}, "ease": "BackOut"}
     {"move": "camera", "at": 2, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
     {"swap": "N04", "to": "N05", "at": "L01-02"}
@@ -26,6 +26,8 @@ add     a need's drawing or photo (vectors/N03: every part of its rig on a layer
         the whole scene), "rotation", "alpha", "behind": a name it goes under. "depth": px behind the stage, so that it moves
         less under the camera; for a drawing with parts one number, or {"<part>": px}. "filters", "blend": as AniCraft takes
         them. The first one added is at the back, except that what has more depth is drawn behind what has less.
+        "without": the parts not on the stage yet, with what follows them. {"add": "N03.cap"} brings one in, here or in a later
+        scene the drawing is carried into, in its place in the drawing as it stands: no place or size is given.
 continue the elements the scene before ended with, as they stood on its last frame, except "drop"; what a cmd changed there
         is not carried over.
 move    x, y (px on the stage; for a part, where the centre of its drawing would be), scale (1 = as placed), rotation (degrees)
@@ -76,7 +78,7 @@ from tools_check import find  # noqa: E402
 SMALL = 0.25        # the frames the checks and the look sheet read
 TILE = (270, 480)
 KEYS = {"background": set(), "continue": {"drop"}, "allow": {"why"}, "cmd": {"params", "as"},
-        "add": {"svg", "image", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend"},
+        "add": {"svg", "image", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
         "move": {"at", "for", "from", "to", "ease"}, "swap": {"to", "at"}, "remove": {"at"}, "text": {"x", "y", "at", "until"}}
 PROPS = {"x", "y", "scale", "rotation", "alpha"}
 CAMERA = {"x", "y", "zoom", "rotation"}
@@ -319,10 +321,58 @@ class Plan:
         photo = self.scene.video / "vectors" / name / "chosen.png"
         return photo if photo.is_file() else self.file(f"vectors/{name}/chosen.svg")
 
+    def rig(self, name: str) -> dict | None:
+        """A drawing's parts as tools/vector_rig_check.py split them, in the order they were drawn, what lies in no part first."""
+        f = self.scene.video / "vectors" / name / "rig" / "anicraft" / "split.json"
+        if not f.is_file():
+            return None
+        s = json.loads(f.read_text(encoding="utf-8"))
+        w, h = s["artboard"]["width"], s["artboard"]["height"]
+        parts = ([{"part": "static", "file": s["static"], "parent": None, "pivot": [w / 2, h / 2]}] if s.get("static") else []) + s["layers_bottom_to_top"]
+        return {"size": (w, h), "folder": f.parent, "order": [p["part"] for p in parts], "parts": {p["part"]: p for p in parts}}
+
+    @staticmethod
+    def part(name, part, rig, x, y, scale, start, extra) -> Element:
+        p, (w, h) = rig["parts"][part], rig["size"]
+        return Element(f"{name}.{part}", rig["folder"] / p["file"], x, y, scale, offset=(p["pivot"][0] - w / 2, p["pivot"][1] - h / 2),
+                       parent=p["parent"] and f"{name}.{p['parent']}", group=name, start=start, **extra)
+
+    def on_part(self, name: str, part: str, d: dict):
+        """A part joins its drawing, which is on the stage, where the drawing stands now."""
+        rig, whole = self.rig(name), self.groups[name]
+        if not rig or part not in rig["parts"]:
+            raise Bad(f"{name} has no part {part}" + (f"; it has {', '.join(rig['order'])}" if rig else ""))
+        if set(d) - {"add", "at", "until", "alpha", "depth", "filters", "blend"}:
+            raise Bad("a part stands where it is in its drawing: it takes at, until, alpha, depth, filters and blend")
+        here = {e.name.partition(".")[2]: e for e in self.targets(name)}
+        parent = rig["parts"][part]["parent"]
+        if parent and parent not in here:
+            raise Bad(f"it follows {name}.{parent}, which is not on the stage: add that first")
+        start, end = self.scene.frame(d.get("at", 0)), self.scene.frame(d["until"], "until") if "until" in d else None
+        if end is not None and end <= start:
+            raise Bad("it leaves before it enters")
+        some = next(iter(here.values()))
+        e = self.part(name, part, rig, *some.home, some.scale, start, {k: d[k] for k in ("filters", "blend", "depth") if d.get(k)})
+        if not parent:      # what follows a part is carried by it
+            e.state = self.carried(e, e.state, {"x": some.home[0], "y": some.home[1], "scale": 1.0}, whole)
+        e.state["alpha"] = float(d.get("alpha", 1))
+        e.first, e.end = dict(e.state), end
+        order = list(self.elements.items())
+        over = [p for p in rig["order"][:rig["order"].index(part)] if p in here]
+        under = [p for p in rig["order"][rig["order"].index(part):] if p in here]
+        names = [k for k, _ in order]
+        at = names.index(here[over[-1]].name) + 1 if over else names.index(here[under[0]].name)
+        self.elements = dict([*order[:at], (e.name, e), *order[at:]])
+
     def on_add(self, n, d):
-        name, v = str(d["add"]), self.scene.video
+        name = str(d["add"])
         if name in self.elements or name in self.groups or name == "camera":
             raise Bad("the name is taken (what came with continue is on the stage already)")
+        drawing, _, part = name.partition(".")
+        if part and drawing in self.groups:
+            return self.on_part(drawing, part, d)
+        if part and self.rig(drawing):
+            raise Bad(f"{drawing} is not on the stage: add it first")
         if "scale" in d and "size" in d:
             raise Bad("give scale or size, not both")
         behind = d.get("behind")
@@ -333,18 +383,17 @@ class Plan:
         start, end = self.scene.frame(d.get("at", 0)), self.scene.frame(d["until"], "until") if "until" in d else None
         if end is not None and end <= start:
             raise Bad("it leaves before it enters")
-        rig = v / "vectors" / name / "rig" / "anicraft" / "split.json"
-        made = []
+        rig = self.rig(name)
+        without = set(d.get("without") or [])
+        if unknown := without - set(rig["order"] if rig else []):
+            raise Bad(f"without: {name} has no part {', '.join(sorted(unknown))}")
         if "svg" in d or "image" in d:
             made = [Element(name, self.file(d.get("svg") or d["image"]), x, y, float(d.get("scale", 1)), d.get("size"), start=start, **extra)]
-        elif rig.is_file():
-            s = json.loads(rig.read_text(encoding="utf-8"))
-            aw, ah = s["artboard"]["width"], s["artboard"]["height"]
-            scale = d["size"] / max(aw, ah) if "size" in d else float(d.get("scale", 1))
-            parts = ([{"part": "static", "file": s["static"], "parent": None, "pivot": [aw / 2, ah / 2]}] if s.get("static") else [])
-            for p in parts + s["layers_bottom_to_top"]:
-                made.append(Element(f"{name}.{p['part']}", rig.parent / p["file"], x, y, scale, offset=(p["pivot"][0] - aw / 2, p["pivot"][1] - ah / 2),
-                                    parent=p["parent"] and f"{name}.{p['parent']}", group=name, start=start, **extra))
+        elif rig:
+            scale = d["size"] / max(rig["size"]) if "size" in d else float(d.get("scale", 1))
+            while more := {p for p in rig["order"] if rig["parts"][p]["parent"] in without} - without:
+                without |= more
+            made = [self.part(name, p, rig, x, y, scale, start, extra) for p in rig["order"] if p not in without]
             self.groups[name] = {"x": x, "y": y, "scale": 1.0}
         else:
             made = [Element(name, self.need(name), x, y, float(d.get("scale", 1)), d.get("size"), start=start, **extra)]
@@ -413,10 +462,20 @@ class Plan:
             raise Bad(TURNS)
         if whole and not whole["scale"]:
             raise Bad("it left the stage at scale 0")
-        f0, f1 = self.span(d, max(e.busy for e in els))
+        if whole:      # what has left the drawing by then stays out of its move
+            els = [e for e in els if e.end is None or self.scene.frame(d.get("at", 0)) < e.end]
+        f0, f1 = self.span(d, max((e.busy for e in els), default=0))
         begin = {**whole, **{k: v for k, v in (frm or {}).items() if k in whole}} if whole else None
         finish = {**begin, **{k: v for k, v in to.items() if k in whole}} if whole else None
         for e in els:
+            if whole and e.start > f0:      # it joins later, where the drawing will stand
+                if e.start < f1 or e.moves:
+                    raise Bad(f"{e.name} enters at {e.start / FPS:.2f} s: bring it in before the drawing moves or after, and write the lines in the "
+                              "order of their time")
+                if e.parent is None:
+                    e.state = {**self.carried(e, e.state, whole, finish), "alpha": e.state["alpha"]}
+                    e.first = dict(e.state)
+                continue
             if f0 < e.start or (e.end is not None and f0 >= e.end):
                 raise Bad(f"{e.name} is not on the stage at {f0 / FPS:.2f} s")
             if any(f0 < f <= f1 for _, f, _ in e.swaps):
@@ -947,8 +1006,8 @@ def cmd_brief(a) -> int:
             out.append(f"{lid} {max(b, 0):.2f}–{min(e, sc.length):.2f}: {words.get(lid, '')}"
                        + (f" [card {c['size'][0]}×{c['size'][1]}, ink {c['ink']}, accent {c['accent']}]" if c else " [no card]"))
     out += ["", "## drawings"]
-    rows = [cells(ln) for ln in card.splitlines() if ln.startswith("|")]
-    for need in dict.fromkeys(c[0] for c in rows if re.fullmatch(r"N\d{2,3}", c[0]) and "أيقونة" not in c[1]):      # an icon is in its drawing
+    icons = set(re.findall(r"^\|\s*(N\d{2,3})\s*\|[^|]*أيقونة", text, flags=re.M)) if scenes else set()      # an icon is in its drawing
+    for need in sorted(set(re.findall(r"\bN\d{2,3}\b", card)) - icons):
         d = v / "vectors" / need
         rig = d / "rig" / "anicraft" / "split.json"
         if rig.is_file():
@@ -958,9 +1017,13 @@ def cmd_brief(a) -> int:
                        + ", ".join(([f"{need}.static"] if s.get("static") else []) + parts))
         else:
             out.append(f"{need}: one piece" if any(d.glob("chosen.*")) else f"{need}: no drawing yet in {d}")
-        picture = next((p for p in (d / "drawing.png", d / "chosen.png") if p.is_file()), None)
+        picture = next((p for p in (d / f"drawing-{sid}.png", d / "drawing.png", d / "chosen.png") if p.is_file()), None)
         if picture:
             out.append(f"  picture: {picture}")
+        pick = d / "pick.json"
+        for view in json.loads(pick.read_text(encoding="utf-8")).get("scenes", []) if pick.is_file() else []:
+            if view["scene"] == sid:
+                out.append("  drawn for this scene: " + json.dumps({k: x for k, x in view.items() if k != "scene"}, ensure_ascii=False))
     if sc.before:
         end = v / "scenes" / sc.before / "end.json"
         out += ["", f"## how {sc.before} ended"]
@@ -974,7 +1037,8 @@ def cmd_brief(a) -> int:
     for name in ("scenes/model.md", "learned.md"):
         f = v / name
         if f.is_file():
-            out += ["", f"## {name}", f.read_text(encoding="utf-8").strip()]
+            text = f.read_text(encoding="utf-8").strip()
+            out += ["", f"## {name}", "nothing was refused yet" if text == record.HEAD.strip() else text]
     print("\n".join(out))
     record.log_time(record.video_root(v), f"scene.py brief {sid}", began, True)
     return 0

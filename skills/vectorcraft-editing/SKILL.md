@@ -72,6 +72,8 @@ python3 tools/vectors.py draw --dir <video>/vectors/N03
 5. **الأيقونة المختارة** داخل الرسم، على ما يحملها: `layer.setCurrent {"id": "@lid"}` لطبقته، ثم
    `file.place {"path": "<video>/vectors/N05/chosen.svg", "rect": [x, y, width, height]}` فتدخل محددة، ثم لونها
    `recolor.apply {"map": {"#000000": "#rrggbb"}}` (ما رُسم بـ`currentColor` يدخل أسود).
+6. **رسم لعدة مشاهد**: سطر لكل مشهد يحمله، `{"scene": "S05", "without": ["cap"], "x": 600, "y": 900, "zoom": 160}`، فتخرج صورته `drawing-S05.png` في النظرة
+   واللوحة: بلا الأجزاء التي ليست على المسرح فيه، ومن موضع الكاميرا وتقريبها إن لم تكن على الإطار كله.
 
 ## 5. الأجزاء والتصدير
 
