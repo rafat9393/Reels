@@ -16,7 +16,8 @@
 # A step that fails is reported as missing, and the stages that need that tool stop (WORKFLOW.md §3.1).
 set -u -o pipefail   # no -e: every step runs and reports; pipefail keeps a check's status through tee
 
-ROOT="${REELS_ROOT:-$HOME/reels}"
+export REELS_ROOT="${REELS_ROOT:-$HOME/reels}"
+ROOT="$REELS_ROOT"
 T="$ROOT/tools"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CHECK_ONLY=0
@@ -127,10 +128,10 @@ fi
 
 # Vector libraries
 if [ "$CHECK_ONLY" = 0 ]; then
-  "$PY" "$HERE/vectors.py" fetch-libs --root "$ROOT" | tee -a "$REPORT"
-  "$PY" "$HERE/vectors.py" index --root "$ROOT" | tee -a "$REPORT"
+  "$PY" "$HERE/vectors.py" fetch-libs | tee -a "$REPORT"
+  "$PY" "$HERE/vectors.py" index | tee -a "$REPORT"
 fi
 
 say ""
-"$PY" "$HERE/tools_check.py" --root "$ROOT" | tee -a "$REPORT"
+"$PY" "$HERE/tools_check.py" | tee -a "$REPORT"
 exit $?   # tools_check.py's status: 1 when a tool is missing, so a failed install never reads as done

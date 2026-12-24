@@ -57,6 +57,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -813,7 +814,7 @@ def cmd_build(a) -> int:
     script = sc.dir / "scene.jsonl"
     if not script.is_file():
         die(f"no {script}")
-    for d in ("qa", "renders", "tmp"):
+    for d in ("qa", "renders"):
         (sc.dir / d).mkdir(parents=True, exist_ok=True)
     plan = Plan(sc, script)
     looks = [sc.frame(float(x) if re.fullmatch(r"[\d.]+", x) else x, "--look") for x in a.look.split(",")] if a.look else []
@@ -839,11 +840,11 @@ def cmd_build(a) -> int:
     ani.line = 0
     ani.run("file.save", path=str(sc.dir / "scene.anicraft"), confirm=True)
     built, laps = len(ani.steps), [time.time()]
-    small, shots = sc.dir / "tmp" / "small", sc.dir / "tmp" / "text"
+    tmp = sc.dir / "tmp"      # the frames the checks read, gone when they are done
+    shutil.rmtree(tmp, ignore_errors=True)
+    small, shots = tmp / "small", tmp / "text"
     for folder in (small, shots):
-        folder.mkdir(exist_ok=True)
-        for old in folder.glob("*.png"):
-            old.unlink()
+        folder.mkdir(parents=True)
     results = [ani.run("file.export_png_sequence", dir=str(small), scale=SMALL, confirm=True)]
     laps.append(time.time())
     moments = plan.moments()
@@ -871,6 +872,7 @@ def cmd_build(a) -> int:
         with Image.open(frames[-1]) as im:
             im.convert("RGB").save(sc.dir / "qa" / "last.png")
         (sc.dir / "end.json").write_text(json.dumps(end_state(plan), ensure_ascii=False, indent=1), encoding="utf-8")
+    shutil.rmtree(tmp)
     laps = [began, *laps, time.time()]
     took = ", ".join(f"{name} {b - a:.1f} s" for name, a, b in zip(("build", "small frames", "full-size moments", "checks"), laps, laps[1:]))
     report = [f"{'FAIL' if fails else 'ok'} {sc.sid}: {sc.frames} frames, {len(plan.elements)} elements, {len(plan.texts)} texts, {built} steps", *b.notes, *lines, *fails, f"look: {sc.dir / 'qa' / 'look.png'} ({len(moments)} moments: "

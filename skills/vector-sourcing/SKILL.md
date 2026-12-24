@@ -20,7 +20,7 @@ description: Find, preview and pick a library icon (or, for a real subject, a ra
 ## 2. جمع المرشحين
 
 ```bash
-python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
+python3 tools/vectors.py search --out <video>/vectors/N03 --need N03 \
     --meaning "<المعنى>" --q "<كلمات إنجليزية مفصولة بفواصل>" [--per-lib 4] [--libs ...] [--local-only]
 ```
 
@@ -69,7 +69,7 @@ python3 tools/image_candidates.py --size <الحجم> --surface "<سطح>,<سط�
 ## 6. لوحة البوابتين 3 و4
 
 ```bash
-python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
+python3 tools/vectors.py board --dir <video>/vectors --out <video>/vectors/board-v1.png \
     --surfaces '{"N01": "<سطح مشهدها>", ...}' [--inks '{"N05": "<لون من الهوية>"}']
 ```
 

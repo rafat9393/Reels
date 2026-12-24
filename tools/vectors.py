@@ -5,11 +5,11 @@ The method is skills/vector-sourcing/SKILL.md. This tool only gathers,
 draws and records: the choice is made by looking at the preview sheet.
 
   # once per environment: fetch the local libraries (pinned commits, sparse) and index them
-  python3 tools/vectors.py fetch-libs --root ~/reels
-  python3 tools/vectors.py index --root ~/reels
+  python3 tools/vectors.py fetch-libs
+  python3 tools/vectors.py index
 
   # one need = one folder in the video folder
-  python3 tools/vectors.py search --root ~/reels --out <video>/vectors/N03 --need N03 \
+  python3 tools/vectors.py search --out <video>/vectors/N03 --need N03 \
       --meaning "الوقت ينفد" --q "hourglass,timer,deadline,clock" [--libs lucide,tabler] [--per-lib 4] [--max 30] \
       [--local-only]   # the web is searched too unless --local-only
   python3 tools/vectors.py preview --dir <video>/vectors/N03 --size 240 --surface "#241A3A" [--alt "#EFE6D8"] \
@@ -25,7 +25,7 @@ draws and records: the choice is made by looking at the preview sheet.
   # is the whole frame as exported, to look at
   python3 tools/vectors.py add --dir <video>/vectors/N01 --file <video>/vectors/N01/edit/N01.svg \
       --how drawn --meaning "..." --note "..."
-  python3 tools/vectors.py board --video <video> --out <video>/vectors/board-v1.png \
+  python3 tools/vectors.py board --dir <video>/vectors --out <video>/vectors/board-v1.png \
       --surfaces '{"N01": "#241A3A", ...}' [--inks '{"N05": "#2E6B5E"}']   # every pick for gates 3 and 4
 
 Local libraries: tools/libraries.json. The web (Iconify, Openverse, Wikimedia Commons) is searched with them unless
@@ -76,7 +76,7 @@ def git(args: list[str], cwd: Path) -> None:
 
 
 def cmd_fetch_libs(a):
-    root = Path(a.root).expanduser() / "library-src"
+    root = reels_root() / "library-src"
     root.mkdir(parents=True, exist_ok=True)
     names = a.only.split(",") if a.only else list(LIBS["local"])
     bad = 0
@@ -227,7 +227,7 @@ def index_library(name: str, base: Path) -> list[dict]:
 
 
 def cmd_index(a):
-    root = Path(a.root).expanduser() / "library-src"
+    root = reels_root() / "library-src"
     out, report = [], []
     for name in LIBS["local"]:
         base = root / name
@@ -360,9 +360,9 @@ def cmd_search(a):
         die("give the search words in English, separated by commas (skills/vector-sourcing/SKILL.md §2)")
     if re.search("[\u0600-\u06ff]", a.q):
         die("search words are English (the libraries name things in English); the Arabic meaning goes in --meaning")
-    root = Path(a.root).expanduser() / "library-src"
+    root = reels_root() / "library-src"
     global CACHE
-    CACHE = Path(a.root).expanduser() / "cache" / "web"
+    CACHE = reels_root() / "cache" / "web"
     idx = root / "index.jsonl"
     cand_dir = out / "candidates"
     cand_dir.mkdir(parents=True, exist_ok=True)
@@ -690,10 +690,10 @@ def cmd_board(a):
     board of gates 3 and 4. The scenes' drawings come first, each as its whole 9:16 frame at a third of its size with the
     safe area; then the icons, one in currentColor in its need's colour from --inks, or rendered with none set."""
     from PIL import Image, ImageDraw, ImageFont
-    v = Path(a.video).expanduser()
-    picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(v.glob("vectors/*/pick.json"))]
+    d = Path(a.dir).expanduser()
+    picks = [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted(d.glob("*/pick.json"))]
     if not picks:
-        die("no pick.json under vectors/: pick first")
+        die(f"no pick.json in the folders of {d}: pick first")
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 18)
     except OSError:
@@ -722,7 +722,7 @@ def cmd_board(a):
         sheet.paste(bg, (x0, y0))
         dr.text((x0, y0 + cell - 14), f"{rec['need']}  {rec['source']}", fill="#F6C927", font=font)
         dr.text((x0, y0 + cell + 8), (rec.get("name") or rec.get("id", ""))[:30], fill="#FFFDF9", font=font)
-    out = Path(a.out).expanduser() if a.out else v / "vectors" / "board.png"
+    out = Path(a.out).expanduser() if a.out else d / "board.png"
     sheet.save(out)
     print(f"board: {out} ({len(picks)} picks)")
 
@@ -730,11 +730,11 @@ def cmd_board(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("fetch-libs"); p.add_argument("--root", default=str(reels_root())); p.add_argument("--only")
+    p = sub.add_parser("fetch-libs"); p.add_argument("--only")
     p.set_defaults(fn=cmd_fetch_libs)
-    p = sub.add_parser("index"); p.add_argument("--root", default=str(reels_root())); p.set_defaults(fn=cmd_index)
+    p = sub.add_parser("index"); p.set_defaults(fn=cmd_index)
     p = sub.add_parser("search")
-    p.add_argument("--root", default=str(reels_root())); p.add_argument("--out", required=True); p.add_argument("--need", required=True)
+    p.add_argument("--out", required=True); p.add_argument("--need", required=True)
     p.add_argument("--meaning", required=True); p.add_argument("--q", required=True); p.add_argument("--libs")
     p.add_argument("--local-only", action="store_true", help="leave the web out of this need")
     p.add_argument("--per-lib", type=int, default=4)
@@ -756,7 +756,7 @@ def main():
     p.add_argument("--from", dest="from_", type=int, help="the candidate number an edited icon started from")
     p.add_argument("--meaning", help="with --how drawn: what the drawing says in its scene")
     p.add_argument("--note", required=True); p.set_defaults(fn=cmd_add)
-    p = sub.add_parser("board"); p.add_argument("--video", required=True); p.add_argument("--out")
+    p = sub.add_parser("board"); p.add_argument("--dir", required=True, help="the folder of the needs' folders"); p.add_argument("--out")
     p.add_argument("--size", type=int, default=300); p.add_argument("--surface", default="#241A3A")
     p.add_argument("--surfaces", type=json.loads, help='JSON: {"N01": "#EFE6D8", ...} a surface per need')
     p.add_argument("--inks", type=json.loads, help='JSON: {"N05": "#2E6B5E", ...} a colour for a need drawn in currentColor')
