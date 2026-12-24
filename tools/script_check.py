@@ -28,10 +28,11 @@ FAIL (binding, exit code 1):
               the lengths come from Rafat's voice: tools/voice_check.py --scenes checks them)
   system      the scene file without the reel's visual system (rules/DESIGN.md §1): a filled «النظام المختار» line (the
               one visual system and why) and «الهوية» line (one identity for the whole reel)
-  visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت» or «التحول» line (rules/DESIGN.md §2 and §4);
+  visual      a scene card without a filled «كيف تساعد الصورة على فهم الصوت», «التحول» or «التكوين» line (rules/DESIGN.md §2–§4);
               the card's other lines are not checked
+  needs       an icon that no drawing of its scene carries: its row says «أيقونة في N<nn>» (rules/DESIGN.md §2)
   staging     a scene card without its staging table (| 1.6 | N02 | | «القلق» | pop |: time, enters, leaves, with which
-              word or moment, sound), a need or a line of the scene that never enters, a time outside the scene,
+              word or moment, sound), a drawing, a picture or a line of the scene that never enters, a time outside the scene,
               or everything entering in the first 0.5 s and staying, or a scene over 4 s where nothing leaves or turns before its
               end (rules/DESIGN.md §4)
 When a line shows is set by Rafat's timing file (rules/ARABIC-TEXT.md §5, tools/voice_check.py), not here. {word} marks the keyword and // a forced line break
@@ -251,7 +252,7 @@ ITEM = re.compile(r"\b(N\d{2,3}|L\d{2}-\d{2})\b")
 
 
 SYSTEM_FIELDS = ("النظام المختار", "الهوية")
-SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول")
+SCENE_FIELDS = ("كيف تساعد الصورة على فهم الصوت", "التحول", "التكوين")
 
 
 def field(text, label):
@@ -286,7 +287,12 @@ def stage_cards(text, scenes, F, report):
             F("staging", f"{sid}: no scene card (### {sid}: ...)")
             continue
         rows = [cells(r) for r in body.splitlines() if r.strip().startswith("|")]
-        needs = {c[0] for c in rows if re.fullmatch(r"N\d{2,3}", c[0])}
+        needs = {c[0]: c[1] for c in rows if re.fullmatch(r"N\d{2,3}", c[0]) and len(c) > 1}
+        icons = {n for n, kind in needs.items() if "أيقونة" in kind}
+        for n in sorted(icons):
+            if not set(ITEM.findall(needs[n])) & (set(needs) - icons):
+                F("needs", f"{sid}: {n} is an icon that no drawing carries; an icon is placed on a thing in the scene's drawing: "
+                           "«أيقونة في N<nn>» (rules/DESIGN.md §2)")
         moments = [c for c in rows if len(c) >= 3 and re.fullmatch(r"\d+(\.\d+)?", western(c[0]))]
         try:
             dur = float(western(dur))
@@ -294,7 +300,7 @@ def stage_cards(text, scenes, F, report):
             dur = 0.0
         for f in SCENE_FIELDS:
             if not filled(field(body, f)):
-                F("visual", f"{sid}: «{f}» is missing or empty (rules/DESIGN.md §2 and §4)")
+                F("visual", f"{sid}: «{f}» is missing or empty (rules/DESIGN.md §2–§4)")
         if not moments:
             F("staging", f"{sid}: no staging table (time | enters | leaves | with which word or moment | sound)")
             report.append(f"| {sid} | {len(needs)} | 0 | – | – |")
@@ -308,7 +314,7 @@ def stage_cards(text, scenes, F, report):
                 enters.setdefault(it, t)
             for it in ITEM.findall(c[2]) if len(c) > 2 else []:
                 leaves.setdefault(it, t)
-        for it in sorted(needs | set(lines)):
+        for it in sorted((set(needs) - icons) | set(lines)):
             if it not in enters:
                 F("staging", f"{sid}: {it} never enters in the staging table")
         late = any(t > 0.5 for t in enters.values())

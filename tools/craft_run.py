@@ -1,31 +1,36 @@
 #!/usr/bin/env python3
-"""Run one command line of VectorCraft, AniCraft or FilmCraft (a script of steps, or a single command) and answer in a few
-lines (WORKFLOW.md §3.2). The program's whole output goes to a results file, a proof file at the gate.
+"""Run one command line of VectorCraft or FilmCraft (a script of steps, or a single command) and answer in a few lines
+(WORKFLOW.md §3.2). The program's whole output goes to a results file, a proof file at the gate.
 
     python3 tools/craft_run.py [--show 2-9,14] <results file> -- <program> <its arguments>
+    python3 tools/craft_run.py --params <program> <word> ...      # the commands whose id holds a word, with their parameters
 
-    python3 tools/craft_run.py <video>/scenes/S03/scene-run.json -- anicraft-cli run --sample <video>/scenes/S03/scene.json
+    python3 tools/craft_run.py <video>/edit/reel-run.jsonl -- filmcraft-cli --save-as <video>/edit/reel.fcproj run <video>/edit/reel.jsonl
+    python3 tools/craft_run.py --params anicraft-cli camera.set element.set_
 
 Prints `ok` with the number of results, then whole, one a line:
 - the results --show names (the ids a script's first steps give), or the only result when there is one;
 - a result that carries warnings, a note, skipped, missing or unpainted items, named in brackets.
-FAIL (exit 1): the program failed, with its own message; or a step answered without an error but its output is not whole
-(AniCraft's left_out, FilmCraft's offlineMedia, or a file not imported: errors).
+FAIL (exit 1): the program failed, with its own message and the refused command's parameters; or a step answered without an
+error but its output is not whole (AniCraft's left_out, FilmCraft's offlineMedia, or a file not imported: errors).
 
-Results are numbered as the program numbers its steps: AniCraft from 1, VectorCraft from 0 (as in "$N.id"), FilmCraft by
-the line of the script. The program is looked for in ~/reels/tools/bin (REELS_ROOT), then in PATH. Standard library only.
+Results are numbered as the program numbers its steps: VectorCraft from 0 (as in "$N.id"), FilmCraft by the line of the
+script. Every run is written in the video's time.log, and a refused command in its learned.md (tools/record.py). The program
+is looked for where tools/install_tools.sh put it, then in PATH. Standard library only.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import os
+import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from frame import in_repo  # noqa: E402
+import record  # noqa: E402
+from frame import in_repo, reels_root  # noqa: E402
 from mcp_call import flagged, parsed, partial  # noqa: E402
 from tools_check import find  # noqa: E402
 
@@ -55,20 +60,53 @@ def numbers(spec: str) -> set[int]:
     return out
 
 
+def catalogue(exe: str) -> dict[str, str]:
+    """Every command of a program with its parameters, as its own `commands` prints them."""
+    flag = ["--json"] if "filmcraft" in exe else []
+    listed = parsed(subprocess.run([exe, "commands", *flag], capture_output=True, text=True, encoding="utf-8").stdout)
+    rows = listed if isinstance(listed, list) else next((v for v in (listed or {}).values() if isinstance(v, list)), [])
+    return {c["id"]: c["params"] if isinstance(c.get("params"), str) else json.dumps(c.get("params"), ensure_ascii=False) for c in rows}
+
+
+def refused(message: str, argv: list[str]) -> tuple[str, object]:
+    """The command a failed script stopped at and its parameters, from the program's message and the script itself."""
+    m = re.search(r"(?:step|line) (\d+)[ :(]+(\w+\.[\w.]+)", message)
+    if not m:
+        return "", {}
+    for a in argv:
+        f = Path(a)
+        if f.suffix == ".jsonl" and f.is_file():
+            steps = [parsed(ln) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            hits = [x for x in steps if isinstance(x, dict) and m.group(2) in (x.get("command"), x.get("id"))]
+            n = int(m.group(1))
+            at = next((steps[i] for i in (n, n - 1) if 0 <= i < len(steps) and steps[i] in hits), hits[0] if hits else {})
+            return m.group(2), at.get("params", {})
+    return m.group(2), {}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--show", type=numbers, default=set(), help="steps whose results to print, e.g. 2-9,14")
-    ap.add_argument("results", help="file for the program's whole output, in the video's folder")
+    ap.add_argument("--params", nargs="+", metavar=("PROGRAM", "WORD"), help="print the commands whose id holds a word")
+    ap.add_argument("results", nargs="?", help="file for the program's whole output, in the video's folder")
     ap.add_argument("command", nargs=argparse.REMAINDER, help="-- program and its arguments")
     a = ap.parse_args()
+    if a.params:
+        exe = find(a.params[0], reels_root())
+        if not exe:
+            sys.exit(f"FAIL {a.params[0]} not found (tools/install_tools.sh)")
+        hits = {k: v for k, v in catalogue(exe).items() if any(w.lower() in k.lower() for w in a.params[1:])}
+        print("\n".join(f"{k} {v}" for k, v in hits.items()) or "no command holds these words")
+        return 0 if hits else 1
     argv = a.command[1:] if a.command[:1] == ["--"] else a.command
-    log = Path(a.results).expanduser()
-    if not argv or in_repo(log):
+    log = Path(a.results or "").expanduser()
+    if not a.results or not argv or in_repo(log):
         ap.error("give the program after --" if not argv else "the results file belongs in the video's folder")
-    exe = find(argv[0], Path(os.environ.get("REELS_ROOT", "~/reels")).expanduser())
+    exe = find(argv[0], reels_root())
     if not exe:
         print(f"FAIL {argv[0]} not found (tools/install_tools.sh)", file=sys.stderr)
         return 1
+    began, video = time.time(), record.video_root(log)
     done = subprocess.run([exe, *argv[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(done.stdout, encoding="utf-8")
@@ -84,7 +122,22 @@ def main() -> int:
             head = ("FAIL " if gaps else "") + f"#{n}" + (f" {command}" if command else "") + (f" ({', '.join(flags)})" if flags else "")
             shown.append(f"{head}: " + ("; ".join(gaps) if gaps else json.dumps(r, ensure_ascii=False, separators=(",", ":"))))
     print(("FAIL" if bad else "ok") + f" {len(rows)} results -> {log}" + (f" (exit {done.returncode})" if done.returncode else ""))
-    print("\n".join(shown + [done.stderr.strip()]).strip())
+    message = done.stderr.strip() or next((str(r["error"]) for *_, r in rows if isinstance(r, dict) and r.get("error")), "")
+    program, where = Path(exe).name.removesuffix("-cli"), log.stem.removesuffix("-run")
+    if done.returncode:
+        command, params = refused(message, argv)
+        if not command:      # FilmCraft names the refused line in its output, not in its message
+            line, command = next(((n, c) for n, c, r in rows if isinstance(r, dict) and r.get("error")), (0, ""))
+            params = refused(f"line {line}: {command}", argv)[1] if command else {}
+        if command:
+            shown.append(f"{command} takes {catalogue(exe).get(command, 'nothing: there is no such command')}")
+            record.failed(video, program, command, params, message, where)
+    elif not bad:
+        script = next((Path(x) for x in argv if x.endswith(".jsonl") and Path(x).is_file()), None)
+        steps = [parsed(ln) for ln in script.read_text(encoding="utf-8").splitlines() if ln.strip()] if script else []
+        record.passed(video, program, where, [(x.get("command") or x.get("id"), x.get("params", {})) for x in steps if isinstance(x, dict)])
+    record.log_time(video, f"craft_run.py {where}: {program} {' '.join(x for x in argv[1:3] if not x.startswith(('-', '/')))}".rstrip(), began, not bad)
+    print("\n".join([*shown, done.stderr.strip()]).strip())
     return 1 if bad else 0
 
 

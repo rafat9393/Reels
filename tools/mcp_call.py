@@ -11,11 +11,11 @@ Standard library only, Linux or macOS (Unix socket).
     python3 mcp_call.py check --server "filmcraft-cli mcp"
 
     # a working session
-    python3 mcp_call.py start --name ani --dir <video>/tmp/mcp --log <video>/scenes/S03/anicraft-calls.jsonl \
-        --images <video>/scenes/S03/renders --server "anicraft-cli mcp --automation-read-root ... --automation-write-root ..."
-    python3 mcp_call.py call --name ani --dir <video>/tmp/mcp TOOL '{"key": "value"}'
-    python3 mcp_call.py tools --name ani --dir <video>/tmp/mcp
-    python3 mcp_call.py stop --name ani --dir <video>/tmp/mcp
+    python3 mcp_call.py start --name ani --log <video>/scenes/S03/anicraft-calls.jsonl --images <video>/scenes/S03/renders \
+        --server "anicraft-cli mcp --automation-read-root <video> --automation-write-root <video>/scenes/S03/renders"
+    python3 mcp_call.py call --name ani TOOL '{"key": "value"}'
+    python3 mcp_call.py tools --name ani
+    python3 mcp_call.py stop --name ani
 
     # an earlier answer, whole, from the call log by its entry number (the number after # in the call's first line)
     python3 mcp_call.py show --log <video>/scenes/S03/anicraft-calls.jsonl 12
@@ -27,6 +27,7 @@ What a call prints. Every answer is printed whole, never cut, and stays whole in
   value, key by key and number by number, and if it does not, the answer prints as the tool gave it.
 - an answer that carries warnings, a note, skipped, missing or unpainted items names them in its first line: (note).
 - an answer that is not JSON prints as the tool gave it.
+A call the tool refuses is written in the video's learned.md, and what the same command passes with next (tools/record.py).
 A call whose answer says its output is not whole (AniCraft's left_out, a frame "Not the whole frame", FilmCraft's
 offlineMedia) prints FAIL partial and exits 1, though the tool itself answered without an error.
 
@@ -47,6 +48,10 @@ import sys
 import threading
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record  # noqa: E402
+from frame import reels_root  # noqa: E402
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "reels-mcp-call", "version": "2"}
@@ -286,7 +291,7 @@ def entry_text(e: dict) -> str:
 
 
 def paths(a) -> tuple[Path, Path]:
-    d = Path(a.dir).expanduser().resolve()
+    d = Path(a.dir).expanduser().resolve() if a.dir else reels_root().resolve() / "tmp" / "mcp"
     return d / f"{a.name}.sock", d / f"{a.name}.json"
 
 
@@ -303,6 +308,17 @@ def serve(a) -> int:
     def write_log(entry: dict) -> None:
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    video, program = record.video_root(log), str(info.get("serverInfo", {}).get("name", "MCP"))
+
+    def learn(tool: str, args: dict, res: dict) -> None:
+        """A refused call and what it passes with next. A tool that runs a command is written down by that command."""
+        command = args.get("command") or args.get("id") if isinstance(args.get("params"), dict) else None
+        name, params = (str(command), args["params"]) if command else (tool, args)
+        if res["isError"]:
+            record.failed(video, program, name, params, res["text"], f"{log.parent.name} (MCP)")
+        else:
+            record.passed(video, program, f"{log.parent.name} (MCP)", [(name, params)], whole=False)
 
     state = {"n": last_number(log)}   # numbers go on across sessions on one log, so #N names one answer and one image
     write_log({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "start", "server": a.server, **info})
@@ -331,6 +347,7 @@ def serve(a) -> int:
                 entry = {"time": stamp, "event": "call", "n": state["n"], "tool": req["tool"],
                          "arguments": req.get("arguments") or {}, **res}
                 write_log(entry)
+                learn(req["tool"], req.get("arguments") or {}, res)
                 return {"ok": not res["isError"] and not res.get("partial"), **entry}
             except McpError as exc:
                 write_log({"time": stamp, "event": "protocol-error", "tool": req.get("tool"), "error": str(exc)})
@@ -387,7 +404,7 @@ def show(a) -> int:
 def ask(a, req: dict) -> dict:
     sock, _ = paths(a)
     if not sock.exists():
-        raise McpError(f"no session '{a.name}' in {a.dir}: run start first")
+        raise McpError(f"no session '{a.name}' in {sock.parent}: run start first")
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.connect(str(sock))
         s.sendall((json.dumps(req, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -405,7 +422,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--name", required=True, help="session name, e.g. ani, film")
-    common.add_argument("--dir", required=True, help="folder for the session socket, inside the video folder (tmp/mcp)")
+    common.add_argument("--dir", help="folder for the session's socket (default tmp/mcp under the tools' root)")
 
     c = sub.add_parser("check", help="start the server, initialize, list its tools, stop")
     c.add_argument("--server", required=True)

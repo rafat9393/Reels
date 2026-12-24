@@ -51,7 +51,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from frame import H, W, draw_safe, in_repo  # noqa: E402
+from frame import H, W, draw_safe, in_repo, reels_root  # noqa: E402
 
 LIBS = json.loads((HERE / "libraries.json").read_text(encoding="utf-8"))
 UA = "reels-vector-search/1.0 (open vector search)"
@@ -442,6 +442,8 @@ def local_candidate(source: str, data: bytes) -> bytes:
         # a white glyph on a black square: drop the square, draw the glyph in currentColor
         data = re.sub(rb'<path d="M0 0h512v512H0z"\s*/>', b"", data, count=1)
         data = re.sub(rb'fill="#fff(?:fff)?"', b'fill="currentColor"', data)
+    if not re.search(rb"""(?:fill|stroke)\s*[=:]\s*["']?\s*(?!none)[\w#]""", data):   # no colour anywhere: a glyph drawn black
+        data = re.sub(rb"<svg\b", b'<svg fill="currentColor"', data, count=1)
     return data
 
 
@@ -728,11 +730,11 @@ def cmd_board(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("fetch-libs"); p.add_argument("--root", default="~/reels"); p.add_argument("--only")
+    p = sub.add_parser("fetch-libs"); p.add_argument("--root", default=str(reels_root())); p.add_argument("--only")
     p.set_defaults(fn=cmd_fetch_libs)
-    p = sub.add_parser("index"); p.add_argument("--root", default="~/reels"); p.set_defaults(fn=cmd_index)
+    p = sub.add_parser("index"); p.add_argument("--root", default=str(reels_root())); p.set_defaults(fn=cmd_index)
     p = sub.add_parser("search")
-    p.add_argument("--root", default="~/reels"); p.add_argument("--out", required=True); p.add_argument("--need", required=True)
+    p.add_argument("--root", default=str(reels_root())); p.add_argument("--out", required=True); p.add_argument("--need", required=True)
     p.add_argument("--meaning", required=True); p.add_argument("--q", required=True); p.add_argument("--libs")
     p.add_argument("--local-only", action="store_true", help="leave the web out of this need")
     p.add_argument("--per-lib", type=int, default=4)

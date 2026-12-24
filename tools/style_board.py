@@ -12,19 +12,12 @@ position and size is written by the executor in the spec.
 The spec (JSON), paths relative to the spec's folder or absolute:
   {"topic": "...", "scene": "S01", "looks": [ four of:
      {"name": "short name", "idea": "the look in one line: mood, light, why it fits",
-      "background": {"top": "#..", "bottom": "#..", "angle": 0, "glow": "#..", "glow_at": [540, 900],
-                     "glow_radius": 780, "glow_strength": 0.6, "floor": 1470, "vignette": 0.2, "grain": 2.4,
-                     "particles": 30, "particle_colour": "#.."}            (tools/backgrounds.py layers)
-                  or {"image": "path.png"}  (any picture or AniCraft render, filled to 1080×1920)
-                  or {"colour": "#.."},
-      "elements": [{"svg": "../vectors/N01/chosen.svg"}  (a scene's drawing, whole on its artboard: no x, y or size),
-                   {"svg": "../vectors/N05/chosen.svg", "x": 540, "y": 900, "size": 240, "rotate": 0,
-                    "ink": "#.."  (colour for currentColor icons), "opacity": 1,
-                    "recolour": {"#old": "#new"}  (a drawing's own colours in this look; the winner's map is then applied
-                                     to the drawing itself in VectorCraft with recolor.apply),
-                    "crosses": "why"  (only for an element that leaves the safe area on purpose: atmosphere,
-                                     or a hero that bleeds off the frame while its meaningful part stays inside)}, ...],
-                   (a photo of a real subject goes in the same way, its PNG under "svg")
+      "elements": [{"svg": "../vectors/N01/chosen.svg",  (the scene's drawing, whole on its artboard with its own background, or
+                                     another version of it exported from VectorCraft for this look)
+                    "recolour": {"#old": "#new"}  (its own colours in this look; the winner's map is then applied to the
+                                     drawing itself in VectorCraft with recolor.apply)},
+                   {"svg": "../vectors/N05/chosen.png", "x": 540, "y": 900, "size": 240, "rotate": 0, "opacity": 1,
+                    "crosses": "why it leaves the safe area, if it does"}, ...],     (the photo of a real subject)
       "text": [{"png": "../text/v1/g1/L00-01.png", "x": 540, "y": 440}, ...],
       "ink": "#..", "accent": "#.."},
      ...]}
@@ -32,9 +25,9 @@ The spec (JSON), paths relative to the spec's folder or absolute:
 
 Writes look-1.png … look-4.png (full 1080×1920), board.png (the four side by side at 1/3, with the safe area, each
 look's name and its failures) and board.json. FAIL (exit 1): not four looks; two looks that are not genuinely
-different (palette overlap and layout correlation both at least 0.85); text under 4.5:1 on the background right under its letters; an element
-that carries meaning outside the safe area of rules/REELS-FORMAT.md §2. A failing look is
-redrawn or replaced, so the choice is made among four that can work. Needs Pillow, numpy and an SVG renderer.
+different (palette overlap and layout correlation both at least 0.85); text under 4.5:1 on what is right under its letters; a
+look that leaves part of the frame undrawn; a placed photo outside the safe area of rules/REELS-FORMAT.md §2. A failing look
+is redrawn or replaced, so the choice is made among four that can work. Needs Pillow, numpy and an SVG renderer.
 """
 from __future__ import annotations
 
@@ -47,9 +40,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import backgrounds  # noqa: E402
-from frame import CONTRAST, H, SAFE, W, draw_safe, in_repo, letters_mask, rgb  # noqa: E402
-from text_contrast import worst  # noqa: E402
+from frame import CONTRAST, H, SAFE, W, draw_safe, in_repo, letters_mask, rgb, worst  # noqa: E402
 from vectors import render_frame, render_svg  # noqa: E402
 
 
@@ -67,24 +58,13 @@ def fill(im: Image.Image) -> Image.Image:
 
 
 def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Image.Image, Image.Image, list]:
-    """(frame without text, frame with text, a mask under each text card's letters) for one look. Elements that
-    cross the safe area by more than 10% of their size, without a "crosses" reason, are added to `outside`; a drawing
+    """(frame without text, frame with text, a mask under each text card's letters) for one look. A frame not drawn whole, and
+    elements that cross the safe area by more than 10% of their size without a "crosses" reason, are added to `outside`; a drawing
     that fills the frame's width is the scene itself, and its meaning is judged against the safe area on the board."""
     if "frame" in look:
         fr = fill(Image.open(resolve(base, look["frame"])))
         return fr, fr, []
-    bg = look.get("background", {})
-    if "image" in bg:
-        fr = fill(Image.open(resolve(base, bg["image"])))
-    elif "colour" in bg:
-        fr = Image.new("RGBA", (W, H), bg["colour"])
-    else:
-        lay = backgrounds.layers(bg["top"], bg["bottom"], bg.get("angle", 0), bg.get("glow"),
-                                 tuple(bg.get("glow_at", (540, 960))), bg.get("glow_radius", 760),
-                                 bg.get("glow_strength", 0.5), bg.get("floor"), bg.get("vignette", 0.0),
-                                 bg.get("grain", 2.4), bg.get("particles", 0), bg.get("particle_colour"), 0.0,
-                                 bg.get("seed", 1))
-        fr = backgrounds.frame_of(lay)
+    fr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     for el in look.get("elements", []):
         if "size" not in el:   # the scene's own drawing: the artboard is the frame
             im = render_frame(resolve(base, el["svg"]), el.get("recolour"))
@@ -92,7 +72,7 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
                 im.putalpha(im.getchannel("A").point(lambda v, o=el["opacity"]: int(v * o)))
             fr.alpha_composite(im)
             continue
-        im = render_svg(resolve(base, el["svg"]), int(el["size"]), el.get("ink"), el.get("recolour"))
+        im = render_svg(resolve(base, el["svg"]), int(el["size"]), None, el.get("recolour"))
         if el.get("rotate"):
             im = im.rotate(el["rotate"], Image.BICUBIC, expand=True)
         if el.get("opacity", 1) < 1:
@@ -103,8 +83,12 @@ def draw_look(look: dict, base: Path, outside: list | None = None) -> tuple[Imag
         whole = x0 <= 0 and x0 + im.width >= W
         if outside is not None and not whole and len(str(el.get("crosses", "")).split()) < 3 and (
                 x0 < SAFE[0] - tol or y0 < SAFE[1] - tol or x0 + im.width > SAFE[2] + tol or y0 + im.height > SAFE[3] + tol):
-            outside.append(f"{Path(el['svg']).parent.name or el['svg']} spans x {x0}–{x0 + im.width}, y {y0}–{y0 + im.height}")
+            outside.append(f"{Path(el['svg']).parent.name or el['svg']} spans x {x0}–{x0 + im.width}, y {y0}–{y0 + im.height}, outside "
+                           "the safe area (or say in \"crosses\" why its meaning stays inside)")
     plain = fr.copy()
+    empty = sum(fr.getchannel("A").histogram()[:128]) / (W * H)
+    if outside is not None and empty > 0.001:
+        outside.append(f"{empty:.0%} of the frame is not drawn: a look is the scene's whole drawing with its background")
     boxes = []
     for tx in look.get("text", []):
         card = Image.open(resolve(base, tx["png"])).convert("RGBA")
@@ -146,7 +130,7 @@ def cmd_draw(a):
         full.convert("RGB").save(path)
         row = {"n": i, "name": look.get("name", f"look {i}"), "idea": look.get("idea", ""), "file": path.name, "fails": []}
         for o in outside:
-            row["fails"].append(f"outside the safe area: {o} (or say in \"crosses\" why its meaning stays inside)")
+            row["fails"].append(o)
         if boxes and look.get("ink") and look.get("accent"):
             for label in ("ink", "accent"):
                 c = min(worst(plain, None, rgb(look[label]), b)[0] for b in boxes)
@@ -178,7 +162,7 @@ def cmd_draw(a):
         im = Image.open(out / row["file"]).convert("RGB").resize((tw, th), Image.LANCZOS)
         draw_safe(im, colour="#9A93A6")
         board.paste(im, (x0, pad))
-        d.text((x0, pad + th + 8), f"{row['n']}  {row['name']}"[:34], fill="#F6C927", font=font)
+        d.text((x0, pad + th + 8), (row["name"] if row["name"].startswith(str(row["n"])) else f"{row['n']}  {row['name']}")[:34], fill="#F6C927", font=font)
         d.text((x0, pad + th + 34), ("FAIL: " + "; ".join(row["fails"]))[:40] if row["fails"] else "passes the guards",
                fill="#FF7A7A" if row["fails"] else "#8FD694", font=font)
     board.save(out / "board.png")

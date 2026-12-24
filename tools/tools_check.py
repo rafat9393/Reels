@@ -3,7 +3,7 @@
 
     python3 tools/tools_check.py                      # every tool
     python3 tools/tools_check.py --stage 06           # only the tools stage 06 needs
-    python3 tools/tools_check.py --root ~/reels       # where tools/install_tools.sh put them
+    python3 tools/tools_check.py --root ~/reels       # where tools/install_tools.sh put them (default: the root of this venv)
 
 Each check is a real call, never a guess: the three Craft MCP servers are started and answer initialize and tools/list
 through tools/mcp_call.py; Pillow shapes Arabic with libraqm; an SVG is rendered; each font matches its pinned sha256; the
@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -24,6 +23,9 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from frame import reels_root  # noqa: E402
+
 FONTS = {"Cairo[slnt,wght].ttf": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
          "ReadexPro[HEXP,wght].ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"}
 STAGES = {"01": ["python", "git"], "02": ["python", "ffmpeg"], "03": ["python", "svg", "pillow", "libraries", "git"],
@@ -134,7 +136,7 @@ def check(tool, root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", choices=sorted(STAGES))
-    ap.add_argument("--root", default=os.environ.get("REELS_ROOT", "~/reels"))
+    ap.add_argument("--root", default=str(reels_root()))
     a = ap.parse_args()
     root = Path(a.root).expanduser()
     tools = STAGES[a.stage] if a.stage else ORDER
