@@ -43,6 +43,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 N = 5                                   # shared run length that counts as copying
 TOKENS = ("t-display", "t-quote", "t-body", "t-label", "t-min")   # rules/ARABIC-TEXT.md §3: size only, no word cap
@@ -330,6 +333,11 @@ def main():
     ap.add_argument("--scenes")
     ap.add_argument("--out")
     a = ap.parse_args()
+    with record.timed(a.script, "script_check.py" + (" --scenes" if a.scenes else "")):
+        check(a)
+
+
+def check(a):
     paths = [Path(p) for p in (a.source, a.script, a.scenes, a.out) if p]
     if (REPO / "WORKFLOW.md").is_file() and any(p.resolve().is_relative_to(REPO) for p in paths):
         die("the summary, the script and the report stay outside the repository (WORKFLOW.md §2)")

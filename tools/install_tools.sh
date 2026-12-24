@@ -4,7 +4,8 @@
 #   bash tools/install_tools.sh            # install what is missing, then run tools_check.py
 #   bash tools/install_tools.sh --check    # install nothing; only report what is there
 #
-# Where: ${REELS_ROOT:-$HOME/reels}/tools, and the vector libraries in ${REELS_ROOT}/library-src. Never inside a video folder.
+# Where: the folder this repository was cloned into as tools/repo (REELS_ROOT overrides it; a clone elsewhere installs in
+# $HOME/reels): the programs in tools/, the vector libraries in library-src/. Never inside a video folder.
 # Needs network access. Linux x86_64 or aarch64 (the Gemini Task remote computer, or a Linux machine).
 #
 # Sources (official only, each checked before use):
@@ -16,10 +17,14 @@
 # A step that fails is reported as missing, and the stages that need that tool stop (WORKFLOW.md §3.1).
 set -u -o pipefail   # no -e: every step runs and reports; pipefail keeps a check's status through tee
 
-export REELS_ROOT="${REELS_ROOT:-$HOME/reels}"
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+case "$HERE" in
+  */tools/repo/tools) CLONED="${HERE%/tools/repo/tools}" ;;
+  *) CLONED="$HOME/reels" ;;
+esac
+export REELS_ROOT="${REELS_ROOT:-$CLONED}"
 ROOT="$REELS_ROOT"
 T="$ROOT/tools"
-HERE="$(cd "$(dirname "$0")" && pwd)"
 CHECK_ONLY=0
 [ "${1:-}" = "--check" ] && CHECK_ONLY=1
 

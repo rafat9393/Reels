@@ -51,7 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record  # noqa: E402
-from frame import reels_root  # noqa: E402
+from frame import find, reels_root  # noqa: E402
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "reels-mcp-call", "version": "2"}
@@ -71,7 +71,7 @@ class Session:
         self.lines: "queue.Queue[str | None]" = queue.Queue()
         err = open(stderr_path, "ab") if stderr_path else subprocess.DEVNULL
         try:
-            self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
+            self.proc = subprocess.Popen([find(argv[0]) or argv[0], *argv[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
         except OSError as exc:
             raise McpError(f"server did not start: {exc}") from exc
         threading.Thread(target=self._reader, daemon=True).start()
@@ -464,6 +464,7 @@ def main() -> int:
             return show(a)
         if a.cmd == "start":
             sock, meta = paths(a)
+            record.video_root(Path(a.log))
             sock.parent.mkdir(parents=True, exist_ok=True)
             if sock.exists():
                 try:
@@ -481,13 +482,16 @@ def main() -> int:
                     return 0
             argv = [sys.executable, os.path.abspath(__file__), "_serve"] + sys.argv[2:]
             errlog = open(sock.parent / f"{a.name}.serve.log", "ab")
-            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog, start_new_session=True)
+            behind = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog, start_new_session=True)
             for _ in range(int(a.timeout * 10)):
                 if meta.exists():
                     print("started: " + meta.read_text(encoding="utf-8"))
                     return 0
+                if behind.poll() is not None:
+                    break
                 time.sleep(0.1)
-            print(f"session did not start; see {sock.parent / (a.name + '.serve.log')}", file=sys.stderr)
+            said = Path(errlog.name).read_text(encoding="utf-8", errors="replace").strip().splitlines()
+            print(f"session did not start: {said[-1] if said else 'no message'}", file=sys.stderr)
             return 2
         if a.cmd == "call":
             args = json.loads(a.arguments)

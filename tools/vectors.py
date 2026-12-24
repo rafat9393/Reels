@@ -54,6 +54,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import record  # noqa: E402
 from frame import H, W, in_repo, reels_root  # noqa: E402
 
 LIBS = json.loads((HERE / "libraries.json").read_text(encoding="utf-8"))
@@ -851,7 +852,11 @@ def main():
     p.add_argument("--inks", type=json.loads, help='JSON: {"N05": "#2E6B5E", ...} a colour for a need drawn in currentColor')
     p.set_defaults(fn=cmd_board)
     a = ap.parse_args()
-    a.fn(a)
+    if a.cmd in ("fetch-libs", "index"):      # they work on no video
+        return a.fn(a)
+    folder = Path(getattr(a, "dir", None) or a.out)
+    with record.timed(folder, f"vectors.py {a.cmd} {folder.name}"):
+        a.fn(a)
 
 
 if __name__ == "__main__":

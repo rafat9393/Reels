@@ -36,10 +36,9 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frame import CONTRAST, FPS, H as FRAME_H, SAFE, W as FRAME_W, contrast, draw_safe, in_repo, rgb  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features  # noqa: E402
 from script_check import cells, script_section  # noqa: E402
 
 TYPE_MAX_S = 0.8   # rules/ARABIC-TEXT.md §6: a line is typed in 0.8 s at most, one frame at least per step

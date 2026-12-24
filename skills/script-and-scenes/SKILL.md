@@ -39,8 +39,8 @@ description: Write a new Arabic on-screen script for a vertical reel (60–90 se
 1. **خريطة الأفكار** (القالب §1)، ثم **الخطة** (§2)، ثم **الاسكربت** من الخريطة. كل سطر فكرة واحدة تُرى، والرقم مع ما يُقاس به، والمقارنة
    بطرفيها.
 2. **جدول الفحص** (القالب §4) في كل جولة للأسطر كلها، لأن إصلاح حد قد يكسر غيره. لا تُسلَّم مسودة فيها خانة فاشلة.
-3. **الفحص**: `python3 tools/script_check.py --source source/summary.txt --script script/script-v<k>.md --out script/check-v<k>.md` من مجلد
-   الفيديو، وإصلاح كل `FAIL`. جهد المنفذ للإنتاج: لا قائمة بمصدر كل سطر (رافت).
+3. **الفحص**: `python3 tools/script_check.py --source <video>/source/summary.txt --script <video>/script/script-v<k>.md
+   --out <video>/script/check-v<k>.md`، وإصلاح كل `FAIL`. جهد المنفذ للإنتاج: لا قائمة بمصدر كل سطر (رافت).
 
 ## 3. المشاهد (المرحلة 02) [ملزم]
 

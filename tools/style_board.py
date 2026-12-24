@@ -37,11 +37,11 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
-
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import record  # noqa: E402
 from frame import CONTRAST, H, W, draw_safe, in_repo, letters_mask, rgb, worst  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 from vectors import render_frame, render_svg  # noqa: E402
 
 
@@ -197,7 +197,8 @@ def main():
     p = sub.add_parser("pick"); p.add_argument("--board", required=True); p.add_argument("--choose", type=int, required=True)
     p.add_argument("--why", required=True); p.add_argument("--rejected", required=True); p.set_defaults(fn=cmd_pick)
     a = ap.parse_args()
-    a.fn(a)
+    with record.timed(getattr(a, "spec", None) or a.board, f"style_board.py {a.cmd}"):
+        a.fn(a)
 
 
 if __name__ == "__main__":

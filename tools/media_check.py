@@ -22,10 +22,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record  # noqa: E402
 from frame import FPS, H, W, draw_safe  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 from script_check import VIDEO_MAX, VIDEO_MIN  # noqa: E402
 
 # rules/DESIGN.md §7: failure thresholds, not targets. An event is a 120 px cell of the frame changing by over 4 levels; 90
@@ -200,7 +200,9 @@ def main():
     ap.add_argument("file")
     ap.add_argument("--timings", required=True, help="voice/timings.json: the scenes and the voice's lines")
     ap.add_argument("--out")
-    check(ap.parse_args())
+    a = ap.parse_args()
+    with record.timed(a.file, "media_check.py"):
+        check(a)
 
 
 if __name__ == "__main__":
