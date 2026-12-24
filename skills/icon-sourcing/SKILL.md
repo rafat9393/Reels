@@ -3,7 +3,7 @@ name: icon-sourcing
 description: Find, preview and pick the small icons that the reel's drawings carry, as one family, and the photo of a real subject where the text names one. Searches the open library whose style fits the reel's identity first, and others or the web only when nothing in it fits; judges the likely ones at their real size on the colour of what carries them; decides for each one whether it is used as it is, edited in VectorCraft, or drawn. Stage 03 of WORKFLOW.md; its preview and pick serve edited icons in stage 04 too.
 ---
 
-# الأيقونات والصور
+# الأيقونات والصور الحقيقية
 
 الأيقونة تفصيل على شيء في الرسم يحملها، وليست الرسم (`rules/DESIGN.md` §3). وأيقونات الريل عائلة واحدة، فتُبحث وتُرى معًا.
 
@@ -20,8 +20,8 @@ description: Find, preview and pick the small icons that the reel's drawings car
 python3 tools/vectors.py search <video>
 ```
 
-ابدأ بالمكتبة التي أسلوبها من هوية الريل، ولا تتسع إلى غيرها أو إلى الويب إلا إن لم يصلح منها شيء. بحث ثانٍ بكلمات أو مكتبة أخرى يزيد على القائمة نفسها. وترتيب النتائج يقيس
-مطابقة الاسم لا الجودة.
+`surface` من صورة الرسم الذي يحمل الأيقونة. وابدأ بالمكتبة التي أسلوبها من هوية الريل، ولا تتسع إلى غيرها أو إلى الويب إلا إن لم يصلح منها شيء. بحث ثانٍ بكلمات أو مكتبة
+أخرى يزيد على القائمة نفسها. وترتيب النتائج يقيس مطابقة الاسم لا الجودة.
 
 | الأسلوب | المكتبات |
 |---|---|
@@ -46,7 +46,7 @@ python3 tools/vectors.py preview <video>
 
 والأيقونة نفسها تُعاد برقمها حيث يقول المشهد المعنى نفسه.
 
-## 4. صورة لموضوع حقيقي
+## 4. الصورة الحقيقية
 
 شيء أو شخص أو مكان محدد يسمّيه النص. تُنزَّل المرشحات من Wikimedia Commons أو Openverse إلى `vectors/N05/candidates/`، وتُكتب في `icons.json` بصفحاتها بدل البحث:
 `"photos": {"a.jpg": "<الصفحة>"}`؛ ثم `search` و`preview` و`pick` كما في الأيقونات. وإن لم توجد صورة صالحة يعود المشهد إلى المرحلة 02 بتكوين آخر.
