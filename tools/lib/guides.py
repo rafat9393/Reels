@@ -102,11 +102,11 @@ def column(rows: list[Image.Image], gap: int = 10) -> Image.Image:
     return out
 
 
-def strays(drawing: Image.Image, image: Image.Image) -> Image.Image:
-    """Where the drawing is not as its image, but for a line's width along edges: white on black."""
+def strays(drawing: Image.Image, image: Image.Image, by: int = 55) -> Image.Image:
+    """Where the drawing is not as its image, by more than so many levels, but for a line's width along edges: white on black."""
     one, two = drawing.convert("RGB"), image.convert("RGB")
     off = ImageChops.difference(one, two).split()
-    return ImageChops.lighter(ImageChops.lighter(*off[:2]), off[2]).point(lambda v: 255 if v > 55 else 0).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(7))
+    return ImageChops.lighter(ImageChops.lighter(*off[:2]), off[2]).point(lambda v: 255 if v > by else 0).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(7))
 
 
 def worst(off: Image.Image, most: int = 4) -> list[tuple[int, int, int, int]]:

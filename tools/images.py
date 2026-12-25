@@ -121,10 +121,10 @@ def shapes(video: Path, a) -> int:
     from lib import guides, sheets
     from lib import shapes as flat
     from lib.frame import H, W, hexc
-    made, folder = [], video / "images" / "grid"
+    folder = video / "images" / "grid"
     folder.mkdir(exist_ok=True)
     for name in a.names:
-        found = flat.find(guides.fitted(guides.named(video, name)))
+        made, found = [], flat.find(guides.fitted(guides.named(video, name)))
         places, large = [region(x) for x in a.at or []] or flat.crowded(found), set()
         if places:
             tiles = []
@@ -140,8 +140,9 @@ def shapes(video: Path, a) -> int:
             made.insert(len(made) - bool(places), folder / f"{name}-shapes.png")
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(guides.named(video, name)), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(folder / f"{name}-shapes.png")
             middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
-            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle:\n" + "; ".join(f"{n} {hexc(c)} {middle(b)}" for n, (c, b) in enumerate(zip(found.colours, found.boxes), 1)))
-    sheets.together("the shapes", made)
+            shade = lambda n: "–".join(found.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in found.fades else hexc(found.colours[n])
+            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle:\n" + "; ".join(f"{n + 1} {shade(n)} {middle(b)}" for n, b in enumerate(found.boxes)))
+        sheets.together(f"the shapes of {name}", made)
     return 0
 
 

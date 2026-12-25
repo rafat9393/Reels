@@ -18,9 +18,10 @@ scenes are made on; what stops one drawing does not stop the others.
     "behind": {"6": "M… Z"}    shape 6 as it goes on where what is in front hides it, and ends
     "fill": {"6": {…}}         another fill, as paint.setFill takes it
   Pictures as exported, in the drawing's folder: look.png (the image, the drawing, pink where it is not as the image, and the two at
-  arm's length; under them the image and the drawing where they differ most, larger); rig/rig-sheet.png, every part alone, the
-  drawing without it, and the part turned about its pivot, pink where nothing is drawn; drawing.png at full size. A part of the
-  frame larger: tools/images.py grid --at.
+  arm's length; under them the image and the drawing where they differ most, larger); rig/rig-sheet.png, the drawing without each
+  part, and the part turned about its pivot, or in its colours on the drawing in grey where it has none, pink where nothing is drawn;
+  drawing.png at full size. A drawing's line "open together" names what is not as it was when it last passed: look.png, and parts.png,
+  the pictures of rig-sheet.png that changed. A part of the frame larger: tools/images.py grid --at.
   FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a part with a
   shape that the image does not have, or that another part takes whole too; a step or parameter VectorCraft does not have; text, a
   raster image or a filter in the drawing; whatever AniCraft draws otherwise than VectorCraft, both side by side in arrived.png; two
@@ -161,7 +162,7 @@ def as_animated(folder: Path) -> str:
     return f"AniCraft draws it otherwise, at x {box[0]}–{box[2]}, y {box[1]}–{box[3]} ({share:.1%} of the frame), as in {folder / 'arrived.png'}{lost}" if share > SAME else ""
 
 
-def draw_one(folder: Path, frames: dict) -> None:
+def draw_one(folder: Path, frames: dict, parts: list) -> None:
     """A drawing's pictures beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that
     fails is still drawn, so that it can be looked at, and does not become drawing.svg."""
     from lib import guides, rig, svg
@@ -181,9 +182,10 @@ def draw_one(folder: Path, frames: dict) -> None:
         if not (whole := folder / "edit" / f"{image.stem}.png").is_file():      # under the image's name, from where the image stands
             (svg.frame(out, {k: view[k] for k in ("scene", "without") if k in view}) if view else im).save(whole)
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
-    ok, report = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
-    if not ok:
-        raise paths.Fail(report)
+    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
+    parts += tiles
+    if fails:
+        raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
     (folder / "views.json").write_text(json.dumps(scenes, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -206,21 +208,34 @@ def draw(video: Path, a) -> int:
         raise paths.Fail("no script " + ", ".join(str(whole / name / "edit" / f"{name}.jsonl") for name in gone))
     if not asked:
         raise paths.Fail("no script is newer than its drawing; name the drawings to build again")
-    frames, failed = {}, 0
+    import numpy as np
+    from PIL import Image
+    from lib import guides, sheets
+    failed = 0
     for name in asked:
+        frames, parts, folder, passed = {}, [], whole / name, True
         try:
-            draw_one(whole / name, frames)
+            draw_one(folder, frames, parts)
             print(f"{name}: PASS", flush=True)
         except paths.Fail as e:
             print(f"FAIL {name}: {e}", flush=True)
-            failed = 1
-    from lib.sheets import together
-    seen = []
-    for name in asked:
-        if mine := {k: v for k, v in frames.items() if k.split()[0] == name}:
-            seen += [*look(mine, whole / name / "look.png"), *sorted((whole / name / "rig").glob("rig-sheet*.png"))]
-    if seen:
-        together("each drawing beside its image, and its parts", seen)
+            passed, failed = False, 1
+        # each picture as it was when the drawing last passed: one that has not changed is not opened again
+        kept, was, now = folder / "edit" / "seen.npz", {}, {}
+        if kept.is_file():
+            with np.load(kept) as file:
+                was = dict(file)
+
+        def changed(key: str, im: Image.Image) -> bool:
+            now[key] = np.asarray(im.convert("RGB"))
+            return key not in was or was[key].shape != now[key].shape or bool(guides.strays(im, Image.fromarray(was[key]), 12).getbbox())
+        seen = [f for f in (look(frames, folder / "look.png") if frames else []) if changed(f.name, Image.open(f))]
+        if new := [t for t in parts if changed(t.name, t.picture)]:
+            seen += sheets.pages(new, folder / "parts.png", cols=6, per=18)
+        if passed:
+            np.savez_compressed(kept, **now)
+        if seen:
+            sheets.together(f"{name} beside its image, and its parts", seen)
     return failed
 
 

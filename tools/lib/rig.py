@@ -238,30 +238,33 @@ def unmarked(root: ET.Element) -> ET.Element:
     return out
 
 
-def poses(rig: Rig, out: Path) -> None:
-    """Of every part: what it holds, alone; the drawing without it; and the part turned each way about its drawn pivot. Each as near
-    as shows the whole part. Where nothing is drawn, the ground shows."""
+def poses(rig: Rig) -> list[sheets.Tile]:
+    """The drawing without each part, and the part turned each way about its drawn pivot, or, where it turns about none, what it holds
+    in its colours on the drawing in grey. Each as near as shows the whole part. Where nothing is drawn, the ground shows."""
     from PIL import Image, ImageDraw
-    cell, (x0, y0, w, _), tiles, mark, whole = 320, rig.size, [], "#E84A7F", unmarked(rig.root)
+    cell, (x0, y0, w, h), tiles, mark, whole = 320, rig.size, [], "#E84A7F", unmarked(rig.root)
 
-    def shown(root, name, turned=None):
-        im = Image.new("RGBA", alone.size, mark)
-        im.alpha_composite(svg.draw(ET.tostring(root), im.width))
-        im = im.crop(near).resize((cell, round(cell * im.height / im.width)), Image.LANCZOS)
+    def shown(root, name, turned=None, under=None):
+        im = under or Image.new("RGBA", (wide, round(wide * h / w)), mark)
+        im.alpha_composite(svg.draw(ET.tostring(root), wide).resize(im.size))
+        im = im.crop(near).resize((cell, round(cell * h / w)), Image.LANCZOS)
         if turned:
-            x, y = (((v - o) / w * alone.width - n) / (near[2] - near[0]) * cell for v, o, n in zip(turned.pivot, (x0, y0), near))
+            x, y = (((v - o) / w * wide - n) / (near[2] - near[0]) * cell for v, o, n in zip(turned.pivot, (x0, y0), near))
             ImageDraw.Draw(im).line([x - 8, y, x + 8, y], fill=mark, width=2)
             ImageDraw.Draw(im).line([x, y - 8, x, y + 8], fill=mark, width=2)
         tiles.append(sheets.Tile(im, name))
     for part in rig.parts:
         held = only(whole, part.name)
         alone = svg.draw(ET.tostring(held), 2 * cell)
-        box = alone.getchannel("A").getbbox() or (0, 0, *alone.size)
-        wide = min(max(box[2] - box[0], (box[3] - box[1]) * alone.width / alone.height, 0.4 * alone.width) * 1.15, alone.width)
-        tall = wide * alone.height / alone.width
-        left, top = (min(max((a + b - size) / 2, 0), all_ - size) for a, b, size, all_ in ((box[0], box[2], wide, alone.width), (box[1], box[3], tall, alone.height)))
-        near = tuple(map(round, (left, top, left + wide, top + tall)))
-        shown(held, f"{part.name} alone")
+        box = [v / alone.width for v in alone.getchannel("A").getbbox() or (0, 0, *alone.size)]      # in widths of the drawing
+        near = min(max(box[2] - box[0], (box[3] - box[1]) * w / h, 0.2) * 1.15, 1)
+        wide = round(cell / near) + 1
+        left, top = (min(max((a + b - size) / 2, 0), all_ - size) for a, b, size, all_ in ((box[0], box[2], near, 1), (box[1], box[3], near * h / w, h / w)))
+        near = tuple(round(v * wide) for v in (left, top, left + near, top + near * h / w))
+        if not part.drawn:
+            grey = svg.draw(ET.tostring(whole), wide).resize((wide, round(wide * h / w)))
+            grey = Image.alpha_composite(Image.new("RGBA", grey.size, "white"), grey).convert("L").point(lambda v: 150 + v * 2 // 5).convert("RGBA")
+            shown(held, f"{part.name} alone", under=grey)
         for turn in (None, *((-ANGLE, ANGLE) if part.drawn else ())):
             posed = copy.deepcopy(whole)
             above, el = next((a, e) for a in posed.iter() for e in a if id_of(e) == f"part-{part.name}")
@@ -270,7 +273,7 @@ def poses(rig: Rig, out: Path) -> None:
             else:
                 el.set("transform", f"rotate({turn} {part.pivot[0]} {part.pivot[1]}) " + (el.get("transform") or ""))
             shown(posed, f"{part.name} {turn:+g}°" if turn else f"without {part.name}", part if turn else None)
-    sheets.pages(tiles, out, cols=6, per=18)
+    return tiles
 
 
 def only(root: ET.Element, wanted: str | None) -> ET.Element:
@@ -308,19 +311,20 @@ def split(rig: Rig, folder: Path) -> None:
                                                    "static": "static.svg" if static else None}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def check(file: Path, out: Path, shared: list[set[str]], outside: set[str]) -> tuple[bool, str]:
-    """Checks a drawing, and one with parts it also draws part by part and, when nothing fails, splits. Answers whether it passed,
-    and what fails; the whole report is kept in report.txt beside the split."""
+def check(file: Path, out: Path, shared: list[set[str]], outside: set[str]) -> tuple[list[str], list[sheets.Tile]]:
+    """Checks a drawing, and one with parts it also draws part by part and, when nothing fails, splits. Answers what fails, and the
+    pictures of its parts; the whole report is kept in report.txt beside the split."""
     shutil.rmtree(out, ignore_errors=True)      # an earlier split never outlives a failed check
     rig = read(file, shared, outside)
     if not rig.parts:
-        return not rig.fails, "\n".join(f"FAIL {f}" for f in rig.fails)
+        return rig.fails, []
     out.mkdir(parents=True)
-    poses(rig, out / "rig-sheet.png")
+    tiles = poses(rig)
+    sheets.pages(tiles, out / "rig-sheet.png", cols=6, per=18)
     if not rig.fails:
         split(rig, out / "anicraft")
     report = "\n".join([f"{file.stem}: artboard {rig.size[2]:g}×{rig.size[3]:g}, {len(rig.parts)} parts",
                         *(f"  {p.name:<16} follows {p.parent or '-':<12} pivot {p.pivot[0]:g},{p.pivot[1]:g}" + ("" if p.drawn else "  (its centre)") for p in rig.parts),
                         *rig.notes, *(f"FAIL {f}" for f in rig.fails), f"Result: {'FAIL' if rig.fails else 'PASS'} ({len(rig.fails)} fail)"])
     (out / "report.txt").write_text(report + "\n", encoding="utf-8")
-    return not rig.fails, "\n".join(f"FAIL {f}" for f in rig.fails)
+    return rig.fails, tiles
