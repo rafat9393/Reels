@@ -4,8 +4,6 @@ from __future__ import annotations
 import io
 import json
 import re
-import shutil
-import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -57,18 +55,8 @@ def focused(data: bytes) -> bytes:
 def draw(data: bytes, width: int) -> Image.Image:
     """An SVG as an RGBA picture of this width."""
     data = re.sub(rb'<\w+\b[^>]*\bid="pivot-[^>]*?/>', b"", data)      # a drawing's pivot circles are marks, never part of the picture
-    try:
-        import cairosvg
-        png = cairosvg.svg2png(bytestring=data, output_width=width)
-    except ImportError:
-        exe = shutil.which("rsvg-convert")
-        if not exe:
-            raise Fail("no SVG renderer: cairosvg is not in the tools' Python (tools/install_tools.sh)") from None
-        ran = subprocess.run([exe, "-w", str(width), "-f", "png"], input=data, capture_output=True)
-        if ran.returncode:
-            raise Fail(f"rsvg-convert: {ran.stderr.decode(errors='replace').strip()[-300:]}") from None
-        png = ran.stdout
-    return Image.open(io.BytesIO(png)).convert("RGBA")
+    import cairosvg
+    return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=data, output_width=width))).convert("RGBA")
 
 
 def trimmed(file: Path, px: int, ink: str | None = None) -> Image.Image:

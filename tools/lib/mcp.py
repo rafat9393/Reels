@@ -27,8 +27,7 @@ class Session:
         except OSError as e:
             raise Fail(f"{argv[0]} did not start: {e}") from e
         threading.Thread(target=self._reader, daemon=True).start()
-        self.info = self.request("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
-                                                "clientInfo": {"name": "reels", "version": "3"}}).get("serverInfo", {})
+        self.request("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "reels", "version": "3"}})
         self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def _reader(self) -> None:

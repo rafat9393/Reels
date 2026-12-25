@@ -58,16 +58,16 @@
 
 ## 3. المراحل
 
-| # | المرحلة وبطاقتها | ما تخرجه | ما يعتمده «التالي» |
-|---|---|---|---|
-| 01 | الاسكربت: `stages/01-script/` | `script/script-v<k>.md` | الاسكربت، ومعه يُطلب التعليق الصوتي وتوقيتاته |
-| 02 | المشاهد وصورها: `stages/02-scenes/` | `voice/timings.json`، و`script/scenes-v<k>.md`، و`images/` | نمط الريل من أربعة، والمشاهد وصورها وحاجاتها |
-| 03 | الأيقونات: `stages/03-icons/` | أيقونة كل حاجة في `vectors/` | الأيقونات. وتُتخطى المرحلة إن لم يكن في الحاجات أيقونة ولا صورة حقيقية |
-| 04 | الرسم في VectorCraft: `stages/04-drawing/` | رسم فوق كل صورة في `vectors/`، بأجزائه | الرسوم |
-| 05 | بطاقات النص على الرسوم: `stages/05-text/` | `text/` | بطاقات النص |
-| 06 | المشهد النموذج في AniCraft: `stages/06-first-scene/` | مشهد في `scenes/`، و`scenes/model.md` | المشهد نموذجًا للريل |
-| 07 | بقية المشاهد: `stages/07-scenes/` | المشاهد كلها، و`renders/preview-v<k>.mp4` | حركة المشاهد |
-| 08 | التجميع في FilmCraft: `stages/08-filmcraft/` | `renders/reel-v<k>.mp4`، و`publish/package-v<k>.md` | الريل وحزمته. والنشر لرافت وحده |
+| # | المرحلة وبطاقتها | ما تخرجه |
+|---|---|---|
+| 01 | الاسكربت: `stages/01-script/` | `script/script-v<k>.md` |
+| 02 | المشاهد وصورها: `stages/02-scenes/` | `voice/timings.json`، و`script/scenes-v<k>.md`، و`images/` |
+| 03 | الأيقونات: `stages/03-icons/` | أيقونة كل حاجة في `vectors/`. تُتخطى المرحلة إن لم يكن في الحاجات أيقونة ولا صورة حقيقية |
+| 04 | الرسم في VectorCraft: `stages/04-drawing/` | رسم فوق كل صورة في `vectors/`، بأجزائه |
+| 05 | بطاقات النص على الرسوم: `stages/05-text/` | `text/` |
+| 06 | المشهد النموذج في AniCraft: `stages/06-first-scene/` | مشهد في `scenes/`، و`scenes/model.md` |
+| 07 | بقية المشاهد: `stages/07-scenes/` | المشاهد كلها، و`renders/preview-v<k>.mp4` |
+| 08 | التجميع في FilmCraft: `stages/08-filmcraft/` | `renders/reel-v<k>.mp4`، و`publish/package-v<k>.md` |
 
 كل مرحلة تمضي هكذا:
 

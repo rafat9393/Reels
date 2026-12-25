@@ -1,5 +1,5 @@
 {
-  "_note": "Open icon libraries searched by tools/vectors.py. Local libraries are fetched once (git, sparse, pinned commit) into <root>/library-src/<name>. Online sources are used only when the executor's network reaches them.",
+  "_note": "The open icon libraries that tools/vectors.py searches, each fetched once (git, sparse, at its pinned commit) into <root>/library-src/<name>.",
   "local": {
     "fluent-emoji": {
       "repo": "https://github.com/microsoft/fluentui-emoji",
@@ -63,21 +63,6 @@
       "kind": "colour and black line emoji, plus extra icons for ideas the Unicode set lacks",
       "styles": ["color", "black"],
       "sparse": ["/data/openmoji.json", "/color/svg/*.svg", "/black/svg/*.svg"]
-    }
-  },
-  "online": {
-    "iconify": {
-      "search": "https://api.iconify.design/search",
-      "collections": "https://api.iconify.design/collections",
-      "kind": "icon sets from many authors"
-    },
-    "openverse": {
-      "search": "https://api.openverse.org/v1/images/",
-      "kind": "openly shared illustrations; SVG results only"
-    },
-    "wikimedia": {
-      "api": "https://commons.wikimedia.org/w/api.php",
-      "kind": "Wikimedia Commons drawings (SVG)"
     }
   }
 }
