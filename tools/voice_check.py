@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Take in Rafat's voice-over and its timing file, both as he sent them to <video>/voice/, and work out when each line and each
-scene starts and ends (stage 02).
+"""Take in Rafat's voice-over and its timing file, both as he sent them to <video>/voice/, and work out when each line starts and
+ends (stage 02).
 
-  python3 tools/voice_check.py <video>                # the lines' times, before the scenes are written
-  python3 tools/voice_check.py <video> --scenes       # and each scene's length, frames, and its lines' times from its own start
+  python3 tools/voice_check.py <video>
 
   --audio, --timings   which files of voice/ to read, when it holds more than one of a kind
 
@@ -11,16 +10,13 @@ The timing file: SRT or WebVTT; or a CSV, TSV or markdown table with a header, h
 hh:mm:ss.ms) and a line id or the text (id/المعرف، start/البداية، end/النهاية، text/النص). A cue that starts with a line id
 (L01-02) is matched by it; otherwise the cues follow the script, one a line, each checked by the words it shares with its line.
 
-A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end
-of the audio). The voice is never cut, stretched or re-timed.
+The voice is never cut, stretched or re-timed.
 
-Writes voice/timings.json when everything passes (lines, and scenes with their start, length and frames at 30 fps, which meet with
-no gap and no overlap), and voice/voice-check.txt.
+Writes voice/timings.json when everything passes, to which script_check.py --scenes adds the scenes, and voice/voice-check.txt.
 
 FAIL (exit 1; there is no timings.json then): a line with no cue, or cues without ids that are not as many as the lines; a cue
 that shares under a third of its line's words; a cue that ends before it starts, comes out of order, overlaps the next by over
-0.1 s, or ends after the audio; a voice outside 60–90 s; with --scenes, a scene whose seconds in the scene table are over 0.05 s
-off its length in the voice.
+0.1 s, or ends after the audio; a voice outside 60–90 s.
 """
 from __future__ import annotations
 
@@ -32,9 +28,9 @@ from collections import Counter
 from pathlib import Path
 
 from lib import paths, record
-from lib.frame import FPS, SECONDS
+from lib.frame import SECONDS
 from lib.media import duration
-from lib.script import LINE, Scenes, Script, cells, shown, words
+from lib.script import LINE, Script, cells, shown, words
 
 AUDIO = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".aif", ".aiff")
 TIMINGS = (".srt", ".vtt", ".csv", ".tsv", ".md", ".txt")
@@ -152,23 +148,6 @@ def in_order(timed: dict[str, dict], script: Script, fails: list[str]) -> None:
             fails.append(f"{b} starts {x['end'] - y['start']:.2f} s before {a} ends")
 
 
-def scene_times(scenes: Scenes, timed: dict[str, dict], length: float, fails: list[str]) -> dict[str, dict]:
-    """Each scene from its first line to the next scene's, against its seconds in the scene table."""
-    known = [(s, [x for x in s.lines or [] if x in timed]) for s in scenes.rows]
-    if any(not lines for _, lines in known) or not known:
-        fails.append(f"a scene with no timed line in {scenes.path.name}: {', '.join(s.id for s, lines in known if not lines) or 'there are no scenes'}")
-    known = [(s, lines, min(timed[x]["start"] for x in lines) if k else 0.0) for k, (s, lines) in enumerate(x for x in known if x[1])]
-    out = {}
-    for k, (s, lines, start) in enumerate(known):
-        end = known[k + 1][2] if k + 1 < len(known) else length
-        first = round(start * FPS)
-        out[s.id] = {"start": round(start, 3), "end": round(end, 3), "length": round(end - start, 3), "start_frame": first,
-                     "frames": round(end * FPS) - first, "lines": lines}
-        if s.seconds is None or abs(s.seconds - (end - start)) > 0.05:
-            fails.append(f"{s.id}: the scene table says {s.declared or 'nothing'}, the voice gives {end - start:.2f} s: write the voice's length")
-    return out
-
-
 def check(video: Path, a) -> int:
     folder, fails = video / "voice", []
     script = Script(paths.newest(video / "script", "script"))
@@ -184,14 +163,7 @@ def check(video: Path, a) -> int:
     report = [f"{audio.name}: {length:.2f} s; {len(cues)} timed cues for {len(script.order)} lines, the last ends at {end:.2f} s", ""]
     data = {"audio": {"file": str(audio.relative_to(video)) if audio.is_relative_to(video) else str(audio), "length": round(length, 3)},
             "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in timed.items()}}
-    said = lambda lid, start: f"{lid} {timed[lid]['start'] - start:.2f}–{timed[lid]['end'] - start:.2f}"
-    if a.scenes and timed:
-        data["scenes"] = scene_times(Scenes(paths.newest(video / "script", "scenes"), script.order), timed, length, fails)
-        report += ["| scene | start | length (s) | frames | its lines, from its own start |", "|---|---|---|---|---|"]
-        report += [f"| {sid} | {s['start']:.2f} | {s['length']:.2f} | {s['frames']} | {', '.join(said(x, s['start']) for x in s['lines'])} |"
-                   for sid, s in data["scenes"].items()]
-    else:
-        report += [said(lid, 0.0) for lid in timed]
+    report += [f"{lid} {c['start']:.2f}–{c['end']:.2f}: {shown(script.lines[lid].text)}" for lid, c in timed.items()]
     out = folder / "timings.json"
     out.unlink(missing_ok=True)      # times that do not pass never serve a later stage
     if not fails:
@@ -205,12 +177,11 @@ def check(video: Path, a) -> int:
 def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video")
-    ap.add_argument("--scenes", action="store_true", help="the scenes' times too, against the scene table")
     ap.add_argument("--audio")
     ap.add_argument("--timings")
     a = ap.parse_args()
     video = paths.video(a.video)
-    return record.timed(video, "voice_check.py" + (" --scenes" if a.scenes else ""), check, video, a)
+    return record.timed(video, "voice_check.py", check, video, a)
 
 
 if __name__ == "__main__":

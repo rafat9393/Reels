@@ -1,11 +1,11 @@
 ---
 name: anicraft-animation
-description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, each from a short script that says what is on the stage, when it enters and how it moves; one command gathers what scenes are built from, another builds them, checks them and shows their moments, and another exports their frames and a preview with the voice. Holds what was proven by running AniCraft 0.3.0. Stages 05 and 06 of WORKFLOW.md, and whenever a scene's motion is changed later.
+description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, each from a short script that says what is on the stage, when it enters and how it moves; one command gathers what scenes are built from and begins their scripts from their cards, another builds them, checks them and shows their moments, and another exports their frames and a preview with the voice. Holds what was proven by running AniCraft 0.3.0. Stages 04 and 05 of WORKFLOW.md, and whenever a scene's motion is changed later.
 ---
 
 # تحريك المشاهد في AniCraft
 
-ما يتحرك ولماذا: بطاقة المشهد و`rules/DESIGN.md` §4. وهنا كيف يُبنى. صيغة السكربت كلها في `python3 tools/scene.py --help`، وتُقرأ قبل أول مشهد. وكل أمر هنا يأخذ مشهدًا أو عدة مشاهد بترتيب الريل.
+ما يتحرك ولماذا: بطاقة المشهد و`rules/DESIGN.md` §4. وهنا كيف يُبنى. صيغة السكربت كلها في `python3 tools/scene.py --help`. وكل أمر هنا يأخذ مشهدًا أو عدة مشاهد بترتيب الريل.
 
 ## 1. اجمع وخطّط
 
@@ -13,12 +13,12 @@ description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, eac
 python3 tools/scene.py brief <video> S03 S04
 ```
 
-رد واحد: الهوية، و`scenes/model.md`، و`learned.md`، ثم لكل مشهد بطاقته، وأسطره بأزمنتها، ورسومه بأجزائها وصورها، وكيف انتهى ما قبله. تُفتح صورة كل رسم وآخر إطار من المشهد السابق، ثم تُكتب
-الخطة في `notes.md`.
+لكل مشهد بطاقته، وهي خطته، وأسطره بأزمنتها، ورسومه بأجزائها وصورها، وكيف انتهى ما قبله. ويبدأ الأمر سكربت المشهد من بطاقته: ما يكمله، ودخول كل رسم وجزء في زمنه، وأسطر النص.
+والمشهد النموذج يأتي بذلك كله مع فتح مرحلته.
 
 ## 2. السكربت
 
-`scenes/S03/scene.jsonl` يُكتب كاملًا مرة واحدة من الخطة، ثم يُصلح بتعديل أسطره:
+في `scenes/S03/scene.jsonl` تُضاف الحركة والخروج كلها مرة واحدة تحت ما بدأه الأمر، وكل سطر فيه للمنفذ يغيّره:
 
 - **الرسم يدخل كما رُسم**: `{"add": "N03"}` يضع خلفيته وأجزاءه كلها في أماكنها، ولا خلفية أخرى تحته.
 - **المشهد الباقي في مكان ما قبله يكمله**: `{"continue": "S02"}`.

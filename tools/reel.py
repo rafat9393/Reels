@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
-"""The reel in FilmCraft, from its scenes, the voice and the executor's script to the checked file (stage 07).
+"""The reel in FilmCraft, from its scenes, the voice and the executor's script to the checked file (stage 06).
 
   python3 tools/reel.py <video> [--look 12.4,30]         # builds edit/reel.fcproj, checks and saves it
   python3 tools/reel.py <video> --version 1              # the same, then exports renders/reel-v1.mp4 and checks the file
 
 It lays what voice/timings.json already settles: a 1080×1920 sequence at 30 fps with every scene's frames on V1 at its own time, and
-the voice on A1 from 0, whole. Then it runs edit/reel.jsonl, the executor's: transitions, grain, music on A2, sounds on A3 and A4,
-levels. One FilmCraft command a line (python3 tools/commands.py filmcraft <word>; # starts a comment):
+the voice on A1 from 0, whole; and from A3 on every sound of edit/sfx, whose name is its scene and its second in it: S02-1.6.wav.
+Then it runs edit/reel.jsonl, the executor's: music on A2, levels, transitions, grain, and any sound that has no such name. One
+FilmCraft command a line (python3 tools/commands.py filmcraft <word>; # starts a comment):
 
   {"id": "file.import", "params": {"paths": ["edit/music/bed.wav"]}, "as": "bed"}
   {"id": "timeline.place", "params": {"item": "@bed", "track": "A2", "frame": 0, "duration": {"frame": 2590}}, "as": "music"}
   {"id": "effects.setParam", "params": {"clip": "@scenes", "effect": "noise", "param": "amount", "value": 3}}
 
 "as" names what a line makes (a list of names for an import of several files), and "@name" is its id in any later line. "@S01" is the
-clip of a scene, "@scenes" all of them, and "@voice" the voice's; a line whose "clip" is several runs once for each. A file's path is
-absolute, or starts from the video's folder.
+clip of a scene, "@scenes" all of them, "@voice" the voice's, "@S02-1.6" a sound's and "@sounds" all of theirs; a line whose "clip" is
+several runs once for each. A file's path is absolute, or starts from the video's folder.
 
 It prints every line to correct before it starts FilmCraft, and stops at the first command FilmCraft refuses, with its message and the
 command's own parameters. Before anything is exported it FAILs (exit 1):
 - a scene that changed since its frames were exported (scene.py export);
 - scenes that do not stand on V1 in the voice's order, each at its own frame and length; a voice that is moved, cut or changed in
   speed; anything that runs past the last scene;
-- a file FilmCraft could not import, or a clip whose media is missing.
+- a file FilmCraft could not import, or a clip whose media is missing;
+- with --version, a moment whose card gives it a sound, and no sound of its scene within half a second of it.
 The exported file FAILs on its size, rate, length, codecs, colour tag, −14 LUFS ±1 and a true peak over −1 dBTP; its numbers are in
 renders/qa/video-check.txt, and a frame every 5 s with the safe area over it in renders/qa/contact.png.
 --look draws the frames at these seconds into edit/renders. Every step and its answer is in edit/reel-run.jsonl.
@@ -30,12 +32,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from lib import paths, record
 
 LONGEST = 3 * 3600      # s: an export on a machine with no graphics card
+NAMED = re.compile(r"(S\d{2,3})-(\d+(?:\.\d+)?)")
 PRESET = "YouTube Shorts 1080×1920"
 # The preset levels the reel to −14 LUFS under a peak of −1 dBTP, and the AAC encoding after it passed it by 0.7 dB on hard clicks.
 SETTINGS = {"effects": {"loudness": {"true_peak_dbtp": -2.0}}}
@@ -127,13 +133,53 @@ def first_frames(scenes: list) -> list[str]:
     return [str(sc.drawn()[0]) for sc in scenes]
 
 
+@dataclass
+class Sound:
+    """A file of edit/sfx where its name puts it."""
+    name: str
+    file: Path
+    scene: str
+    second: float
+    frame: int
+    frames: int
+    cut: dict                # its length on the sequence, when the reel ends before it does
+    track: int = 3
+
+
+def sounds(video: Path, timings: dict, script: Path) -> list[Sound]:
+    """Every sound by its scene and its second there, each on the first track from A3 that is free then. A file that the script names
+    is placed by the script."""
+    from lib import media
+    from lib.frame import FPS
+    found, bad, total = [], [], sum(s["frames"] for s in timings["scenes"].values())
+    said = script.read_text(encoding="utf-8") if script.is_file() else ""
+    for file in sorted((video / "edit" / "sfx").glob("*")):
+        if not (m := NAMED.fullmatch(file.stem)) or file.name in said:
+            continue
+        sid, second = m.group(1), float(m.group(2))
+        scene = timings["scenes"].get(sid)
+        if not scene or second > scene["length"]:
+            bad.append(f"{file.name}: " + (f"{sid} is {scene['length']:.2f} s long" if scene else f"the reel has no {sid}"))
+            continue
+        frame, frames = scene["start_frame"] + round(second * FPS), math.ceil(media.duration(file) * FPS)
+        found.append(Sound(file.stem, file, sid, second, frame, frames, {"duration": {"frame": total - frame}} if frame + frames > total else {}))
+    if bad:
+        raise paths.Fail("sounds with no place in the reel\n" + "\n".join(bad))
+    free = {}
+    for s in sorted(found, key=lambda s: s.frame):
+        while free.get(s.track, 0) > s.frame:
+            s.track += 1
+        free[s.track] = s.frame + s.frames
+    return found
+
+
 # ---------- the sequence ----------
 
-def lay(fc: FilmCraft, video: Path, timings: dict, firsts: list[str], voice: Path) -> None:
-    """What the voice's timings settle: the sequence, the scenes and the voice."""
+def lay(fc: FilmCraft, video: Path, timings: dict, firsts: list[str], voice: Path, heard: list[Sound]) -> None:
+    """What the timings settle: the sequence, the scenes, the voice and the sounds."""
     from lib.frame import FPS, H, W
     scenes, total = timings["scenes"], sum(s["frames"] for s in timings["scenes"].values())
-    fc.run("file.newSequence", {"name": video.name, "width": W, "height": H, "fps": FPS, "audio": 4})
+    fc.run("file.newSequence", {"name": video.name, "width": W, "height": H, "fps": FPS, "audio": max([4, *(s.track for s in heard)])})
     fc.run("prefs.set", {"key": "media.indeterminateTimebase", "value": str(FPS)})      # 29.97 otherwise
     got = fc.run("file.import", {"paths": firsts, "imageSequence": True})
     fc.items = dict(zip(got["items"], scenes))
@@ -147,6 +193,10 @@ def lay(fc: FilmCraft, video: Path, timings: dict, firsts: list[str], voice: Pat
     item = fc.run("file.import", {"paths": [str(voice)]})["items"][0]
     longer = {"duration": {"frame": total}} if timings["audio"]["length"] * FPS >= total else {}      # by a part of a frame, at most
     fc.names["voice"] = fc.run("timeline.place", {"item": item, "track": "A1", "frame": 0, **longer})["clips"][0]
+    items = fc.run("file.import", {"paths": [str(s.file) for s in heard]})["items"] if heard else []
+    for s, item in zip(heard, items):
+        fc.names[s.name] = fc.run("timeline.place", {"item": item, "track": f"A{s.track}", "frame": s.frame, **s.cut})["clips"][0]
+    fc.names["sounds"] = [fc.names[s.name] for s in heard]
 
 
 def perform(fc: FilmCraft, lines: list[tuple[int, dict]]) -> None:
@@ -193,24 +243,31 @@ def standing(fc: FilmCraft, timings: dict) -> list[str]:
 
 
 def make(video: Path, version: int | None, looks: list[float]) -> int:
-    from lib import craft, media, stage
+    from lib import craft, media, sheets, stage
     from lib.frame import H
     edit, script, laps = video / "edit", video / "edit" / "reel.jsonl", [time.time()]
     timings, scenes = stage.timings(video), stage.scenes(video, [])
-    firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice"})
-    out = video / "renders" / f"reel-v{version}.mp4" if version else None
+    heard = sounds(video, timings, script)
+    firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
+    if version:
+        there = [(m.group(1), float(m.group(2))) for f in (edit / "sfx").glob("*") if (m := NAMED.fullmatch(f.stem))]
+        if silent := [f"{sc.sid}-{t:g}: {said}" for sc, t, said in stage.heard(video) if not any(sid == sc.sid and abs(at - t) <= 0.5 for sid, at in there)]:
+            raise paths.Fail(f"moments whose card gives them a sound, with none in {edit / 'sfx'}\n" + "\n".join(silent))
+    out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
     with FilmCraft(edit / "reel-run.jsonl") as fc:
         try:
-            lay(fc, video, timings, firsts, media.voice(video, timings))
+            lay(fc, video, timings, firsts, media.voice(video, timings), heard)
             perform(fc, lines)
             fc.run("file.saveAs", {"path": str(edit / "reel.fcproj")})
             for t in looks:
                 got = fc.session.call("render_frame", {"seconds": t, "max_side": H}, edit / "renders", f"at-{t:g}")
-                print(f"{t:g} s: {', '.join(got['images']) or got['text']}")
+                seen += got["images"]
+                if not got["images"]:
+                    print(f"{t:g} s: {got['text']}")
             laps.append(time.time())
             if bad := standing(fc, timings):
                 raise paths.Fail("the sequence is not the reel yet; nothing was exported\n" + "\n".join(bad))
-            print(f"ok {edit / 'reel.fcproj'}: {len(scenes)} scenes in the voice's order, the voice whole, {len(lines)} lines of {script.name}", flush=True)
+            print(f"ok {edit / 'reel.fcproj'}: {len(scenes)} scenes in the voice's order, the voice whole, {len(heard)} sounds, {len(lines)} lines of {script.name}", flush=True)
             if out:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 got = fc.run("file.exportMedia", {"path": str(out), "preset": PRESET, "range": "entire", "wait": True, "settings": SETTINGS})
@@ -223,6 +280,8 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
                              f"    takes {craft.catalogue('filmcraft').get(e.command)}") from e
     record.passed(video, "FilmCraft", "reel", [(c, p) for n, c, p in sorted(fc.steps, key=lambda s: not s[0])])      # the script's own first
     fails = media.check_reel(out, timings, out.parent / "qa") if out else []
+    if out or seen:
+        sheets.together("the reel", [*seen, *([out.parent / "qa" / "contact.png"] if out else [])])
     print("took: " + ", ".join(f"{name} {b - a:.0f} s" for name, a, b in zip(("build", "export"), laps, laps[1:])))
     return 1 if fails else 0
 

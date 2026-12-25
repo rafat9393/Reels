@@ -2,9 +2,14 @@
 """Check the newest script (stage 01), and with --scenes the newest scene descriptions too (stage 02).
 
   python3 tools/script_check.py <video>                # script/script-v<k>.md against source/summary.txt
-  python3 tools/script_check.py <video> --scenes       # and script/scenes-v<k>.md
+  python3 tools/script_check.py <video> --scenes       # and script/scenes-v<k>.md, on the voice's times
 
 The report is printed and kept as script/check-v<k>.md, or script/check-scenes-v<k>.md.
+
+A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
+the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
+overlap. In a card's staging table a time is a line of the voice, L01-02 (it starts), L01-02.end or L01-02+0.3, or seconds from the
+scene's start; what enters is N03, or its part N03.arm. The scene's own lines enter with the voice and need no row.
 
 FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out) (R1)
@@ -18,21 +23,23 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   length      a line over 12 words (R12)
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
 With --scenes:
-  scenes      a line in no scene or in two, or a reel outside 60–90 seconds by the scene table
-  reel        no «الهوية» or «النمط المختار» line at the head of the file
+  scenes      a line in no scene or in two, or scenes out of the script's order
+  reel        no «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
-  staging     a scene card without its staging table; a drawing or a line that never enters; a time outside the scene; or a scene
-              over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or turns before its end
+  staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing; a time
+              outside the scene; or a scene over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or
+              turns before its end
 """
 from __future__ import annotations
 
 import argparse
+import json
 import re
 
 from lib import paths, record
-from lib.frame import SECONDS, TOKENS
+from lib.frame import FPS, TOKENS
 from lib.numerals import spoken_numbers
-from lib.script import DRAWING, LINE, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, number, shown, table, western, words
+from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, western, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -136,66 +143,93 @@ class Check:
 
     # ---------- the scenes ----------
 
-    def scenes(self, scenes: Scenes, script: Script) -> None:
+    def scenes(self, scenes: Scenes, script: Script, video) -> None:
         if not scenes.rows:
-            raise paths.Fail(f"no scene rows in {scenes.path}: a row looks like | S07 | <part> | L01-03..L01-07 | 6.4 | N03 | <change> |")
+            raise paths.Fail(f"no scene rows in {scenes.path}: a row looks like | S07 | L01-03..L01-07 |")
         for f in REEL_FIELDS:
             if not filled(field(scenes.head, f)):
                 self.fail("reel", f"«{f}» is missing or empty at the head of the file")
-        owner, reel = {}, 0.0
+        if scenes.model not in {s.id for s in scenes.rows}:
+            self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
+        owner, before = {}, len(self.fails)
         for s in scenes.rows:
-            if not s.whole:
-                self.fail("scenes", f"{s.id}: a row needs id, part, lines and seconds")
-            elif s.lines is None:
-                self.fail("scenes", f"{s.id}: line range {s.said!r} does not run forward through existing ids")
-            elif s.seconds is None:
-                self.fail("scenes", f"{s.id}: seconds {s.declared!r} is not a number")
+            if not s.lines:
+                self.fail("scenes", f"{s.id}: {s.said!r} is no line of the script, nor a range that runs forward through it")
             for lid in s.lines or []:
                 if lid not in script.lines:
                     self.fail("scenes", f"{s.id}: {lid} is not a line of the script")
                 elif lid in owner:
                     self.fail("scenes", f"{lid}: in {owner[lid]} and {s.id}")
                 owner[lid] = s.id
-            reel += s.seconds or 0
         for lid in script.order:
             if lid not in owner:
                 self.fail("scenes", f"{lid}: in no scene")
-        if not SECONDS[0] <= reel <= SECONDS[1]:
-            self.fail("scenes", f"the reel is {reel:g} s; a reel is {SECONDS[0]}–{SECONDS[1]} s")
-        self.report += [f"reel length from the scene table: {reel:g} s",
-                        "\n| scene | seconds | lines | words | drawings | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|---|---|---|"]
+        if len(self.fails) == before and list(owner) != script.order:
+            self.fail("scenes", "their lines are not in the script's order")
+        if len(self.fails) > before:
+            return      # their times come from their lines
+        from lib import stage
+        time_scenes(video, scenes)
+        parts = {}      # what the cards say of each drawing's parts
+        for row in (c for s in scenes.rows for c in table(s.card or "") if DRAWING.fullmatch(c[0])):
+            parts[row[0]] = " ".join([parts.get(row[0], ""), *row[1:]])
+        self.report += ["\n| scene | starts | seconds | words | drawings | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|---|---|---|"]
         for s in scenes.rows:
-            moments, late, turns = self.card(s)
-            yes = lambda b: "yes" if b else "no"
-            self.report.append(f"| {s.id} | {s.declared} | {len(s.lines or [])} | {sum(count_words(script.lines[x].text) for x in s.lines or [] if x in script.lines)} "
+            timed, yes = stage.Scene(video, s.id), lambda b: "yes" if b else "no"
+            moments, late, turns = self.card(s, timed, parts)
+            self.report.append(f"| {s.id} | {timed.start:.2f} | {timed.length:.2f} | {sum(count_words(script.lines[x].text) for x in s.lines)} "
                                f"| {len(s.drawings)} | {moments} | {yes(late)} | {yes(turns)} |")
 
-    def card(self, s) -> tuple[int, bool, bool]:
+    def card(self, s, timed, parts: dict[str, str]) -> tuple[int, bool, bool]:
         """One scene's card: its picture and its staging table."""
+        from lib.stage import Bad
         if s.card is None:
             self.fail("staging", f"{s.id}: no scene card (### {s.id}: ...)")
             return 0, False, False
         for f in SCENE_FIELDS:
             if not filled(field(s.card, f)):
                 self.fail("picture", f"{s.id}: «{f}» is missing or empty")
-        moments = [(number(c[0]), c) for c in table(s.card) if len(c) > 2 and number(c[0]) is not None]
-        if not moments:
+        if not (moments := s.moments()):
             self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | with which meaning | sound)")
             return 0, False, False
-        enters, turns, length = {}, False, s.seconds or 0.0
-        for t, c in moments:
-            if t > length + 0.01:
-                self.fail("staging", f"{s.id}: a moment at {t:g} s, after the scene's {length:g} s")
-            for name in re.findall(rf"\b(?:{DRAWING.pattern}|{LINE.pattern})\b", c[1]):
+        enters, turns = {x: timed.voice[x][0] for x in s.lines}, False
+        for m in moments:
+            try:
+                t = timed.frame(m.at, "الزمن") / FPS
+            except Bad as e:
+                self.fail("staging", f"{s.id}: {e}")
+                continue
+            for name in m.enters:
                 enters.setdefault(name, t)
-            turns = turns or (bool(words(c[2])) and t < length - 0.05)
-        for name in sorted({*s.drawings, *(s.lines or [])}):
-            if name not in enters:
-                self.fail("staging", f"{s.id}: {name} never enters in the staging table")
+                drawing, _, part = name.partition(".")
+                if drawing not in s.drawings:
+                    self.fail("staging", f"{s.id}: {name} enters, and {drawing} has no row among the scene's drawings")
+                elif part and not re.search(rf"\b{re.escape(part)}\b", parts[drawing]):
+                    self.fail("staging", f"{s.id}: {name} enters, and no row of {drawing} names a part {part}")
+            turns = turns or (bool(words(m.leaves)) and t < timed.length - 0.05)
+        for name in sorted(set(s.drawings) - {x.partition(".")[0] for x in enters}):
+            self.fail("staging", f"{s.id}: {name} never enters in the staging table")
         late = any(t > 0.5 for t in enters.values())
-        if not turns and (length > 4 or not late):
+        if not turns and (timed.length > 4 or not late):
             self.fail("staging", f"{s.id}: nothing leaves or turns before the scene ends: write in the «يخرج أو يتحول» column what does, at its time")
         return len(moments), late, turns
+
+
+def time_scenes(video, scenes: Scenes) -> None:
+    """Adds the scenes to voice/timings.json, each from its first line to the next one's."""
+    from lib import stage
+    file = video / "voice" / "timings.json"
+    if not file.is_file():
+        raise paths.Fail(f"no {file}: python3 tools/voice_check.py {video}")
+    said = json.loads(file.read_text(encoding="utf-8"))
+    starts = [0.0, *(said["lines"][s.lines[0]]["start"] for s in scenes.rows[1:]), said["audio"]["length"]]
+    said["scenes"] = {}
+    for s, start, end in zip(scenes.rows, starts, starts[1:]):
+        first = round(start * FPS)
+        said["scenes"][s.id] = {"start": round(start, 3), "end": round(end, 3), "length": round(end - start, 3), "start_frame": first,
+                                "frames": round(end * FPS) - first, "lines": s.lines}
+    file.write_text(json.dumps(said, ensure_ascii=False, indent=2), encoding="utf-8")
+    stage.timings.cache_clear()
 
 
 def check(video, with_scenes: bool) -> int:
@@ -208,7 +242,7 @@ def check(video, with_scenes: bool) -> int:
     out = video / "script" / f"check-v{paths.version(script.path)}.md"
     if with_scenes:
         scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)
-        found.scenes(scenes, script)
+        found.scenes(scenes, script, video)
         checked.append(scenes.path.name)
         out = out.with_name(f"check-scenes-v{paths.version(scenes.path)}.md")
     result = f"Result: {'FAIL' if found.fails else 'PASS'} ({len(found.fails)} fail)"

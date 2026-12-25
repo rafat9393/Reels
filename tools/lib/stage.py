@@ -6,19 +6,19 @@ import hashlib
 import json
 import math
 import os
-import re
 from pathlib import Path
 
 from lib import craft, paths
 from lib.frame import FPS, TYPED_S, H, W, unsafe
+from lib.script import TIME, Scenes, Script
 
 KEYS = {"background": set(), "continue": {"drop"}, "allow": {"why"}, "cmd": {"params", "as"},
         "add": {"svg", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
         "move": {"at", "for", "from", "to", "ease"}, "swap": {"to", "at"}, "remove": {"at"}, "text": {"x", "y", "at", "until"}}
 PROPS, CAMERA = {"x", "y", "scale", "rotation", "alpha"}, {"x", "y", "zoom", "rotation"}
 REST = {"x": W / 2, "y": H / 2, "zoom": 100.0, "rotation": 0.0}
-TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")
 TURNS = "a drawing with parts turns by its parent part, or by the camera"
+FULL = "every moment was drawn at full size"      # in the report of a scene's last look
 SWAPPING = "it moves then, and AniCraft holds a tween still when its drawing changes: swap before or after the move"
 
 
@@ -33,7 +33,7 @@ def timings(video: Path) -> dict:
     file = video / "voice" / "timings.json"
     said = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
     if not said.get("scenes"):
-        raise paths.Fail(f"no scenes in {file}: python3 tools/voice_check.py {video} --scenes")
+        raise paths.Fail(f"no scenes in {file}: python3 tools/script_check.py {video} --scenes")
     return said
 
 
@@ -103,6 +103,12 @@ def scenes(video: Path, asked: list[str]) -> list[Scene]:
     """These scenes, or all of them, in the reel's order."""
     order = list(timings(video)["scenes"])
     return [Scene(video, sid) for sid in sorted(dict.fromkeys(asked), key=lambda s: order.index(s) if s in order else -1) or order]
+
+
+def heard(video: Path) -> list[tuple[Scene, float, str]]:
+    """Every moment the scene cards give a sound: its scene, its seconds in it, and what is heard."""
+    table = Scenes(paths.newest(video / "script", "scenes"), Script(paths.newest(video / "script", "script")).order)
+    return [(sc, round(sc.frame(m.at) / FPS, 2), m.sound) for sc, row in zip(scenes(video, []), table.rows) for m in row.moments() if m.sound]
 
 
 def cards_of(video: Path) -> dict[str, dict]:

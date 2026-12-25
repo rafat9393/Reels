@@ -34,7 +34,7 @@ def looks(video: Path, a) -> int:
     if missing := [f"look-{n}" for n, f in files.items() if not f]:
         raise paths.Fail(f"no {', '.join(missing)} in {video / 'images'}: the board has four looks")
     out = video / "images" / f"looks-v{paths.version(paths.newest(video / 'script', 'scenes'))}.png"
-    print(f"looks: {sheets.pages([sheets.Tile(sheets.framed(guides.fitted(f), 2), str(n)) for n, f in files.items()], out, cols=4)[0]}")
+    sheets.together("the four looks", sheets.pages([sheets.Tile(sheets.framed(guides.fitted(f), 2), str(n)) for n, f in files.items()], out, cols=4))
     return 0
 
 
@@ -75,9 +75,9 @@ def sheet(video: Path, a) -> int:
                 missing.append(name)
     fails = [f"{name}: no image in {video / 'images'}" for name in dict.fromkeys(missing)]
     fails += [f"{f.name}: the scenes have no such drawing, or no such later scene of it" for f in sorted((video / "images").glob("N*")) if f.stem not in names]
-    if tiles:
-        print("sheet: " + ", ".join(map(str, sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8))))
     print("\n".join([*(f"FAIL {f}" for f in fails), f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]))
+    if tiles:
+        sheets.together("the images", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8))
     return 1 if fails else 0
 
 
@@ -94,9 +94,9 @@ def region(text: str) -> tuple[int, ...]:
 
 def grid(video: Path, a) -> int:
     from PIL import Image
-    from lib import guides
+    from lib import guides, sheets
     from lib.frame import H, W
-    regions = [region(x) for x in a.at or []]
+    regions, made = [region(x) for x in a.at or []], []
     for name in a.names:
         views, built = [guides.fitted(guides.named(video, name))], video / "vectors" / name.partition("-")[0] / "edit" / f"{name}.png"
         if regions and built.is_file():
@@ -109,7 +109,8 @@ def grid(video: Path, a) -> int:
             out = video / "images" / "grid" / (name + ("-at-" + "-".join(map(str, at)) if regions else "") + ".png")
             out.parent.mkdir(exist_ok=True)
             guides.row([guides.ruled(im, at) for im in cut]).save(out)
-            print(f"grid: {out}" + (" (the image, the drawing, and its outlines over the image)" if len(cut) > 1 else ""))
+            made.append(out)
+    sheets.together("under the grid", made)
     return 0
 
 

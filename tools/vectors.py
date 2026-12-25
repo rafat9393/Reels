@@ -3,12 +3,12 @@
 
   python3 tools/vectors.py draw  <video>                # every script newer than its drawing
   python3 tools/vectors.py draw  <video> N03 N07        # these, whatever their age
-  python3 tools/vectors.py board <video> --version 1    # every drawing beside its image: vectors/board-v1.png, for gate 3
+  python3 tools/vectors.py board <video> --version 1    # every drawing beside its image, with its text: vectors/board-v1.png, for gate 3
 
 The script is vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"command": ..., "params": {...}}. "as": "shape" names
 what a step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. draw exports each drawing, checks and splits
-its moving parts (part-<name>, pivot-<name>), and draws it in AniCraft too. One that passes is vectors/N01/drawing.svg, which the texts
-and the scenes are made on; what stops one drawing does not stop the others.
+its moving parts (part-<name>, pivot-<name>), and draws it in AniCraft too. One that passes is vectors/N01/drawing.svg, which the
+scenes are made on; what stops one drawing does not stop the others.
   Pictures as exported: look.png (the image the drawing is made over, the drawing, its outlines over the image, and the two at arm's
   length), in the drawing's folder, or in vectors/ for several at once (look-p2.png...); drawing.png at full size; rig/rig-sheet.png,
   every part turned about its pivot. A part of the frame larger: tools/images.py grid --at.
@@ -21,6 +21,9 @@ and the scenes are made on; what stops one drawing does not stop the others.
         each with its picture: the parts not on the stage in it, and where the camera stands (as in tools/scene.py)
     {"shared-pivot": "one,two"}     parts that truly turn about one joint
     {"outside-pivot": "three"}      parts that turn about a point off themselves
+
+board makes every text card again on the drawing itself (tools/text_cards.py), where text/cards-v<k>.json put it on the image.
+  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its image.
 """
 from __future__ import annotations
 
@@ -149,8 +152,6 @@ def draw_one(folder: Path, frames: dict) -> None:
     ok, report = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
     if report:
         print(report)
-    if (folder / "rig").is_dir():
-        print(f"its parts turned: {folder / 'rig' / 'rig-sheet.png'}")
     if not ok:
         raise paths.Fail("it does not pass")
     if other := as_animated(folder):
@@ -184,30 +185,46 @@ def draw(video: Path, a) -> int:
             print(f"FAIL {name}: {e}", flush=True)
             failed = 1
     if frames:      # one drawing is judged in its folder, several of them side by side
-        print("look: " + ", ".join(map(str, look(frames, whole / "look.png" if len(asked) > 1 else whole / asked[0] / "look.png")))
-              + "; full size: drawing*.png in each folder")
+        from lib.sheets import together
+        own = lambda name: [*sorted((whole / name).glob("drawing*.png")), *(whole / name / "rig").glob("rig-sheet.png")]
+        if len(asked) == 1:
+            together(asked[0], [*look(frames, whole / asked[0] / "look.png"), *own(asked[0])])
+        else:
+            together("the drawings beside their images", look(frames, whole / "look.png"))
+            for name in dict.fromkeys(x.split()[0] for x in frames):
+                together(name, own(name))
     return failed
 
 
 def board(video: Path, a) -> int:
-    """Every drawing of the reel, beside its image for every scene it carries."""
+    """Every drawing of the reel beside its image, for every scene it carries, with the scene's text on it."""
+    import text_cards
     from lib import guides, sheets, svg
     from lib.script import Scenes, Script as Words
     whole, tiles = video / "vectors", []
     drawn = [p.parent.name for p in sorted(whole.glob("N*/drawing.svg"))]
     if not drawn:
         raise paths.Fail(f"nothing is drawn yet in {whole}")
-    for name in drawn:
-        for view in svg.views(whole / name) or [None]:
-            image = guides.seen(guides.fitted(guides.of(video, name, view and view["scene"])), view)
-            pair = [sheets.framed(im, 3, safe=False) for im in (image, svg.frame(whole / name / "drawing.svg", view))]
-            tiles.append(sheets.Tile(guides.row(pair), name + (f"  {view['scene']}" if view else "")))
-    out = whole / f"board-v{a.version}.png"
-    sheets.pages(tiles, out, cols=3)
+    report, fails, shown, _ = text_cards.lay(video, [])
     wanted = Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order)
-    waiting = sorted({name for s in wanted.rows for name in s.drawings} - set(drawn))
-    print(f"board: {out} ({len(drawn)} drawings)" + (f"\nnot drawn yet: {', '.join(waiting)}" if waiting else ""))
-    return 0
+    old = {s.drawing for s in shown if s.on != s.drawing and s.drawing in drawn}
+    more = [f"{name}: not drawn yet" for name in sorted({x for s in wanted.rows for x in s.drawings} - set(drawn))]
+    more += [f"{name}: its image is newer than its drawing: vectors.py draw {video} {name}" for name in sorted(old)]
+    frame = lambda im, *said: tiles.append(sheets.Tile(sheets.framed(im, 3, safe=False), *said))
+    for name in drawn:
+        before = None
+        for view in svg.views(whole / name) or [None]:
+            image = guides.of(video, name, view and view["scene"])
+            if (seen := (image, {k: v for k, v in (view or {}).items() if k not in ("scene", "without")})) != before:      # once for scenes that see the same
+                frame(guides.seen(guides.fitted(image), view), f"{image.stem}: its image")
+            before, text = seen, [s for s in shown if s.drawing == s.on == name and (not view or view["scene"] == s.scene)]
+            for s in text:
+                frame(s.frame, f"{name}  {s.scene}", ", ".join(s.labels), s.ok)
+            if not text:
+                frame(svg.frame(whole / name / "drawing.svg", view), name + (f"  {view['scene']}" if view else ""))
+    print("\n".join([*report, *(f"FAIL {f}" for f in more), f"Result: {'FAIL' if fails or more else 'PASS'} ({len(fails) + len(more)} fail)"]))
+    sheets.together(f"{len(drawn)} drawings with their text", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=6, per=12))
+    return 1 if fails or more else 0
 
 
 def run() -> int:

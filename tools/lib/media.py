@@ -93,7 +93,7 @@ def look_checks(files: list[Path]) -> tuple[list[tuple[str, str]], str]:
 
 def preview(frames: list[Path], out: Path, sound: Path, start: float) -> float:
     """Full-size frames as an H.264 file at half size with the voice under it, for reviewing motion and cuts at a gate; answers
-    its length. It is never the reel, which is assembled and exported in FilmCraft alone (stage 07)."""
+    its length. It is never the reel, which is assembled and exported in FilmCraft alone (stage 06)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     length = len(frames) / FPS      # every frame shows; the voice is cut to the pictures, never the pictures to the voice
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:

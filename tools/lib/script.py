@@ -9,8 +9,11 @@ from pathlib import Path
 LINE = re.compile(r"L\d{2}-\d{2}")
 SCENE = re.compile(r"S\d{2,3}")
 DRAWING = re.compile(r"N\d{2,3}")
+PLACED = re.compile(rf"\b{DRAWING.pattern}(?:\.[\w-]+)?")      # a drawing or a part of one: N03, N03.arm
+TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 REEL_FIELDS = ("الهوية", "النمط المختار")
+MODEL = "المشهد النموذج"
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
 
 
@@ -100,16 +103,27 @@ class Script:
 # ---------- the scenes ----------
 
 @dataclass
+class Moment:
+    """A row of a card's «تسلسل الظهور»."""
+    at: float | str          # seconds of the scene, or a line of the voice
+    enters: list[str]        # drawings and parts: N03, N03.arm
+    leaves: str
+    sound: str
+
+
+@dataclass
 class SceneRow:
     """A row of the scene table and the card under «### S01: …»."""
     id: str
     lines: list[str] | None      # None: a range that does not run forward through the script
     said: str
-    seconds: float | None
-    declared: str
     card: str | None = None
-    whole: bool = True
     drawings: list[str] = made(default_factory=list)      # N01, N02…
+
+    def moments(self) -> list[Moment]:
+        rows = [(number(c[0]), (c + [""] * 5)[:5]) for c in table(self.card or "") if len(c) > 2]
+        return [Moment(c[0] if t is None else t, PLACED.findall(c[1]), c[2], c[4] if words(c[4]) else "")
+                for t, c in rows if t is not None or TIME.fullmatch(c[0])]
 
 
 def expand(spec: str, order: list[str]) -> list[str] | None:
@@ -138,10 +152,10 @@ class Scenes:
         self.rows: list[SceneRow] = []
         for c in table(self.text):
             if SCENE.fullmatch(c[0]):
-                card = cards.get(c[0])
+                card, said = cards.get(c[0]), next((x for x in c[1:] if LINE.match(x)), "")
                 drawings = list(dict.fromkeys(r[0] for r in table(card or "") if DRAWING.fullmatch(r[0])))
-                self.rows.append(SceneRow(c[0], expand(c[2], order) if len(c) > 2 else [], c[2] if len(c) > 2 else "",
-                                          number(c[3]) if len(c) > 3 else None, c[3] if len(c) > 3 else "", card, len(c) > 3, drawings))
+                self.rows.append(SceneRow(c[0], expand(said, order), said, card, drawings))
+        self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading."""
