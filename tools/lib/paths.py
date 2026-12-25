@@ -17,7 +17,7 @@ class Fail(Exception):
 
 
 def root() -> Path:
-    """Where tools/install_tools.sh put the programs, the fonts and the libraries: REELS_ROOT, or the folder this repository
+    """Where tools/install_tools.sh put the programs and the fonts: REELS_ROOT, or the folder this repository
     was cloned into as tools/repo (WORKFLOW.md §2), whatever HOME is, or ~/reels."""
     if "REELS_ROOT" not in os.environ and (REPO.parent.name, REPO.name) == ("tools", "repo"):
         return REPO.parent.parent
@@ -77,8 +77,8 @@ def newest(folder: Path, stem: str, suffix: str = ".md") -> Path:
     return max(found, key=version)
 
 
-def needs(text: str | None) -> list[str]:
-    """The ids an option names: N03,N07."""
+def listed(text: str | None) -> list[str]:
+    """What an option names between its commas: S04,S07."""
     return list(dict.fromkeys(x.strip() for x in (text or "").split(",") if x.strip()))
 
 

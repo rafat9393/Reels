@@ -1,6 +1,6 @@
 ---
 name: anicraft-animation
-description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, each from a short script that says what is on the stage, when it enters and how it moves; one command gathers what scenes are built from, another builds them, checks them and shows their moments, and another exports their frames and a preview with the voice. Holds what was proven by running AniCraft 0.3.0. Stages 06 and 07 of WORKFLOW.md, and whenever a scene's motion is changed later.
+description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, each from a short script that says what is on the stage, when it enters and how it moves; one command gathers what scenes are built from, another builds them, checks them and shows their moments, and another exports their frames and a preview with the voice. Holds what was proven by running AniCraft 0.3.0. Stages 05 and 06 of WORKFLOW.md, and whenever a scene's motion is changed later.
 ---
 
 # تحريك المشاهد في AniCraft

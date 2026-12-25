@@ -1,4 +1,4 @@
-"""The generated image each drawing is made over: images/N03.png, and images/N03-S05.png for a scene that shows the drawing otherwise.
+"""The image each drawing is made over: images/N03.png, and images/N03-S05.png for a scene that shows the drawing otherwise.
 It is a guide: read for its places, set beside the drawing, and never part of the reel."""
 from __future__ import annotations
 
@@ -24,13 +24,13 @@ def find(video: Path, name: str) -> Path | None:
 
 def named(video: Path, name: str) -> Path:
     if not (file := find(video, name)):
-        raise Fail(f"no image {name} in {video / 'images'}: a drawing is made over its generated image (stage 02)")
+        raise Fail(f"no image {name} in {video / 'images'}: a drawing is made over its image (stage 02)")
     return file
 
 
-def of(video: Path, need: str, scene: str | None) -> Path:
+def of(video: Path, drawing: str, scene: str | None) -> Path:
     """The image a drawing is made over, as this scene shows it when it has one of its own."""
-    return (scene and find(video, f"{need}-{scene}")) or named(video, need)
+    return (scene and find(video, f"{drawing}-{scene}")) or named(video, drawing)
 
 
 def fitted(file: Path) -> Image.Image:

@@ -1,6 +1,6 @@
 ---
 name: vectorcraft-drawing
-description: Draw the reel's scenes in VectorCraft, each a full 1080×1920 frame made over its generated image, read from a numbered grid, and built by one command from a script of steps, from pose and large shapes to detail with a look beside the image after each pass, in named parts that move in AniCraft; and edit library icons the same way. Holds the command recipes proven on VectorCraft 0.26.0 and what reaches AniCraft. Stage 04 of WORKFLOW.md, and whenever a drawing is changed later.
+description: Draw the reel's scenes in VectorCraft, each a full 1080×1920 frame made over its generated image, read from a numbered grid, and built by one command from a script of steps, from pose and large shapes to detail with a look beside the image after each pass, in named parts that move in AniCraft. Holds the command recipes proven on VectorCraft 0.26.0 and what reaches AniCraft. Stage 03 of WORKFLOW.md, and whenever a drawing is changed later.
 ---
 
 # الرسم في VectorCraft
@@ -11,7 +11,7 @@ description: Draw the reel's scenes in VectorCraft, each a full 1080×1920 frame
 python3 tools/vectors.py draw <video>
 ```
 
-يبني كل سكربت أحدث من رسمه (أو ما يسميه `--need N03,N07`)، ويصوّره بجانب صورته، ويفصل أجزاءه، ويقارنه بما سيرسمه AniCraft. وما يفشل منها لا يوقف غيره، ورسالته بسطره ومعطيات أمره.
+يبني كل سكربت أحدث من رسمه (أو ما يُسمّى بعده: `N03 N07`)، ويصوّره بجانب صورته، ويفصل أجزاءه، ويقارنه بما سيرسمه AniCraft. وما يفشل منها لا يوقف غيره، ورسالته بسطره ومعطيات أمره.
 وأسطر السكربت التي ليست خطوات، وما يفشله الأمر، في `python3 tools/vectors.py --help`.
 
 ## 1. فوق الصورة
@@ -21,7 +21,7 @@ python3 tools/images.py grid <video> N03                                        
 python3 tools/images.py grid <video> N03 --at 320,900,400,500 --at 600,300,300,300     # مواضع منها مكبّرة، وبجانبها ما رُسم لها
 ```
 
-المواضع والأطوال والميول تُقرأ من الشبكة ولا تُقدَّر، والألوان من الصورة. للكتل يكفي الإطار كله، وكل محيط بعدها يُقرأ من موضعه مكبّرًا: منه وحده يخرج المنحنى
+المواضع والأطوال والميول تُقرأ من الشبكة ولا تُقدَّر، والألوان من الصورة؛ وفوق صورة حقيقية يأتي الأسلوب والألوان من «الهوية». للكتل يكفي الإطار كله، وكل محيط بعدها يُقرأ من موضعه مكبّرًا: منه وحده يخرج المنحنى
 كما في الصورة. ولا يُنقل خطأ المولّد: ما زاد أو نقص أو التحم بغيره يُرسم صحيحًا، وما لا يُعرف على هاتف يُترك.
 
 تمريرة، ثم بناء ونظرة، ثم التمريرة التالية:
@@ -29,7 +29,7 @@ python3 tools/images.py grid <video> N03 --at 320,900,400,500 --at 600,300,300,3
 1. **الوقفة والكتل**: ميل كل جزء من الجسم وطوله، وأين يلمس شيء شيئًا، والفراغات بينها. أشكال كبيرة بألوان قليلة حتى تقع محيطاتها على محيطات الصورة: وقفة تيبّست هنا لا يصلحها تفصيل.
 2. **المحيط**: للمنحنى نقطة عند كل انعطاف، و`S` بعد `C` يكمله أملس؛ والزاوية حيث في الصورة زاوية وحدها.
 3. **الضوء والظل** بمنطق الصورة في الرسم كله، أشكالًا مقصوصة بمحيط ما تقع عليه، لا مؤثرات.
-4. **التفصيل** آخرًا، ومعه الأيقونات. وما يُفهم به المشهد يُرسم أوضح مما في الصورة إن كان يضيع على هاتف.
+4. **التفصيل** آخرًا. وما يُفهم به المشهد يُرسم أوضح مما في الصورة إن كان يضيع على هاتف.
 
 **النظرة** إلى `look.png`، وفيه الصورة، ثم الرسم، ثم محيطات الرسم فوق الصورة، ثم الاثنان من بعيد؛ وبعده `drawing.png` و`rig/rig-sheet.png`:
 
@@ -46,7 +46,7 @@ python3 tools/images.py grid <video> N03 --at 320,900,400,500 --at 600,300,300,3
 - **المحور** دائرة صغيرة داخل الجزء اسمها `pivot-<الاسم>`، مركزها المفصل الذي يدور حوله. وجزء لا أب له ولا يدور حول مفصل لا يحتاجها.
 - **ما تكشفه الحركة مرسوم**، ولو لم تُظهره الصورة: ما خلف الجزء كامل، والجزء مكتمل تحت ما يغطيه، والطبقات تتجاوز حواف اللوح بقدر حركتها. وما يصعب تخيّله خلف جزء كبير يُولَّد: الصورة نفسها
   بلا ذلك الجزء، `images/bare-N03`.
-- **حالة ثانية للشيء** حاجة برقمها وصورتها، تُرسم على لوح بالمقاس نفسه وفي موضع الأولى.
+- **حالة ثانية للشيء** رسم برقمه وصورته، على لوح بالمقاس نفسه وفي موضع الأولى.
 - **رسم لعدة مشاهد**: سطر `scene` لكل مشهد يحمله، فتخرج صورته كما يُرى فيه، بلا الأجزاء التي لم تدخل بعد ومن موضع كاميرته. والمكان قد يمتد خارج اللوح فتصل إليه الكاميرا.
 
 ## 3. وصفات الأوامر
@@ -78,7 +78,6 @@ python3 tools/images.py grid <video> N03 --at 320,900,400,500 --at 600,300,300,3
 | تكرار | `object.group {ids}`، ثم `edit.duplicate {"ids", "dx", "dy"}`، ثم `object.transformEach {"scaleH": 80, "scaleV": 80, "rotate": 15}` |
 | نقل | `object.move {"ids", "dx", "dy"}` |
 | حافة خشنة | `effect.apply {"effect": "distort.roughen", "params": {"size": 8, "detail": 8}}` |
-| أيقونة في الرسم | `layer.setCurrent {"id": "@outer"}`، ثم `file.place {"path": "<video>/vectors/N05/chosen.svg", "rect": [x, y, width, height]}`، ثم `recolor.apply {"map": {"#000000": "#rrggbb"}}` |
 
 `edit.duplicate` وأوامر `pathfinder` تجيب بقائمة، فيسمّيها `"as": ["a", "b"]`.
 
@@ -90,23 +89,7 @@ python3 tools/images.py grid <video> N03 --at 320,900,400,500 --at 600,300,300,3
 | تدرج على خط، ونقش، وقناع شفافية | شكل ممتلئ، بلون أو بتدرج تتلاشى وقفته الأخيرة |
 | شفافية مجموعة تتداخل أشكالها | شفافية لكل شكل وحده |
 
-## 4. تعديل أيقونة
-
-قبل الرسم الذي يحملها. أول سطر في سكربتها المرشح الذي يبدأ منه، ثم خطواته:
-
-```json
-{"from": 4, "note": "<ما يُعدَّل بجملة>"}
-```
-
-```bash
-python3 tools/vectors.py inspect <video> N03 4      # أشكال المرشح بمعرّفاتها وألوانها
-```
-
-- اللون: `select.all` ثم `recolor.apply {"map": {"#ff0000": "#0055ff"}}`. والحذف: `edit.clear {"ids": [...]}`. والإضافة والتجميع كما في الرسم.
-- أجزاؤها التي تتحرك: `object.group {ids}`، ثم `object.setProps {"name": "part-<الاسم>"}`.
-- `draw` يضيفها مرشحًا في قائمة حاجتها، ثم `preview` و`pick` بجانب أصلها (`skills/icon-sourcing/SKILL.md` §2 و§3).
-
-## 5. تجربة قيمة
+## 4. تجربة قيمة
 
 ```bash
 python3 tools/mcp_call.py start <video> vectorcraft N03

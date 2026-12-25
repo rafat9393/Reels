@@ -95,7 +95,7 @@ def foreign(nodes: list[Node], fail) -> None:
     if kinds & {"text", "tspan", "textPath"}:
         fail("text in the drawing: the reel's text is the cards of tools/text_cards.py")
     if "image" in kinds:
-        fail("a raster image in the drawing: a photo is a need of its own")
+        fail("a raster image in the drawing: its image is a guide, never part of the reel")
     if kinds & {"script", "foreignObject"}:
         fail("<script> or <foreignObject> in the drawing")
     if "style" in kinds:

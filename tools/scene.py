@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scenes in AniCraft, from the executor's scripts to their frames (stages 06 and 07).
+"""Scenes in AniCraft, from the executor's scripts to their frames (stages 05 and 06).
 
   python3 tools/scene.py brief  <video> S03 [S04 ...]             # what they are built from, in one answer
   python3 tools/scene.py build  <video> S03 [S04 ...]             # builds, saves, checks, and draws each one's qa/look.png
@@ -25,11 +25,11 @@ The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment
   {"cmd": "layer.set_opacity", "params": {"layer": "@N04", "opacity": 60}}
 
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
-add     a need's drawing or photo (vectors/N03: every part on a layer of its own, N03.<part>, and what is in no part N03.static;
-        each turns about its pivot and follows its parent), or a file of the video ("svg" or "image"). x, y: where its centre sits
-        (default the frame's centre). "scale", or "size": the px of its longer side on the frame. "at", "until" (default the whole
-        scene), "rotation", "alpha", "behind": a name it goes under. "depth": px behind the stage, so that it moves less under the
-        camera; for a drawing with parts one number, or {"<part>": px}. "filters", "blend": as AniCraft takes them. The first one
+add     a drawing (vectors/N03: every part on a layer of its own, N03.<part>, and what is in no part N03.static; each turns about
+        its pivot and follows its parent), or another SVG of the video ("svg": its path). x, y: where its centre sits (default the
+        frame's centre). "scale", or "size": the px of its longer side on the frame. "at", "until" (default the whole scene),
+        "rotation", "alpha", "behind": a name it goes under. "depth": px behind the stage, so that it moves less under the camera;
+        for a drawing with parts one number, or {"<part>": px}. "filters", "blend": as AniCraft takes them. The first one
         added is at the back, except that what has more depth is drawn behind what has less.
         "without": the parts not on the stage yet, with what follows them. {"add": "N03.inner"} brings one in, here or in a later
         scene the drawing is carried into, in its place in the drawing as it stands: no place or size is given.
@@ -185,7 +185,7 @@ def build_one(sc, plan, wanted: list[int]) -> tuple[bool, bool]:
 def moments_asked(sc, text: str | None) -> list[int]:
     from lib.stage import Bad
     try:
-        return [min(sc.frame(float(x) if re.fullmatch(r"[\d.]+", x) else x, "--look"), sc.frames - 1) for x in paths.needs(text)]
+        return [min(sc.frame(float(x) if re.fullmatch(r"[\d.]+", x) else x, "--look"), sc.frames - 1) for x in paths.listed(text)]
     except Bad as e:
         raise paths.Fail(str(e)) from None
 
@@ -321,8 +321,8 @@ def of_scene(sc, table, script, cards: dict, asked: set[str]) -> list[str]:
         out.append(f"{lid} {max(b, 0):.2f}–{min(e, sc.length):.2f}: {script.lines[lid].text}" + (
             f" [card {c['size'][0]}×{c['size'][1]}, at {c['x']:g},{c['y']:g}, ink {c['ink']}, accent {c['accent']}]" if c else " [no card]"))
     out += ["", f"## {sc.sid}: drawings"]
-    for need in sorted(set(row.needs) - row.icons) if row else []:      # an icon is in its drawing
-        out += of_drawing(sc, need)
+    for name in sorted(row.drawings) if row else []:
+        out += of_drawing(sc, name)
     if before := sc.before:
         out += ["", f"## {sc.sid}: how {before.sid} ended"]
         if before.sid in asked:
@@ -337,18 +337,17 @@ def of_scene(sc, table, script, cards: dict, asked: set[str]) -> list[str]:
     return out
 
 
-def of_drawing(sc, need: str) -> list[str]:
-    from lib import stage
-    d = sc.video / "vectors" / need
+def of_drawing(sc, name: str) -> list[str]:
+    from lib import stage, svg
+    d = sc.video / "vectors" / name
     if rig := stage.rig_of(d):
-        said = lambda p: f"{need}.{p['part']}" + ("" if p["part"] == "static" else f" (pivot {p['pivot'][0]:g},{p['pivot'][1]:g}" + (f", follows {p['parent']})" if p["parent"] else ")"))
-        out = [f"{need}: {rig['size'][0]:g}×{rig['size'][1]:g}, bottom to top: " + ", ".join(said(rig["parts"][p]) for p in rig["order"])]
+        said = lambda p: f"{name}.{p['part']}" + ("" if p["part"] == "static" else f" (pivot {p['pivot'][0]:g},{p['pivot'][1]:g}" + (f", follows {p['parent']})" if p["parent"] else ")"))
+        out = [f"{name}: {rig['size'][0]:g}×{rig['size'][1]:g}, bottom to top: " + ", ".join(said(rig["parts"][p]) for p in rig["order"])]
     else:
-        out = [f"{need}: one piece" if any(d.glob("chosen.*")) else f"{need}: no drawing yet in {d}"]
-    if picture := next((p for p in (d / f"drawing-{sc.sid}.png", d / "drawing.png", d / "chosen.png") if p.is_file()), None):
+        out = [f"{name}: one piece" if (d / "drawing.svg").is_file() else f"{name}: not drawn yet in {d}"]
+    if picture := next((p for p in (d / f"drawing-{sc.sid}.png", d / "drawing.png") if p.is_file()), None):
         out.append(f"  picture: {picture}")
-    pick = d / "pick.json"
-    for view in (json.loads(pick.read_text(encoding="utf-8")).get("scenes") or []) if pick.is_file() else []:
+    for view in svg.views(d) if (d / "views.json").is_file() else []:
         if view["scene"] == sc.sid:
             out.append("  drawn for this scene: " + json.dumps({k: x for k, x in view.items() if k != "scene"}, ensure_ascii=False))
     return out

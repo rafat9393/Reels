@@ -152,9 +152,9 @@ class Builder:
 
     def put(self, e: Element) -> None:
         """The element on a layer of its own, from the frame it enters, as it was drawn."""
-        a, drawing = self.a, e.file.suffix.lower() == ".svg"
+        a = self.a
         e.layer = self.layer(e.name)
-        got = a.run("file.import_to_library", path=str(e.file), **({"name": e.name} if drawing else {}))
+        got = a.run("file.import_to_library", path=str(e.file), name=e.name)
         if got.get("skipped"):
             self.notes.append(f"{e.name}: AniCraft did not take in from the drawing: " + ", ".join(f"{k} ×{v}" for k, v in got["skipped"].items()))
         if e.start:
@@ -163,12 +163,8 @@ class Builder:
         a.run("layer.select", layer=e.layer)
         if e.size:
             e.scale = e.size / max(got["width"], got["height"])
-        if "symbol" in got:
-            e.symbol = got["symbol"]
-            a.run("library.place", symbol=e.symbol, x=e.home[0], y=e.home[1])
-        else:      # a picture becomes a symbol, so that it turns, grows and moves about its centre
-            a.run("library.place", bitmap=got["bitmap"], x=e.home[0], y=e.home[1])
-            e.symbol = a.run("modify.convert_to_symbol", name=e.name)["symbol"]
+        e.symbol = got["symbol"]
+        a.run("library.place", symbol=e.symbol, x=e.home[0], y=e.home[1])
         if e.scale != 1:
             a.run("element.set_transform", sx=e.scale, sy=e.scale)
         if any(e.offset):

@@ -1,6 +1,6 @@
 ---
 name: text-cards
-description: Turn every line of the script into a transparent Arabic text card, in its colours and its place on its scene's own drawing, with its typing steps. Stage 05 of WORKFLOW.md, and whenever a line, its colour or its place changes later.
+description: Turn every line of the script into a transparent Arabic text card, in its colours and its place on its scene's own drawing, with its typing steps. Stage 04 of WORKFLOW.md, and whenever a line, its colour or its place changes later.
 ---
 
 # بطاقات النص

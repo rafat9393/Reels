@@ -1,6 +1,6 @@
 ---
 name: filmcraft-assembly
-description: Make the reel's music and sound effects, write one short script for what is decided in assembly (sounds, levels, transitions, grain), and run one command that lays the scenes and Rafat's voice on their timings in FilmCraft, checks where everything stands, exports with FilmCraft's own Shorts preset and checks the file; then write the publishing package. Holds the command recipes proven on FilmCraft 0.21.1. Stage 08 of WORKFLOW.md.
+description: Make the reel's music and sound effects, write one short script for what is decided in assembly (sounds, levels, transitions, grain), and run one command that lays the scenes and Rafat's voice on their timings in FilmCraft, checks where everything stands, exports with FilmCraft's own Shorts preset and checks the file; then write the publishing package. Holds the command recipes proven on FilmCraft 0.21.1. Stage 07 of WORKFLOW.md.
 ---
 
 # التجميع والصوت والتصدير في FilmCraft

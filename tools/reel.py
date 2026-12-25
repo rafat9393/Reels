@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The reel in FilmCraft, from its scenes, the voice and the executor's script to the checked file (stage 08).
+"""The reel in FilmCraft, from its scenes, the voice and the executor's script to the checked file (stage 07).
 
   python3 tools/reel.py <video> [--look 12.4,30]         # builds edit/reel.fcproj, checks and saves it
   python3 tools/reel.py <video> --version 1              # the same, then exports renders/reel-v1.mp4 and checks the file
@@ -234,7 +234,7 @@ def run() -> int:
     ap.add_argument("--look", default="", help="frames to see, in seconds of the reel: 12.4,30")
     a = ap.parse_args()
     try:
-        looks = [float(x) for x in paths.needs(a.look)]
+        looks = [float(x) for x in paths.listed(a.look)]
     except ValueError:
         raise paths.Fail("--look takes seconds of the reel: 12.4,30") from None
     video = paths.video(a.video)

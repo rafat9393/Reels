@@ -61,28 +61,13 @@ def grid(tiles: list[Tile], cols: int, gap: int = 16) -> Image.Image:
     return sheet
 
 
-def stack(blocks: list[Image.Image], out: Path, height: int = 0) -> list[Path]:
-    """Pictures one under another as sheet.png, and sheet-p2.png… where they pass this height. Older pages go first."""
+def pages(tiles: list[Tile], out: Path, cols: int, per: int = 0) -> list[Path]:
+    """The tiles on sheets of `per` each: sheet.png, then sheet-p2.png… Older pages go first."""
     for old in out.parent.glob(f"{out.stem}*.png"):
         if old.stem == out.stem or old.stem.startswith(out.stem + "-p"):
             old.unlink()
-    rows = [[]]
-    for b in blocks:
-        if rows[-1] and height and sum(x.height for x in rows[-1]) + b.height > height:
-            rows.append([])
-        rows[-1].append(b)
-    written = []
-    for k, row in enumerate(rows if blocks else [], 1):
-        page, y = Image.new("RGB", (max(b.width for b in row), sum(b.height for b in row)), BACK), 0
-        for b in row:
-            page.paste(b, (0, y))
-            y += b.height
+    per, written = per or len(tiles) or 1, []
+    for k, at in enumerate(range(0, len(tiles), per), 1):
         written.append(out if k == 1 else out.with_name(f"{out.stem}-p{k}.png"))
-        page.save(written[-1])
+        grid(tiles[at:at + per], cols).save(written[-1])
     return written
-
-
-def pages(tiles: list[Tile], out: Path, cols: int, per: int = 0) -> list[Path]:
-    """The tiles on sheets of `per` each."""
-    per = per or len(tiles) or 1
-    return stack([grid(tiles[p:p + per], cols) for p in range(0, len(tiles), per)], out, 1)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 LINE = re.compile(r"L\d{2}-\d{2}")
 SCENE = re.compile(r"S\d{2,3}")
-NEED = re.compile(r"N\d{2,3}")
+DRAWING = re.compile(r"N\d{2,3}")
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 REEL_FIELDS = ("الهوية", "النمط المختار")
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
@@ -109,15 +109,7 @@ class SceneRow:
     declared: str
     card: str | None = None
     whole: bool = True
-    needs: dict[str, str] = made(default_factory=dict)      # N03 -> رسم, «صورة حقيقية», or «أيقونة في N01»
-
-    @property
-    def icons(self) -> set[str]:
-        return {n for n, kind in self.needs.items() if "أيقونة" in kind}
-
-    @property
-    def drawings(self) -> list[str]:
-        return [n for n, kind in self.needs.items() if "رسم" in kind and n not in self.icons]
+    drawings: list[str] = made(default_factory=list)      # N01, N02…
 
 
 def expand(spec: str, order: list[str]) -> list[str] | None:
@@ -147,9 +139,9 @@ class Scenes:
         for c in table(self.text):
             if SCENE.fullmatch(c[0]):
                 card = cards.get(c[0])
-                needs = {r[0]: r[1] for r in table(card or "") if NEED.fullmatch(r[0]) and len(r) > 1}
+                drawings = list(dict.fromkeys(r[0] for r in table(card or "") if DRAWING.fullmatch(r[0])))
                 self.rows.append(SceneRow(c[0], expand(c[2], order) if len(c) > 2 else [], c[2] if len(c) > 2 else "",
-                                          number(c[3]) if len(c) > 3 else None, c[3] if len(c) > 3 else "", card, len(c) > 3, needs))
+                                          number(c[3]) if len(c) > 3 else None, c[3] if len(c) > 3 else "", card, len(c) > 3, drawings))
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading."""

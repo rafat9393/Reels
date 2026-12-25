@@ -21,10 +21,8 @@ With --scenes:
   scenes      a line in no scene or in two, or a reel outside 60–90 seconds by the scene table
   reel        no «الهوية» or «النمط المختار» line at the head of the file
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
-  needs       a need that is no «رسم», «أيقونة في N<nn>» or «صورة حقيقية», or an icon that no drawing of its scene carries
-  staging     a scene card without its staging table; a drawing, a picture or a line that never enters; a time outside the
-              scene; or a scene over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or turns
-              before its end
+  staging     a scene card without its staging table; a drawing or a line that never enters; a time outside the scene; or a scene
+              over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or turns before its end
 """
 from __future__ import annotations
 
@@ -34,7 +32,7 @@ import re
 from lib import paths, record
 from lib.frame import SECONDS, TOKENS
 from lib.numerals import spoken_numbers
-from lib.script import LINE, NEED, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, number, shown, table, western, words
+from lib.script import DRAWING, LINE, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, number, shown, table, western, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -165,27 +163,21 @@ class Check:
         if not SECONDS[0] <= reel <= SECONDS[1]:
             self.fail("scenes", f"the reel is {reel:g} s; a reel is {SECONDS[0]}–{SECONDS[1]} s")
         self.report += [f"reel length from the scene table: {reel:g} s",
-                        "\n| scene | seconds | lines | words | needs | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|---|---|---|"]
+                        "\n| scene | seconds | lines | words | drawings | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|---|---|---|"]
         for s in scenes.rows:
             moments, late, turns = self.card(s)
             yes = lambda b: "yes" if b else "no"
             self.report.append(f"| {s.id} | {s.declared} | {len(s.lines or [])} | {sum(count_words(script.lines[x].text) for x in s.lines or [] if x in script.lines)} "
-                               f"| {len(s.needs)} | {moments} | {yes(late)} | {yes(turns)} |")
+                               f"| {len(s.drawings)} | {moments} | {yes(late)} | {yes(turns)} |")
 
     def card(self, s) -> tuple[int, bool, bool]:
-        """One scene's card: its lines, its needs and its staging table."""
+        """One scene's card: its picture and its staging table."""
         if s.card is None:
             self.fail("staging", f"{s.id}: no scene card (### {s.id}: ...)")
             return 0, False, False
         for f in SCENE_FIELDS:
             if not filled(field(s.card, f)):
                 self.fail("picture", f"{s.id}: «{f}» is missing or empty")
-        for n, kind in s.needs.items():
-            if n not in [*s.drawings, *s.icons] and "صورة" not in kind:
-                self.fail("needs", f"{s.id}: {n} is «{kind}»: a need is «رسم», «أيقونة في N<nn>» or «صورة حقيقية»")
-        for n in sorted(s.icons):
-            if not set(NEED.findall(s.needs[n])) & (set(s.needs) - s.icons):
-                self.fail("needs", f"{s.id}: {n} is an icon that no drawing carries; it is placed on a thing in the scene's drawing: «أيقونة في N<nn>»")
         moments = [(number(c[0]), c) for c in table(s.card) if len(c) > 2 and number(c[0]) is not None]
         if not moments:
             self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | with which meaning | sound)")
@@ -194,10 +186,10 @@ class Check:
         for t, c in moments:
             if t > length + 0.01:
                 self.fail("staging", f"{s.id}: a moment at {t:g} s, after the scene's {length:g} s")
-            for name in re.findall(rf"\b(?:{NEED.pattern}|{LINE.pattern})\b", c[1]):
+            for name in re.findall(rf"\b(?:{DRAWING.pattern}|{LINE.pattern})\b", c[1]):
                 enters.setdefault(name, t)
             turns = turns or (bool(words(c[2])) and t < length - 0.05)
-        for name in sorted((set(s.needs) - s.icons) | set(s.lines or [])):
+        for name in sorted({*s.drawings, *(s.lines or [])}):
             if name not in enters:
                 self.fail("staging", f"{s.id}: {name} never enters in the staging table")
         late = any(t > 0.5 for t in enters.values())
