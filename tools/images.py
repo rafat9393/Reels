@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The generated images the reel is drawn over: the four looks and the image of every drawing (stage 02), and an image as the drawing
-is made over it (stage 04). The choice is always made by looking.
+"""The images the reel is drawn over: the four looks and the image of every drawing (stage 02), and an image as the drawing
+is made over it (stage 03). The choice is always made by looking.
 
   python3 tools/images.py looks <video>                             # the four looks side by side
   python3 tools/images.py sheet <video>                             # every scene as its image, with what the voice says over it
@@ -64,10 +64,10 @@ def sheet(video: Path, a) -> int:
     tiles, begun, names, missing = [], set(), set(), []
     for s in scenes.rows:
         said = [shown(script.lines[x].text) for x in s.lines or [] if x in script.lines]
-        for need in s.drawings:
-            own = f"{need}-{s.id}"
-            name = own if need in begun and guides.find(video, own) else need
-            begun.add(need)
+        for drawing in s.drawings:
+            own = f"{drawing}-{s.id}"
+            name = own if drawing in begun and guides.find(video, own) else drawing
+            begun.add(drawing)
             names.add(name)
             if file := guides.find(video, name):
                 tiles.append(sheets.Tile(under(sheets.framed(guides.fitted(file), 3), said), f"{s.id}  {name}"))

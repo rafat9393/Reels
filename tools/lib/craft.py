@@ -106,13 +106,12 @@ class Refused(Exception):
         self.number, self.message = number, message
 
 
-def draw(steps: list[dict], exports: list[Path], log: Path, base: Path | None = None) -> list[tuple[int, object]]:
-    """Runs steps in VectorCraft, on a new document or on a file, and exports it. Answers with the steps whose answer needs a
-    look, by number. Every answer is kept in the log."""
+def draw(steps: list[dict], exports: list[Path], log: Path) -> list[tuple[int, object]]:
+    """Runs steps in VectorCraft and exports the document they make. Answers with the steps whose answer needs a look, by number.
+    Every answer is kept in the log."""
     given = log.with_name(log.stem + "-steps.jsonl")
     given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
-    ran = subprocess.run([program("vectorcraft"), "run", *(["--in", str(base)] if base else []), "--commands", str(given),
-                          *(x for p in exports for x in ("--export", str(p)))], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ran = subprocess.run([program("vectorcraft"), "run", "--commands", str(given), *(x for p in exports for x in ("--export", str(p)))], capture_output=True, text=True, encoding="utf-8", errors="replace")
     given.unlink()
     log.write_text(ran.stdout, encoding="utf-8")
     if ran.returncode:
@@ -141,20 +140,3 @@ def picture(file: Path, out: Path) -> None:
     ran = subprocess.run([program("vectorcraft"), "run", "--in", str(file), *hide, "--export", str(out)], capture_output=True, text=True, encoding="utf-8")
     if ran.returncode:
         raise Fail(f"VectorCraft drew no {out.name}: {ran.stderr.strip()}")
-
-
-def inspect(file: Path) -> str:
-    """What a drawing holds, a line for each layer and shape under the one that holds it: its id, kind, name, bounds and colours."""
-    lines = []
-
-    def tell(node: dict, depth: int) -> None:
-        name, box = str(node.get("name") or ""), node.get("bounds") or {}
-        lines.append("  " * depth + " ".join(filter(None, [
-            f"{node.get('id')} {node.get('kind')}", "" if name.startswith("<") else f'"{name}"', box and "at {x:g},{y:g} size {width:g}×{height:g}".format(**box),
-            *(f"{k} {node[k]}" for k in ("fill", "stroke") if node.get(k) not in (None, "None")),
-            f"width {node['strokeWidth']:g}" if node.get("stroke") not in (None, "None") and node.get("strokeWidth") else ""])))
-        for child in node.get("children") or []:
-            tell(child, depth + 1)
-    for layer in _document(file)["layers"]:
-        tell(layer, 0)
-    return "\n".join(lines)

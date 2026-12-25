@@ -4,12 +4,11 @@
 #
 #   bash tools/install_tools.sh
 #
-# Where: the folder this repository was cloned into as tools/repo, or REELS_ROOT, or ~/reels (as lib/paths.py finds it): the programs in
-# tools/, the icon libraries in library-src/. Never in a video's folder.
-# Needs: Linux x86_64 or aarch64, the network, curl, git, Python 3.12 or newer, ffmpeg.
+# Where: the folder this repository was cloned into as tools/repo, or REELS_ROOT, or ~/reels (as lib/paths.py finds it), in tools/.
+# Never in a video's folder.
+# Needs: Linux x86_64 or aarch64, the network, curl, Python 3.12 or newer, ffmpeg.
 # From: VectorCraft, AniCraft and FilmCraft, the GitHub releases of storytold/<app>, checked against each release's SHA256SUMS.txt; Cairo
-# and Readex Pro, google/fonts at the pinned commit, checked against pins.env; Pillow, cairosvg and numpy, PyPI, in a venv; the icon
-# libraries, git at the commits of libraries.json.
+# and Readex Pro, google/fonts at the pinned commit, checked against pins.env; Pillow, cairosvg and numpy, PyPI, in a venv.
 # Each line says ok or FAILED. Exit 1 when something is missing.
 set -u -o pipefail      # no -e: every part is tried and reported
 
@@ -75,7 +74,6 @@ font "ofl/readexpro/ReadexPro[HEXP,wght].ttf" "$READEX_SHA" &
 python_packages &
 wait
 command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || echo "FAILED  no ffmpeg: install it with the system's package manager (apt-get install -y ffmpeg)"
-python3 "$HERE/vectors.py" fetch-libs && python3 "$HERE/vectors.py" index
 
 echo
 python3 "$HERE/tools_check.py"

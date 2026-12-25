@@ -7,7 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 from lib.frame import H, W
 from lib.paths import Fail
@@ -16,23 +16,6 @@ NS = "http://www.w3.org/2000/svg"
 XLINK = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", NS)
 ET.register_namespace("xlink", XLINK)
-
-
-def plain(data: bytes) -> bytes:
-    """Expand the entities of an internal DOCTYPE (Illustrator exports) and drop it: safe parsers refuse entities."""
-    m = re.search(rb"<!DOCTYPE[^\[>]*\[(.*?)\]\s*>", data, re.S)
-    if not m:
-        return data
-    entities = dict(re.findall(rb'<!ENTITY\s+(\w+)\s+"([^"]*)"\s*>', m.group(1)))
-    return re.sub(rb"&(\w+);", lambda e: entities.get(e.group(1), e.group(0)), data[: m.start()] + data[m.end():])
-
-
-def is_svg(data: bytes) -> bool:
-    """Whether the bytes parse as XML whose root element is <svg> (an HTML error page that mentions <svg> is not)."""
-    try:
-        return ET.fromstring(plain(data)).tag.rsplit("}", 1)[-1].lower() == "svg"
-    except ET.ParseError:
-        return False
 
 
 def focused(data: bytes) -> bytes:
@@ -57,21 +40,6 @@ def draw(data: bytes, width: int) -> Image.Image:
     data = re.sub(rb'<\w+\b[^>]*\bid="pivot-[^>]*?/>', b"", data)      # a drawing's pivot circles are marks, never part of the picture
     import cairosvg
     return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=data, output_width=width))).convert("RGBA")
-
-
-def trimmed(file: Path, px: int, ink: str | None = None) -> Image.Image:
-    """An icon, or the photo of a real subject, cut to what it shows, its longest side px."""
-    if file.suffix.lower() != ".svg":
-        im = Image.open(file).convert("RGBA")
-    else:
-        data = plain(file.read_bytes())
-        if ink:
-            data = data.replace(b"currentColor", ink.encode())
-        im = draw(data, px * 2)
-    if box := im.getchannel("A").getbbox():
-        im = im.crop(box)
-    k = px / max(im.size)
-    return im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
 
 
 # ---------- a whole frame ----------
@@ -102,23 +70,17 @@ def frame(file: Path, view: dict | None = None) -> Image.Image:
     return im
 
 
-def chosen(need: Path) -> Path:
-    """What was chosen for a need: its drawing, or the photo of a real subject."""
-    found = next((need / n for n in ("chosen.png", "chosen.svg") if (need / n).is_file()), None)
-    if not found:
-        raise Fail(f"nothing is chosen yet for {need.name} (no chosen.svg or chosen.png in {need})")
-    return found
+def views(folder: Path) -> list[dict]:
+    """What each scene that a drawing carries shows of it, or nothing when it carries one."""
+    return json.loads((folder / "views.json").read_text(encoding="utf-8"))
 
 
-def scene_frame(need: Path, scene: str) -> Image.Image:
-    """A need's drawing (its folder vectors/N03) as one of the scenes it carries shows it; or the photo of a real subject, filling
-    the frame."""
-    file = chosen(need)
-    if file.suffix.lower() != ".svg":
-        with Image.open(file) as im:
-            return ImageOps.fit(im.convert("RGBA"), (W, H), Image.LANCZOS)
-    pick = need / "pick.json"
-    views = {v["scene"]: v for v in json.loads(pick.read_text(encoding="utf-8")).get("scenes") or []} if pick.is_file() else {}
-    if views and scene not in views:
-        raise Fail(f"{need.name} carries no {scene}; it carries {', '.join(views)}")
-    return frame(file, views.get(scene))
+def scene_frame(folder: Path, scene: str) -> Image.Image:
+    """A drawing (its folder vectors/N03) as one of the scenes it carries shows it."""
+    file = folder / "drawing.svg"
+    if not file.is_file():
+        raise Fail(f"{folder.name} is not drawn yet: no {file}")
+    seen = {v["scene"]: v for v in views(folder)}
+    if seen and scene not in seen:
+        raise Fail(f"{folder.name} carries no {scene}; it carries {', '.join(seen)}")
+    return frame(file, seen.get(scene))

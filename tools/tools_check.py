@@ -2,10 +2,10 @@
 """Every tool the reel is made with, checked by a real call: at the start of a stage, and after an install.
 
   python3 tools/tools_check.py                 # all of them
-  python3 tools/tools_check.py --stage 06      # what stage 06 needs
+  python3 tools/tools_check.py --stage 05      # what stage 05 needs
 
 The Craft programs answer with their pinned version and start their MCP server; Pillow joins Arabic letters; an SVG is drawn; the fonts
-are the pinned files; the icon libraries are at their pinned commits, and indexed; ffmpeg and ffprobe run.
+are the pinned files; ffmpeg and ffprobe run.
 FAIL (exit 1): one of them is missing or is not the pinned one, so the stage stops: bash tools/install_tools.sh.
 """
 from __future__ import annotations
@@ -18,9 +18,9 @@ from pathlib import Path
 
 from lib import paths
 
-STAGES = {"01": ["python"], "02": ["python", "pillow", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "libraries", "vectorcraft"], "04": ["python", "pillow", "svg", "vectorcraft", "anicraft"],
-          "05": ["python", "pillow", "svg", "fonts"], "06": ["python", "pillow", "anicraft", "ffmpeg"], "07": ["python", "pillow", "anicraft", "ffmpeg"],
-          "08": ["python", "pillow", "filmcraft", "ffmpeg"]}
+STAGES = {"01": ["python"], "02": ["python", "pillow", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "vectorcraft", "anicraft"],
+          "04": ["python", "pillow", "svg", "fonts"], "05": ["python", "pillow", "anicraft", "ffmpeg"], "06": ["python", "pillow", "anicraft", "ffmpeg"],
+          "07": ["python", "pillow", "filmcraft", "ffmpeg"]}
 
 
 def first_line(*argv: str) -> str:
@@ -69,15 +69,6 @@ def fonts() -> str:
     return ", ".join(font_file(family).name for family in FILES)
 
 
-def libraries() -> str:
-    from lib import libraries as libs
-    if missing := [n for n in libs.LOCAL if not libs.at_its_commit(n)]:
-        raise paths.Fail(f"not at their pinned commits: {', '.join(missing)}")
-    if not libs.INDEX.is_file():
-        raise paths.Fail("not indexed (vectors.py index)")
-    return f"{len(libs.LOCAL)}, {sum(1 for _ in libs.INDEX.open(encoding='utf-8'))} icons"
-
-
 def craft(name: str) -> str:
     from lib.mcp import Session
     exe = paths.program(name)
@@ -95,7 +86,7 @@ def ffmpeg() -> str:
     return "; ".join(first_line(x, "-version").split(" Copyright")[0] for x in ("ffmpeg", "ffprobe"))
 
 
-CHECKS = {"python": python, "pillow": pillow, "svg": svg, "fonts": fonts, "libraries": libraries, "ffmpeg": ffmpeg,
+CHECKS = {"python": python, "pillow": pillow, "svg": svg, "fonts": fonts, "ffmpeg": ffmpeg,
           **{name: lambda name=name: craft(name) for name in ("vectorcraft", "anicraft", "filmcraft")}}
 
 

@@ -13,7 +13,7 @@ from lib import craft, paths
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 
 KEYS = {"background": set(), "continue": {"drop"}, "allow": {"why"}, "cmd": {"params", "as"},
-        "add": {"svg", "image", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
+        "add": {"svg", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
         "move": {"at", "for", "from", "to", "ease"}, "swap": {"to", "at"}, "remove": {"at"}, "text": {"x", "y", "at", "until"}}
 PROPS, CAMERA = {"x", "y", "scale", "rotation", "alpha"}, {"x", "y", "zoom", "rotation"}
 REST = {"x": W / 2, "y": H / 2, "zoom": 100.0, "rotation": 0.0}
@@ -113,9 +113,9 @@ def cards_of(video: Path) -> dict[str, dict]:
     return out
 
 
-def rig_of(need: Path) -> dict | None:
+def rig_of(folder: Path) -> dict | None:
     """A drawing's parts as the parts check split them (lib/rig.py), in the order they were drawn, what lies in no part first."""
-    f = need / "rig" / "anicraft" / "split.json"
+    f = folder / "rig" / "anicraft" / "split.json"
     if not f.is_file():
         return None
     s = json.loads(f.read_text(encoding="utf-8"))
@@ -127,7 +127,7 @@ def rig_of(need: Path) -> dict | None:
 # ---------- what stands on the stage ----------
 
 class Element:
-    """One layer of the scene: a drawing, a part of one, or a picture."""
+    """One layer of the scene: a drawing, or a part of one."""
 
     def __init__(self, name, file, x, y, scale=1.0, size=None, offset=(0.0, 0.0), parent=None, group=None, start=None, **extra):
         self.name, self.file, self.home, self.scale, self.size = name, Path(file), (x, y), scale, size
@@ -268,10 +268,9 @@ class Plan:
             raise Bad(f"no file {p}")
         return p
 
-    def need(self, name: str) -> Path:
-        """What was chosen for a need: its drawing, or the photo of a real subject."""
-        photo = self.scene.video / "vectors" / name / "chosen.png"
-        return photo if photo.is_file() else self.file(f"vectors/{name}/chosen.svg")
+    def drawing(self, said: str) -> Path:
+        """A drawing by its name, or another SVG of the video by its path."""
+        return self.file(said if said.endswith(".svg") else f"vectors/{said}/drawing.svg")
 
     def stay(self, d: dict) -> tuple[int, int | None]:
         """When a line's element enters, and leaves if it says so."""
@@ -297,8 +296,8 @@ class Plan:
         drawing, _, part = name.partition(".")
         if part and drawing in self.groups:
             return self.add_part(drawing, part, d)
-        rig, need = rig_of(self.scene.video / "vectors" / name), self.scene.video / "vectors" / drawing
-        if part and rig_of(need):
+        rig = rig_of(self.scene.video / "vectors" / name)
+        if part and rig_of(self.scene.video / "vectors" / drawing):
             raise Bad(f"{drawing} is not on the stage: add it first")
         if "scale" in d and "size" in d:
             raise Bad("give scale or size, not both")
@@ -307,11 +306,14 @@ class Plan:
             raise Bad(f"behind: nothing on the stage is called {behind}")
         x, y, (start, end) = float(d.get("x", W / 2)), float(d.get("y", H / 2)), self.stay(d)
         extra, without = {k: d[k] for k in ("filters", "blend") if k in d}, set(d.get("without") or [])
-        own = "svg" in d or "image" in d
-        if unknown := without - set(rig["order"] if rig and not own else []):
+        if "svg" in d:
+            rig = None
+            if not str(d["svg"]).endswith(".svg"):
+                raise Bad(f"svg is the path of an SVG, not {d['svg']}")
+        if unknown := without - set(rig["order"] if rig else []):
             raise Bad(f"without: {name} has no part {', '.join(sorted(unknown))}")
-        if own or not rig:
-            made = [Element(name, self.file(d.get("svg") or d["image"]) if own else self.need(name), x, y, float(d.get("scale", 1)), d.get("size"), start=start, **extra)]
+        if not rig:
+            made = [Element(name, self.drawing(str(d.get("svg", name))), x, y, float(d.get("scale", 1)), d.get("size"), start=start, **extra)]
         elif "rotation" in d:
             raise Bad(TURNS)
         else:
@@ -327,7 +329,7 @@ class Plan:
             for k in ("rotation", "alpha"):
                 if k in d:
                     el.state[k] = el.first[k] = float(d[k])
-        if rig and not own:
+        if rig:
             self.groups[name] = {"x": x, "y": y, "scale": 1.0}
         els = list(self.elements.values())
         self.insert(made, next((i for i, e in enumerate(els) if behind is not None and behind in (e.name, e.group)), len(els)))
@@ -459,9 +461,7 @@ class Plan:
         if len(els) != 1:
             raise Bad(f"one element or part is swapped at a time: {', '.join(e.name for e in els) or 'nothing has that name'}")
         e, f, to = els[0], self.scene.frame(d.get("at")), str(d.get("to"))
-        file = self.file(to) if to.endswith(".svg") else self.need(to)
-        if file.suffix.lower() != ".svg":
-            raise Bad("a drawing is swapped for a drawing (SVG)")
+        file = self.drawing(to)
         if any(f0 < f <= f1 for _, f0, f1, *_ in e.moves):
             raise Bad(SWAPPING)
         e.swaps.append((n, f, file))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Every on-screen line of the script as a transparent PNG card, in its colours and its place on its scene's own drawing (stage 05).
-The cards go into AniCraft as pictures (stages 06 and 07).
+"""Every on-screen line of the script as a transparent PNG card, in its colours and its place on its scene's own drawing (stage 04).
+The cards go into AniCraft as pictures (stages 05 and 06).
 
   python3 tools/text_cards.py <video>                      # the newest text/cards-v<k>.json, into text/v<k>/
   python3 tools/text_cards.py <video> --scenes S04,S07     # these scenes alone; the cards made before stay
@@ -127,7 +127,7 @@ def run() -> int:
     ap.add_argument("--scenes", help="only these: S04,S07")
     a = ap.parse_args()
     video = paths.video(a.video)
-    return record.timed(video, "text_cards.py" + (f" {a.scenes}" if a.scenes else ""), make, video, paths.needs(a.scenes))
+    return record.timed(video, "text_cards.py" + (f" {a.scenes}" if a.scenes else ""), make, video, paths.listed(a.scenes))
 
 
 if __name__ == "__main__":
