@@ -46,10 +46,8 @@ class Scene:
         if sid not in self.order:
             raise paths.Fail(f"no {sid} in the voice's scenes: {', '.join(self.order)}")
         me = t["scenes"][sid]
-        self.start, self.frames, self.length, self.lines = me["start"], me["frames"], me["frames"] / FPS, me.get("lines")
+        self.start, self.frames, self.length, self.lines = me["start"], me["frames"], me["frames"] / FPS, me["lines"]
         self.voice = {k: (v["start"] - self.start, v["end"] - self.start) for k, v in t["lines"].items()}      # every line of the reel, in this scene's seconds
-        if self.lines is None:      # written by an earlier version
-            self.lines = [k for k, (b, _) in self.voice.items() if -0.02 <= b < self.length - 0.02]
         self.script, self.document, self.end = self.dir / "scene.jsonl", self.dir / "scene.anicraft", self.dir / "end.json"
 
     @property
@@ -69,7 +67,6 @@ class Scene:
         if not -1 <= f <= self.frames + 1:
             raise Bad(f'"{what}" is {value:.2f} s; the scene runs from 0 to {self.length:.2f} s')
         return min(max(f, 0), self.frames)
-
 
     # ---------- whether what is on disk is this scene as it is written now ----------
 
@@ -495,8 +492,8 @@ class Plan:
     def on_text(self, n, d):
         lid, sc = str(d["text"]), self.scene
         card = self.cards.get(lid)
-        if not card or not card.get("type"):
-            raise Bad(f"no typed card for {lid} under {sc.video / 'text'} (tools/text_cards.py)")
+        if not card:
+            raise Bad(f"no card for {lid} under {sc.video / 'text'} (tools/text_cards.py)")
         if lid not in sc.voice:
             raise Bad(f"no {lid} in the voice")
         from PIL import Image
@@ -514,7 +511,7 @@ class Plan:
         if end < spoken - 1:
             raise Bad(f"it leaves at {end / FPS:.2f} s, while its line is spoken until {spoken / FPS:.2f} s")
         steps = sorted((card["dir"] / card["type"]["dir"]).glob("*.png"))
-        room = max(1, min(round(card["type"].get("max_type_s", TYPED_S) * FPS), spoken - begin))
+        room = max(1, min(round(TYPED_S * FPS), spoken - begin))
         if len(steps) > room:      # a line spoken faster than its steps: the typing ends with the voice
             steps = [steps[round((i + 1) * len(steps) / room) - 1] for i in range(room)]
         self.texts.append({"n": n, "id": lid, "x": x, "y": y, "start": begin, "end": end, "steps": steps, "card": card,

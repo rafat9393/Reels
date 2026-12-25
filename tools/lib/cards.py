@@ -164,7 +164,7 @@ class Card:
     fails: list[str] = field(default_factory=list)
 
 
-def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str | None = None) -> Card:
+def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
     f, (family, weight, px, height) = font(line.token), TOKENS[line.token]
     lines = broken(f, line.text)
     # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so that each keeps its
@@ -183,12 +183,11 @@ def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: 
         return out
     card = canvas(drawn)
     typed = [canvas([im if n == len(bare(x)) else draw_line(f, first(x, n), ink, accent, b) if n else None for im, x, b, n in zip(drawn, lines, boxes, cut)])
-             for cut in (typing(lines, unit) if unit else [])]
+             for cut in typing(lines, unit)]
     count, low = seams(card.getchannel("A"))
     kept = {"id": line.id, "text": line.text, "token": line.token, "font": f"{family} {weight}", "px": px, "lines": lines, "words": count_words(line.text),
-            "size": [w, h], "file": f"{line.id}.png"}
-    if unit:
-        kept["type"] = {"unit": unit, "steps": len(typed), "dir": f"{line.id}.type", "max_frames_per_step": max(1, STEPS // max(1, len(typed))), "max_type_s": TYPED_S}
+            "size": [w, h], "file": f"{line.id}.png",
+            "type": {"unit": unit, "steps": len(typed), "dir": f"{line.id}.type", "max_frames_per_step": max(1, STEPS // max(1, len(typed)))}}
     made = Card(card, typed, kept)
     alpha = card.getchannel("A")
     if typed and typed[-1].tobytes() != card.tobytes():
