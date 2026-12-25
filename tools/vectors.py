@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The reel's drawings, built in VectorCraft from their scripts, each over its image (stage 03).
+"""The reel's drawings, built in VectorCraft from their scripts, each made from its image (stage 03).
 
   python3 tools/vectors.py draw  <video>                # every script newer than its drawing
   python3 tools/vectors.py draw  <video> N03 N07        # these, whatever their age
@@ -9,13 +9,22 @@ The script is vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"
 what a step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. draw exports each drawing, checks and splits
 its moving parts (part-<name>, pivot-<name>), and draws it in AniCraft too. One that passes is vectors/N01/drawing.svg, which the
 scenes are made on; what stops one drawing does not stop the others.
+  {"part": "inner", "shapes": [6, 9]}   a line for each part, from back to front: its layer part-inner, which later steps call "@inner",
+        with these shapes of the image (tools/images.py shapes), their outlines and colours as in the image. A shape goes on under
+        what stands in front of it, and one that no part takes goes to what is around it. The line may also hold:
+    "in": "outer"              the part before it that it follows
+    "pivot": [600, 760]        the joint it turns about
+    "inside": {"6": "M… Z"}    of shape 6 only what this outline holds; the rest is for the part that names it without one
+    "behind": {"6": "M… Z"}    shape 6 as it goes on where what is in front hides it, and ends
+    "fill": {"6": {…}}         another fill, as paint.setFill takes it
   Pictures as exported: look.png (the image the drawing is made over, the drawing, its outlines over the image, and the two at arm's
   length), in the drawing's folder, or in vectors/ for several at once (look-p2.png...); drawing.png at full size; rig/rig-sheet.png,
-  every part turned about its pivot. A part of the frame larger: tools/images.py grid --at.
-  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a step or
-  parameter VectorCraft does not have; text, a raster image or a filter in the drawing; whatever AniCraft draws otherwise than
-  VectorCraft, both side by side in arrived.png; two pivots at one point, a pivot off its part, a child with none or with one
-  outside its parent.
+  every part turned about its pivot, and the drawing without it, pink where nothing is drawn. A part of the frame larger:
+  tools/images.py grid --at.
+  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a part with a
+  shape that the image does not have, or that another part takes whole too; a step or parameter VectorCraft does not have; text, a
+  raster image or a filter in the drawing; whatever AniCraft draws otherwise than VectorCraft, both side by side in arrived.png; two
+  pivots at one point, a pivot off its part, a child with none or with one outside its parent.
   Lines that are no step:
     {"scene": "S05", "without": ["inner"], "x": 600, "y": 900, "zoom": 160}   one for each scene of a drawing that carries several,
         each with its picture: the parts not on the stage in it, and where the camera stands (as in tools/scene.py)
@@ -45,7 +54,7 @@ class Script:
 
     def __init__(self, file: Path):
         from lib import craft
-        self.file, self.steps, self.lines, self.said, names, bad = file, [], [], {k: [] for k in SAID}, {}, []
+        self.file, self.steps, self.lines, self.said, names, bad, read = file, [], [], {k: [] for k in SAID}, {}, [], []
 
         def ids(v):
             if isinstance(v, dict):
@@ -58,13 +67,16 @@ class Script:
                 return names.get(v[1:], v)
             return v
         for n, raw in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
-            if not raw.strip() or raw.lstrip().startswith("#"):
-                continue
+            if raw.strip() and not raw.lstrip().startswith("#"):
+                try:
+                    read.append((n, dict(json.loads(raw))))
+                except (ValueError, TypeError) as e:
+                    bad.append(f"line {n}: not a line of JSON: {e}")
+        for n, d in self.traced(read, bad):
             try:
-                d = json.loads(raw)
                 kind = next((k for k in SAID if k in d), None)
                 step = None if kind else {"command": d["command"], "params": ids(d.get("params", {}))}
-            except (ValueError, KeyError, TypeError) as e:
+            except (KeyError, TypeError) as e:
                 bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
                 continue
             if kind:
@@ -80,10 +92,29 @@ class Script:
                 names[name] = f"${len(self.steps)}." + (f"ids.{i}" if where.startswith("ids") else where)
             self.steps.append(step)
             self.lines.append(n)
-        if not self.steps:
+        if not self.steps and not bad:
             bad.append("it has no steps")
         if bad:
             raise paths.Fail(f"{len(bad)} lines to correct in {file}; VectorCraft was not started\n" + "\n".join(bad))
+
+    def traced(self, read: list[tuple[int, dict]], bad: list[str]) -> list[tuple[int, dict]]:
+        """The script's lines, each part line turned into the steps that draw the part from the shapes of the drawing's image."""
+        from lib import guides, shapes
+        parts, made = {}, {}
+        for n, d in read:
+            if "part" in d:
+                try:
+                    parts[n] = shapes.part(d)
+                except paths.Fail as e:
+                    bad.append(f"line {n}: {e}")
+        if any(p.shapes for p in parts.values()) and not bad:
+            try:
+                made, left = shapes.drawn(shapes.find(guides.fitted(guides.of(paths.video(self.file), self.file.stem, None))), list(parts.values()))
+            except paths.Fail as e:
+                bad.append(str(e))
+            else:
+                print(f"shapes in no part: {', '.join(map(str, left)) or 'none'}")
+        return [(n, one) for n, d in read if "part" not in d or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
 
     def refuse(self, command: str, params, message: str) -> None:
         record.failed(paths.video(self.file), "VectorCraft", command, params, message, self.file.stem)
@@ -99,7 +130,7 @@ class Script:
                 raise paths.Fail(f"VectorCraft: {e.message}") from e
             step = self.steps[e.number]
             self.refuse(step["command"], step["params"], e.message)
-            raise paths.Fail(f"line {self.lines[e.number]}: {step['command']} {json.dumps(step['params'], ensure_ascii=False)}\n    {e.message}\n"
+            raise paths.Fail(f"line {self.lines[e.number]}: {step['command']} {json.dumps(step['params'], ensure_ascii=False)[:400]}\n    {e.message}\n"
                              f"    takes {craft.catalogue('vectorcraft').get(step['command'])}") from e
         out.write_bytes(svg.focused(out.read_bytes()))
         record.passed(video, "VectorCraft", self.file.stem, [(s["command"], s["params"]) for s in self.steps])

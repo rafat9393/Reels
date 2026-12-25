@@ -8,6 +8,8 @@ is made over it (stage 03). The choice is always made by looking.
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500 --at 600,300,300,300
         parts of it larger (left, top, width, height), each on a picture of its own; once the drawing is built, the same part of
         it beside the image, and its outlines over the image
+  python3 tools/images.py shapes <video> N01                        # its flat shapes, each with its number, colour and box, for the
+        "part" lines of the drawing's script (tools/vectors.py); --at shows parts of it larger, as in grid
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/:
   look-1 … look-4   the same scene in four looks
@@ -114,14 +116,34 @@ def grid(video: Path, a) -> int:
     return 0
 
 
+def shapes(video: Path, a) -> int:
+    from lib import guides, sheets
+    from lib import shapes as flat
+    from lib.frame import H, W, hexc
+    made = []
+    for name in a.names:
+        found = flat.find(guides.fitted(guides.named(video, name)))
+        for at in [region(x) for x in a.at or []] or [(0, 0, W, H)]:
+            im, numbers = flat.numbered(found, at, 1080)
+            made.append(video / "images" / "grid" / (f"{name}-shapes" + ("-at-" + "-".join(map(str, at)) if a.at else "") + ".png"))
+            made[-1].parent.mkdir(exist_ok=True)
+            guides.ruled(im, at).save(made[-1])
+            print(f"{name}, x {at[0]}–{at[0] + at[2]}, y {at[1]}–{at[1] + at[3]}: number, colour, x, y")
+            for n in numbers:
+                x0, y0, x1, y1 = found.boxes[n - 1]
+                print(f"{n}  {hexc(found.colours[n - 1])}  {x0}–{x1}  {y0}–{y1}")
+    sheets.together("the shapes", made)
+    return 0
+
+
 def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("looks", looks), ("sheet", sheet), ("grid", grid)):
+    for name, fn in (("looks", looks), ("sheet", sheet), ("grid", grid), ("shapes", shapes)):
         p = sub.add_parser(name)
         p.add_argument("video")
         p.set_defaults(fn=fn, names=[])
-        if name == "grid":
+        if name in ("grid", "shapes"):
             p.add_argument("names", nargs="+", metavar="image")
             p.add_argument("--at", action="append", help="a part of it, in the frame's pixels: left,top,width,height; as many as asked")
     a = ap.parse_args()

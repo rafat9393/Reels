@@ -239,21 +239,28 @@ def unmarked(root: ET.Element) -> ET.Element:
 
 
 def poses(rig: Rig, out: Path) -> None:
-    """The drawing at rest, then every part with a drawn pivot turned each way about it."""
-    from PIL import ImageDraw
-    cell, (x0, y0, w, _), tiles = 360, rig.size, []
-    for part, turn in [(None, 0), *((p, s) for p in rig.parts if p.drawn for s in (-ANGLE, ANGLE))]:
-        posed = unmarked(rig.root)
+    """The drawing at rest, then every part turned each way about its drawn pivot, and the drawing without it. Where nothing is
+    drawn, the ground shows."""
+    from PIL import Image, ImageDraw
+    cell, (x0, y0, w, _), tiles, mark = 360, rig.size, [], "#E84A7F"
+    for part, turn in [(None, 0), *((p, s) for p in rig.parts for s in ((-ANGLE, ANGLE, None) if p.drawn else (None,)))]:
+        posed, name = unmarked(rig.root), "at rest"
         if part:
-            el = next(e for e in posed.iter() if id_of(e) == f"part-{part.name}")
-            el.set("transform", f"rotate({turn} {part.pivot[0]} {part.pivot[1]}) " + (el.get("transform") or ""))
-        im = svg.draw(ET.tostring(posed), cell)
-        if part:
+            above, el = next((a, e) for a in posed.iter() for e in a if id_of(e) == f"part-{part.name}")
+            if turn is None:
+                above.remove(el)
+            else:
+                el.set("transform", f"rotate({turn} {part.pivot[0]} {part.pivot[1]}) " + (el.get("transform") or ""))
+            name = f"{part.name} {turn:+g}°" if turn else f"without {part.name}"
+        drawn = svg.draw(ET.tostring(posed), cell)
+        im = Image.new("RGBA", drawn.size, mark)
+        im.alpha_composite(drawn)
+        if turn:
             x, y = ((v - o) / w * cell for v, o in zip(part.pivot, (x0, y0)))
-            ImageDraw.Draw(im).line([x - 8, y, x + 8, y], fill="#E84A7F", width=2)
-            ImageDraw.Draw(im).line([x, y - 8, x, y + 8], fill="#E84A7F", width=2)
-        tiles.append(sheets.Tile(im, f"{part.name} {turn:+g}°" if part else "at rest"))
-    sheets.pages(tiles, out, cols=5)
+            ImageDraw.Draw(im).line([x - 8, y, x + 8, y], fill=mark, width=2)
+            ImageDraw.Draw(im).line([x, y - 8, x, y + 8], fill=mark, width=2)
+        tiles.append(sheets.Tile(im, name))
+    sheets.pages(tiles, out, cols=6)
 
 
 def only(root: ET.Element, wanted: str | None) -> ET.Element:
