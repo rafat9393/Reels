@@ -17,10 +17,10 @@ scenes are made on; what stops one drawing does not stop the others.
     "inside": {"6": "M… Z"}    of shape 6 only what this outline holds; the rest is for the part that names it without one
     "behind": {"6": "M… Z"}    shape 6 as it goes on where what is in front hides it, and ends
     "fill": {"6": {…}}         another fill, as paint.setFill takes it
-  Pictures as exported: look.png (the image the drawing is made over, the drawing, its outlines over the image, and the two at arm's
-  length), in the drawing's folder, or in vectors/ for several at once (look-p2.png...); drawing.png at full size; rig/rig-sheet.png,
-  every part turned about its pivot, and the drawing without it, pink where nothing is drawn. A part of the frame larger:
-  tools/images.py grid --at.
+  Pictures as exported, in the drawing's folder: look.png (the image, the drawing, pink where it is not as the image, and the two at
+  arm's length; under them the image and the drawing where they differ most, larger); rig/rig-sheet.png, every part alone, the
+  drawing without it, and the part turned about its pivot, pink where nothing is drawn; drawing.png at full size. A part of the
+  frame larger: tools/images.py grid --at.
   FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a part with a
   shape that the image does not have, or that another part takes whole too; a step or parameter VectorCraft does not have; text, a
   raster image or a filter in the drawing; whatever AniCraft draws otherwise than VectorCraft, both side by side in arrived.png; two
@@ -113,7 +113,8 @@ class Script:
             except paths.Fail as e:
                 bad.append(str(e))
             else:
-                print(f"shapes in no part: {', '.join(map(str, left)) or 'none'}")
+                if left:
+                    print(f"{self.file.stem}: shapes in no part: {', '.join(map(str, left))}", flush=True)
         return [(n, one) for n, d in read if "part" not in d or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
 
     def refuse(self, command: str, params, message: str) -> None:
@@ -181,10 +182,8 @@ def draw_one(folder: Path, frames: dict) -> None:
             (svg.frame(out, {k: view[k] for k in ("scene", "without") if k in view}) if view else im).save(whole)
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
     ok, report = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
-    if report:
-        print(report)
     if not ok:
-        raise paths.Fail("it does not pass")
+        raise paths.Fail(report)
     if other := as_animated(folder):
         raise paths.Fail(other)
     (folder / "views.json").write_text(json.dumps(scenes, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -192,7 +191,7 @@ def draw_one(folder: Path, frames: dict) -> None:
 
 
 def look(frames: dict, out: Path) -> list[Path]:
-    """Every drawing beside its image: one at half its size, more at a third."""
+    """A drawing beside its image, as each of its scenes shows it: one at half its size, more at a third."""
     from lib import guides, sheets
     return sheets.pages([sheets.Tile(guides.beside(*pair, 3 if len(frames) > 1 else 2), name) for name, pair in frames.items()], out, cols=1, per=2)
 
@@ -209,21 +208,19 @@ def draw(video: Path, a) -> int:
         raise paths.Fail("no script is newer than its drawing; name the drawings to build again")
     frames, failed = {}, 0
     for name in asked:
-        print(f"{name}:", flush=True)
         try:
             draw_one(whole / name, frames)
+            print(f"{name}: PASS", flush=True)
         except paths.Fail as e:
             print(f"FAIL {name}: {e}", flush=True)
             failed = 1
-    if frames:      # one drawing is judged in its folder, several of them side by side
-        from lib.sheets import together
-        own = lambda name: [*sorted((whole / name).glob("drawing*.png")), *(whole / name / "rig").glob("rig-sheet.png")]
-        if len(asked) == 1:
-            together(asked[0], [*look(frames, whole / asked[0] / "look.png"), *own(asked[0])])
-        else:
-            together("the drawings beside their images", look(frames, whole / "look.png"))
-            for name in dict.fromkeys(x.split()[0] for x in frames):
-                together(name, own(name))
+    from lib.sheets import together
+    seen = []
+    for name in asked:
+        if mine := {k: v for k, v in frames.items() if k.split()[0] == name}:
+            seen += [*look(mine, whole / name / "look.png"), *sorted((whole / name / "rig").glob("rig-sheet*.png"))]
+    if seen:
+        together("each drawing beside its image, and its parts", seen)
     return failed
 
 

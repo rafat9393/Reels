@@ -53,8 +53,10 @@ def program(name: str) -> str:
 # ---------- a video's folder (WORKFLOW.md §2) ----------
 
 def video(path) -> Path:
-    """The video folder a path lies in: the nearest one with its 00-state.md or its script/. Never in here."""
-    p = Path(path).expanduser().resolve()
+    """The video folder a path lies in, or that has this name in videos/: the nearest one with its 00-state.md or its script/. Never
+    in here."""
+    p = Path(path).expanduser()
+    p = next((x for x in (p, root() / p, root() / "videos" / p) if x.exists()), p).resolve()
     found = next((d for d in (p, *p.parents) if (d / "00-state.md").is_file() or (d / "script").is_dir()), None)
     if not found:
         raise Fail(f"{p} is in no video folder, the one with 00-state.md and script/ (WORKFLOW.md §2)")

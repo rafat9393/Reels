@@ -73,19 +73,21 @@ def unit(v: np.ndarray) -> np.ndarray:
     return v / (np.hypot(*v) or 1)
 
 
-def point(p: np.ndarray, i: int) -> np.ndarray:
+def point(p: np.ndarray, i: int, back: int, on: int) -> np.ndarray:
     """A corner as it was before pixels rounded it off: where the lines on either side of it meet. A thin end is narrower than a
-    pixel before it ends, so its lines meet farther out."""
+    pixel before it ends, so its lines meet farther out. back, on: how many points the line runs to the corners beside it."""
     ring = lambda a, b: p[np.arange(i + a, i + b + 1) % len(p)]
-    sharp = turn((p[i] - p[i - ARM])[None], (p[(i + ARM) % len(p)] - p[i])[None])[0] > 130
-    before, past = (ring(-12, -4), ring(4, 12)) if sharp and len(p) > 40 else (ring(-ARM, -2), ring(2, ARM))
+    if min(back, on) < 5:
+        return p[i]
+    sharp = min(back, on) > 13 and turn((p[i] - p[i - ARM])[None], (p[(i + ARM) % len(p)] - p[i])[None])[0] > 130
+    before, past = (ring(-12, -4), ring(4, 12)) if sharp and len(p) > 40 else (ring(1 - min(back, ARM + 1), -2), ring(2, min(on, ARM + 1) - 1))
     u, v = unit(before[-1] - before[0]), unit(past[0] - past[-1])
     across, way = u[0] * v[1] - u[1] * v[0], past[0] - before[-1]
     if abs(across) < (0.05 if sharp else 0.2):
         return p[i]
-    on, back = (way[0] * v[1] - way[1] * v[0]) / across, (way[0] * u[1] - way[1] * u[0]) / across
-    there = before[-1] + u * on
-    return there if min(on, back) > 0 and np.hypot(*(there - p[i])) < (10 if sharp else 3.5) else p[i]
+    first, last = (way[0] * v[1] - way[1] * v[0]) / across, (way[0] * u[1] - way[1] * u[0]) / across
+    there = before[-1] + u * first
+    return there if min(first, last) > 0 and np.hypot(*(there - p[i])) < (10 if sharp else 3.5) else p[i]
 
 
 def bezier(q: np.ndarray, t: np.ndarray) -> np.ndarray:
@@ -107,7 +109,7 @@ def curves(p: np.ndarray, leaves: np.ndarray, comes: np.ndarray) -> list[np.ndar
         rest = p - ((b[0] + b[1])[:, None] * p[0] + (b[2] + b[3])[:, None] * p[-1])
         c = np.array([[(one * one).sum(), (one * two).sum()], [(one * two).sum(), (two * two).sum()]])
         length = np.linalg.lstsq(c, np.array([(one * rest).sum(), (two * rest).sum()]), rcond=None)[0]
-        if length.min() < 0.05 * long or length.max() > 3 * max(long, 4):
+        if length.min() < 0.05 * long or length.max() > 1.5 * max(long, 1):
             length = np.full(2, max(long, 1) / 3)
         q = np.array([p[0], p[0] + leaves * length[0], p[-1] + comes * length[1], p[-1]])
         off = bezier(q, u) - p
@@ -132,7 +134,7 @@ def fitted(line: np.ndarray) -> list[np.ndarray]:
         along = unit(p[6 % n] - p[-6])
         return curves(np.concatenate([p, p[:1]]), along, -along)
     ring = lambda i, j: p[np.arange(i, j + 1) % n]
-    true, out = {i: point(p, i) for i in at}, []
+    true, out = {i: point(p, i, (i - h - 1) % n + 1, (j - i - 1) % n + 1) for h, i, j in zip([at[-1], *at], at, [*at[1:], at[0]])}, []
     for i, j in zip(at, [*at[1:], at[0] + n]):
         middle = ring(i + 2, j - 2) if j - i > 5 else ring(i + 1, j - 1) if j - i > 2 else p[:0]
         q = np.concatenate([[true[i]], middle, [true[j % n]]])

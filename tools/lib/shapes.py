@@ -14,6 +14,11 @@ from lib.paths import Fail
 NEAR = 3.0         # steps of colour (Oklab × 100) within which two flat colours are one
 MOST = 40          # flat colours in one image: where it has more, only those farther apart count
 SPECK = 40         # px: what is smaller belongs to what is around it
+FADE = 4           # px over which one colour fades into the next
+EDGE = 7           # px: what is no wider than this along an edge can be the edge itself, darker or lighter
+BLUR = 12          # levels that a blend of two colours may be off
+SLIGHT = 24        # px: a piece no wider than this, that no part takes, goes whole to one of those beside it
+CRUMB = 200        # px: what a cut leaves of a shape on its own, no larger than this, is not meant
 PAST = 120         # px: how far a shape cut by the frame's edge goes on beyond it
 RIM = 3            # px that a shape goes on under its neighbour whatever is drawn behind it, so that no gap shows between them
 SIDES = ((-1, 0), (0, 1), (1, 0), (0, -1))      # above, right of, below, left of
@@ -145,19 +150,14 @@ def depth(m: np.ndarray, beyond: int) -> np.ndarray:
     return out
 
 
-def nearest(own: np.ndarray, hole: np.ndarray, gone: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """Whose the nearest pixel outside the hole is, for each pixel of the hole (in the order of np.nonzero), and how far it is,
-    squared; gone: other pixels that do not count. Jump flooding: each pixel asks those 2^k away what they have found."""
-    gone = hole if gone is None else hole | gone
-    y, x = np.nonzero(gone)
-    y0, x0, y1, x1 = max(y.min() - 1, 0), max(x.min() - 1, 0), min(y.max() + 2, own.shape[0]), min(x.max() + 2, own.shape[1])
-    y, x, h, w = (y - y0).astype(np.int32), (x - x0).astype(np.int32), int(y1 - y0), int(x1 - x0)
-    sy, sx = (v.astype(np.int32).ravel() for v in np.mgrid[0:h, 0:w])
-    me, best = y * w + x, np.full(len(y), 1 << 30, np.int32)
-    sy[me] = sx[me] = -20000
+def flood(gone: np.ndarray, sy: np.ndarray, sx: np.ndarray, k: int) -> np.ndarray:
+    """For each pixel gone, the nearest that is not, by jump flooding: each asks those k away, k/2, ... 1 what they have found so
+    far. sy, sx hold it for the whole picture; answers how far it is, squared, in the order of np.nonzero."""
+    h, w = gone.shape
+    y, x = (v.astype(np.int32) for v in np.nonzero(gone))
+    me, sy, sx = y * w + x, sy.ravel(), sx.ravel()
     by, bx = sy[me], sx[me]
-    farthest = min(int(depth(gone[y0:y1, x0:x1], 1 << 13)[y, x].max()), max(h, w))
-    k = 1 << max(farthest, 2).bit_length() - 1
+    best = (by - y) ** 2 + (bx - x) ** 2
     while k:
         for dy in (-k, 0, k):
             row = np.clip(y + dy, 0, h - 1) * w
@@ -169,8 +169,31 @@ def nearest(own: np.ndarray, hole: np.ndarray, gone: np.ndarray | None = None) -
                 best, by, bx = np.where(near, d, best), np.where(near, cy, by), np.where(near, cx, bx)
         sy[me], sx[me] = by, bx
         k //= 2
-    asked = hole[y + y0, x + x0]
-    return own[by[asked] + y0, bx[asked] + x0], best[asked]
+    return best
+
+
+def nearest(own: np.ndarray, hole: np.ndarray, gone: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Whose the nearest pixel outside the hole is, for each pixel of the hole (in the order of np.nonzero), and how far it is,
+    squared; gone: other pixels that do not count. A wide hole is first filled on every fourth pixel."""
+    gone = hole if gone is None else hole | gone
+    y, x = np.nonzero(gone)
+    cut = slice(max(y.min() - 1, 0), y.max() + 2), slice(max(x.min() - 1, 0), x.max() + 2)
+    own, hole, gone = own[cut], hole[cut], gone[cut]
+
+    def seeds(gone):
+        sy, sx = (v.astype(np.int32) for v in np.mgrid[0:gone.shape[0], 0:gone.shape[1]])
+        sy[gone] = sx[gone] = -20000
+        return sy, sx
+    (sy, sx), wide = seeds(gone), int(min(depth(gone, 1 << 13)[gone].max(), max(gone.shape)))
+    if wide > 24 and not (few := gone[::4, ::4]).all():
+        fy, fx = seeds(few)
+        flood(few, fy, fx, 1 << max(few.shape).bit_length() - 1)
+        y, x = np.nonzero(gone)
+        sy[gone], sx[gone] = fy[y // 4, x // 4] * 4, fx[y // 4, x // 4] * 4
+        wide = 7
+    off = flood(gone, sy, sx, 1 << max(wide, 2).bit_length() - 1)
+    asked = hole[gone]
+    return own[sy[hole], sx[hole]], off[asked]
 
 
 def contacts(own: np.ndarray, of: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -234,6 +257,35 @@ def thin(label: np.ndarray, solid: np.ndarray, beside: np.ndarray, colour: np.nd
     solid[y[is_own], x[is_own]] = True
 
 
+def steps_from(m: np.ndarray) -> np.ndarray:
+    """How many pixels away from a mask each pixel is, up to FADE."""
+    out = np.where(m, 0, FADE + 1).astype(np.uint8)
+    for k in range(1, FADE + 1):
+        m = spread(m, 1)
+        out[m & (out > k)] = k
+    return out
+
+
+def between(label: np.ndarray, mixed: np.ndarray, away: np.ndarray, off: np.ndarray, image: np.ndarray) -> None:
+    """Gives each pixel of an edge its colour: of the flat areas beside it, the two that it stands between are those near on both
+    sides whose blend it is, and it goes to the one it has more of. A third that only comes close there takes nothing."""
+    y, x = np.nonzero(mixed & (away.min(2) <= FADE))
+    near, px = away[y, x], image[y, x].astype(np.float32)
+    own = np.where(near <= FADE, off[y, x], np.inf).argmin(1)
+    flat = np.stack([np.median(image[away[..., c] == 0], 0) if (away[..., c] == 0).any() else np.zeros(3) for c in range(near.shape[1])]).astype(np.float32)
+    order, row = np.argsort(near, 1, kind="stable")[:, :4], np.arange(len(y))
+    best = np.full(len(y), np.inf, np.float32)
+    for i in range(order.shape[1]):
+        for j in range(i):
+            a, b = order[:, j], order[:, i]
+            way = flat[b] - flat[a]
+            t = np.clip(((px - flat[a]) * way).sum(1) / np.maximum((way * way).sum(1), 1), 0, 1)
+            cost = ((flat[a] + t[:, None] * way - px) ** 2).sum(1) / BLUR ** 2 + near[row, a] + near[row, b]
+            better = (cost < best) & (near[row, b] <= FADE)
+            best, own = np.where(better, cost, best), np.where(better, np.where(t > 0.5, b, a), own)
+    label[y, x] = own
+
+
 def find(im: Image.Image) -> Shapes:
     """The shapes of an image at the frame's size. A pixel on an edge goes to the nearer in colour of the flat areas beside it, so
     an edge makes no shape of its own."""
@@ -251,27 +303,33 @@ def find(im: Image.Image) -> Shapes:
     solid = (like >= 5) & ((off.min(2) < (1.2 * NEAR) ** 2) | (step < 10))
     for c in range(len(flat)):
         solid &= (label != c) | spread((like == 9) & solid & (label == c), 2)
-    beside = np.stack([spread(solid & (label == c), 4) for c in range(len(flat))], 2)
-    off[~beside] = 1e9
-    thin(label, solid, beside, colour, flat)
-    label = np.where(solid, label, off.argmin(2))
+    beside = lambda: np.stack([steps_from(solid & (label == c)) for c in range(len(flat))], 2)
+    thin(label, solid, beside() <= FADE, colour, flat)
+    between(label, ~solid, beside(), off, image)
     own = areas(label)
-    sizes = np.bincount(own.ravel())
-    # a speck is of the shape beside it that has nearly its colour, if there is one, and a thin line goes on in the one it runs into
-    small, slight, kind = sizes < SPECK, np.bincount(own.ravel(), (like == 9).ravel()) < 0.08 * sizes, np.zeros(len(sizes), np.int64)
-    kind[own] = label
-    one, by, _ = contacts(own, small | slight)
-    apart = np.where(small[by] | ~small[one] & ~slight[by], np.inf, ((flat[kind[one]] - flat[kind[by]]) ** 2).sum(1))
-    for at in np.argsort(-apart):
-        if apart[at] < (3 * NEAR) ** 2:
-            kind[one[at]], small[one[at]] = kind[by[at]], False
-    label = kind[own]
+    # a speck is of the shape beside it that has nearly its colour, if there is one; so is a strip along a shape's edge, where the
+    # image is only sharpened, and a thin line goes on in the next piece of it; a line on a shape, or running out of it, is its own
+    while True:
+        sizes, kind = np.bincount(own.ravel()), np.zeros(int(own.max()) + 1, np.int64)
+        kind[own] = label
+        one, by, times = contacts(own, np.ones(len(sizes), bool))
+        around = np.bincount(one, times)
+        apart = ((flat[kind[one]] - flat[kind[by]]) ** 2).sum(1)
+        plain = np.full(len(sizes), np.inf)
+        np.minimum.at(plain, one, apart)
+        small, strip = (sizes < SPECK) & ((sizes < SPECK // 3) | (plain < (8 * NEAR) ** 2)), 2 * sizes < EDGE * around
+        joins = (apart < (3 * NEAR) ** 2) & (sizes[by] > sizes[one]) & ~small[by] & (small[one] | strip[one] & (times < 0.7 * around[one]) & (strip[by] | (times > 0.3 * around[one])))
+        if not joins.any():
+            break
+        for at in np.nonzero(joins)[0][np.argsort(-apart[joins], kind="stable")]:
+            kind[one[at]] = kind[by[at]]
+        label = kind[own]
+        own = areas(label)
     gone = (small | rims(own, sizes, like == 9, calm.astype(np.float64)))[own]
-    y, x = np.nonzero(gone)
-    off[y, x, label[gone]] = 1e9
-    label[gone] = np.where(off[y, x].min(1) < 1e9, off[y, x].argmin(1), label[gone])
+    solid &= ~gone
+    between(label, gone, beside(), off, image)
     own = areas(label)
-    gone = (np.bincount(own.ravel()) < SPECK)[own]
+    gone = (np.bincount(own.ravel()) < SPECK // 3)[own]
     if gone.any():
         label[gone] = nearest(label, gone)[0]
         own = areas(label)
@@ -292,17 +350,39 @@ def find(im: Image.Image) -> Shapes:
 
 # ---------- showing them ----------
 
-def numbered(found: Shapes, at: tuple[int, int, int, int], width: int) -> tuple[Image.Image, list[int]]:
-    """A part of the frame (left, top, width, height) with every shape in a colour of its own and its number on it, or beside it
-    where it is too small; and the numbers."""
+def crowded(found: Shapes, side: int = 360, most: int = 4) -> list[tuple[int, int, int, int]]:
+    """The places of the frame (left, top, width, height) where small shapes stand close together, the fullest first."""
+    at = np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, max(b[2] - b[0], b[3] - b[1])) for b in found.boxes])
+    left, out = {i for i in range(len(at)) if at[i, 2] < side * 0.7 and found.sizes[i] < side * side / 40}, []
+    while len(out) < most:
+        best = []
+        for i in left:
+            x, y = (int(np.clip(at[i, k] - side / 2, 0, whole - side)) for k, whole in ((0, W), (1, H)))
+            held = [j for j in left if found.boxes[j][0] >= x and found.boxes[j][1] >= y and found.boxes[j][2] <= x + side and found.boxes[j][3] <= y + side]
+            if len(held) > len(best):
+                best, place = held, (x, y, side, side)
+        if len(best) < 3:
+            break
+        left -= set(best)
+        out.append(place)
+    return out
+
+
+def numbered(found: Shapes, at: tuple[int, int, int, int], width: int, hidden: set[int] = frozenset()) -> tuple[Image.Image, list[int]]:
+    """A part of the frame (left, top, width, height) with every shape in a colour of its own, unlike those it touches, and its number
+    on it, or beside it where it is too small; and the numbers. hidden: those that another picture shows larger."""
     from PIL import ImageDraw
     from lib import sheets
     left, top, w, h = at
     own, k, font = found.own[top:top + h, left:left + w], width / w, sheets.font(24)
-    n = np.arange(len(found.sizes))
-    hue = np.stack([np.sin(n * 2.4 + turned) for turned in (0, 2.1, 4.2)], 1) * 85 + 128      # neighbours in number stand far apart in hue
-    im = Image.fromarray((0.35 * found.image[top:top + h, left:left + w] + 0.65 * hue[own]).astype(np.uint8)).resize((width, round(h * k)), Image.NEAREST)
-    draw, taken, shown = ImageDraw.Draw(im), [], np.unique(own)
+    one, by, _ = contacts(found.own, np.ones(len(found.sizes), bool))
+    hues = np.zeros(len(found.sizes))
+    for n in range(1, len(hues)):
+        beside, some = hues[by[(one == n) & (by < n)]], np.arange(24) * np.pi / 12 + n
+        hues[n] = some[np.min([1 - np.cos(some - h) for h in beside] or [some * 0], 0).argmax()]
+    hue = np.stack([np.sin(hues + turned) for turned in (0, 2.1, 4.2)], 1) * 85 + 128
+    im = Image.fromarray((0.35 * found.image[top:top + h, left:left + w] + 0.65 * hue[own]).astype(np.uint8)).resize((width, round(h * k)), Image.LANCZOS)
+    draw, taken, shown = ImageDraw.Draw(im), [], [int(i) for i in np.unique(own) if int(i) + 1 not in hidden]
     for i in shown:
         x0, y0, x1, y1 = found.boxes[i]
         x0, y0 = max(x0 - left, 0), max(y0 - top, 0)
@@ -321,7 +401,7 @@ def numbered(found: Shapes, at: tuple[int, int, int, int], width: int) -> tuple[
         taken.append(place(*spot))
         draw.rounded_rectangle(taken[-1], 6, fill=sheets.BACK)
         draw.text(spot, name, fill="#FFFFFF", font=font, anchor="mm")
-    return im, [int(i) + 1 for i in shown]
+    return im, [i + 1 for i in shown]
 
 
 # ---------- what a script makes of them ----------
@@ -353,20 +433,27 @@ def stood(parts: list[Part]) -> list[Part]:
     return out
 
 
-def given(found: Shapes, taken: set[int]) -> tuple[np.ndarray, list[int]]:
-    """Whose every pixel is once each shape that no part takes has gone to the shape it touches that is nearly of its colour, and
-    the numbers of those shapes."""
-    left = [i for i in range(len(found.sizes)) if i not in taken]
-    to, colour = np.arange(len(found.sizes)), even(found.colours)
-    one, by, _ = contacts(found.own, np.isin(to, left))
-    apart, open_ = ((colour[one] - colour[by]) ** 2).sum(1), set(left)
+def let_go(whose: np.ndarray, colours: np.ndarray, free: np.ndarray) -> np.ndarray:
+    """Whose every pixel is once each area that no piece takes (free, by its number) has gone to what it touches: whole to the
+    piece nearly of its colour, or, where it is small, to the nearest in colour; a large one to the nearest in place."""
+    own = areas(whose)
+    sizes, kind = np.bincount(own.ravel()), np.zeros(int(own.max()) + 1, np.int64)
+    kind[own] = whose
+    one, by, times = contacts(own, free[kind])
+    apart = ((colours[kind[one]] - colours[kind[by]]) ** 2).sum(1)
+    around, open_, to = np.bincount(one, times, len(sizes)), free[kind], np.arange(len(sizes))
+    small = 2 * sizes < SLIGHT * np.maximum(around, 1)
     while True:
-        near = [(apart[k], one[k], by[k]) for k in range(len(one)) if one[k] in open_ and by[k] not in open_ and apart[k] < (4 * NEAR) ** 2]
+        near = [(apart[k], one[k], by[k]) for k in range(len(one)) if open_[one[k]] and not open_[by[k]]
+                and (apart[k] < (4 * NEAR) ** 2 or small[one[k]] and times[k] > 0.15 * around[one[k]])]
         if not near:
-            return to[found.own], [i + 1 for i in left]
+            break
         _, i, k = min(near)
-        to[i] = to[k]
-        open_.discard(i)
+        to[i], open_[i] = to[k], False
+    whose, left = kind[to[own]], open_[to[own]]
+    if left.any():
+        whose[left] = nearest(whose, left)[0]
+    return whose
 
 
 def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, dict]]], list[int]]:
@@ -377,11 +464,11 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
             raise Fail(f"part {p.name}: there is no shape {n}; the image has {len(found.sizes)}")
         if (sharing := [q.name for q, m in pieces if m == n and n not in q.inside]) and len(sharing) > 1:
             raise Fail(f"shape {n} is in {' and '.join(sharing)}: all but one of them say in \"inside\" which part of it they take")
-    whose, left = given(found, {n - 1 for _, n in pieces})
     edge = lambda a: np.pad(a, ((PAST, PAST), (PAST, PAST), *((0, 0) for _ in a.shape[2:])), mode="edge")
-    own, image = edge(whose), edge(found.image).astype(np.float32)
-    # whose piece every pixel is, as the image shows it
-    top = np.full(own.shape, -1, np.int32)
+    own, image, count = edge(found.own), edge(found.image).astype(np.float32), len(pieces)
+    colour = found.colours.astype(np.float32)[own]
+    # whose piece every pixel is, as the image shows it; what is in no piece keeps its shape's number, after theirs
+    top = count + own
     for i, (p, n) in enumerate(pieces):
         mine = own == n - 1
         if n in p.inside:
@@ -390,10 +477,19 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
                 raise Fail(f"part {p.name}: its \"inside\" for shape {n} holds nothing of that shape")
             top[mine] = i
         else:
-            top[mine & (top < 0)] = i
-    if (free := top < 0).any():      # what no part takes goes to what is around it
-        top[free] = nearest(top, free)[0]
-    seen, colours = top.copy(), found.colours[[n - 1 for _, n in pieces]].astype(np.float32)
+            top[mine & (top >= count)] = i
+    for n in {n for p in parts for n in p.inside}:      # a cut leaves no crumbs: the smallest go with the other side of it, of the same colour
+        held = own == n - 1
+        whose = areas(np.where(held, top, -1))
+        crumbs = held & (np.bincount(whose.ravel()) < CRUMB)[whose]
+        if crumbs.any() and (held & ~crumbs).any():
+            top[crumbs] = nearest(top, crumbs, ~held)[0]
+    left = sorted({int(n) + 1 for n in np.unique(found.own)} - {n for _, n in pieces})
+    colours = found.colours[[n - 1 for _, n in pieces]].astype(np.float32)
+    shade = even(np.concatenate([colours, found.colours]))
+    if (top >= count).any():
+        top = let_go(top, shade, np.arange(len(shade)) >= count)
+    seen = top.copy()
     behind = {i: covered(p.behind[n]) for i, (p, n) in enumerate(pieces) if n in p.behind}
     out: dict[str, list] = {p.name: [] for p in parts}
     for i in range(len(pieces) - 1, -1, -1):      # from the front: each is taken away, and those behind it go on where it stood
@@ -401,42 +497,45 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
         mine = top == i
         if not mine.any():
             raise Fail(f"part {p.name}: nothing is left of its shape {n}; another part takes all of it")
-        if d := outline(mine, i, seen, image, colours):
+        if d := outline(mine, seen == i, colour, image):
             out[p.name].append((d, p.fill.get(n) or {"color": hexc(colours[i])}))
         if not i:
             break
-        for k in sorted((k for k in behind if k < i), reverse=True):
-            taken = mine & behind[k]
-            top[taken] = k
-            mine &= ~taken
-        if mine.any():
-            to, off = nearest(top, mine)
-            if ended := [k for k in behind if k < i]:      # a shape whose hidden part is drawn ends where it is drawn
-                late = np.isin(to, ended) & (off > RIM ** 2)
-                if late.any() and len(ended) < i:
-                    others = mine.copy()
-                    others[mine] = late
-                    to[late] = nearest(top, others, mine | np.isin(top, ended))[0]
-            top[mine] = to
+        to, off = nearest(top, mine)
+        held, unlike = off <= RIM ** 2, ((shade - shade[i]) ** 2).sum(1)
+        for k in np.unique(to):      # where a line goes on in another shape, that one goes on under its end, and the line stays whole
+            if unlike[k] < (5 * NEAR) ** 2:
+                along = spread(top == k, 3 * RIM)[mine] & (unlike[k] < unlike[to] / 4)
+                to[along], held[along] = k, True
+        ended = sorted((k for k in behind if k < i), reverse=True)
+        for k in ended:
+            here = behind[k][mine] & ~held
+            to[here], held[here] = k, True
+        late = np.isin(to, ended) & ~held      # a shape whose hidden part is drawn ends where it is drawn
+        if late.any() and len(ended) < i:
+            others = mine.copy()
+            others[mine] = late
+            to[late] = nearest(top, others, mine | np.isin(top, ended))[0]
+        top[mine] = to
     return {name: shapes[::-1] for name, shapes in out.items()}, left
 
 
-def outline(mine: np.ndarray, i: int, seen: np.ndarray, image: np.ndarray, colours: np.ndarray) -> str:
-    """A piece's outline. Where the image shows its edge, the blend of the two colours there says where between two pixels it runs."""
+def outline(mine: np.ndarray, seen: np.ndarray, colour: np.ndarray, image: np.ndarray) -> str:
+    """A piece's outline; seen: where the image shows it, colour: the flat colour that every pixel is of. Where the image shows its
+    edge, the blend of the two colours there says where between two pixels it runs."""
     y, x = np.nonzero(mine)
     y0, x0, y1, x1 = max(y.min() - 1, 0), max(x.min() - 1, 0), min(y.max() + 2, mine.shape[0]), min(x.max() + 2, mine.shape[1])
     cut = slice(y0, y1), slice(x0, x1)
-    m, whose, px = mine[cut], seen[cut], image[cut]
+    m, seen, colour, px = mine[cut], seen[cut], colour[cut], image[cut]
     reach = np.full((4, *m.shape), 0.5)
     for side, (dy, dx) in enumerate(SIDES):
-        at = np.nonzero(m & (whose == i))
+        at = np.nonzero(m & seen)
         to = np.clip(at[0] + dy, 0, m.shape[0] - 1), np.clip(at[1] + dx, 0, m.shape[1] - 1)
-        edge = ~m[to] & (whose[to] != i)
+        edge = ~m[to] & ~seen[to]
         at, to = tuple(v[edge] for v in at), tuple(v[edge] for v in to)
-        other = colours[whose[to]]
-        way = colours[i] - other
+        way = colour[at] - colour[to]
         full = np.maximum((way * way).sum(1), 1)
-        here, there = (((px[k] - other) * way).sum(1) / full for k in (at, to))
+        here, there = (((px[k] - colour[to]) * way).sum(1) / full for k in (at, to))
         fall = here - there
         reach[side][at] = np.where(fall > 0.15, np.clip((here - 0.5) / np.where(fall > 0.15, fall, 1), -0.6, 1.6), 0.5)
     return contour.path(m, reach, x0 - PAST, y0 - PAST)

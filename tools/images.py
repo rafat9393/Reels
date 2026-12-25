@@ -8,8 +8,9 @@ is made over it (stage 03). The choice is always made by looking.
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500 --at 600,300,300,300
         parts of it larger (left, top, width, height), each on a picture of its own; once the drawing is built, the same part of
         it beside the image, and its outlines over the image
-  python3 tools/images.py shapes <video> N01                        # its flat shapes, each with its number, colour and box, for the
-        "part" lines of the drawing's script (tools/vectors.py); --at shows parts of it larger, as in grid
+  python3 tools/images.py shapes <video> N01 N02                    # its flat shapes, each with its number, for the "part" lines of the
+        drawing's script (tools/vectors.py): the image beside its shapes, and the places where small ones crowd, larger;
+        --at shows other parts of it larger, as in grid
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/:
   look-1 … look-4   the same scene in four looks
@@ -120,18 +121,26 @@ def shapes(video: Path, a) -> int:
     from lib import guides, sheets
     from lib import shapes as flat
     from lib.frame import H, W, hexc
-    made = []
+    made, folder = [], video / "images" / "grid"
+    folder.mkdir(exist_ok=True)
     for name in a.names:
         found = flat.find(guides.fitted(guides.named(video, name)))
-        for at in [region(x) for x in a.at or []] or [(0, 0, W, H)]:
-            im, numbers = flat.numbered(found, at, 1080)
-            made.append(video / "images" / "grid" / (f"{name}-shapes" + ("-at-" + "-".join(map(str, at)) if a.at else "") + ".png"))
-            made[-1].parent.mkdir(exist_ok=True)
-            guides.ruled(im, at).save(made[-1])
-            print(f"{name}, x {at[0]}–{at[0] + at[2]}, y {at[1]}–{at[1] + at[3]}: number, colour, x, y")
-            for n in numbers:
-                x0, y0, x1, y1 = found.boxes[n - 1]
-                print(f"{n}  {hexc(found.colours[n - 1])}  {x0}–{x1}  {y0}–{y1}")
+        places, large = [region(x) for x in a.at or []] or flat.crowded(found), set()
+        if places:
+            tiles = []
+            for at in places:
+                im, numbers = flat.numbered(found, at, 760)
+                large |= {n for n in numbers if all(at[k] <= found.boxes[n - 1][k] and found.boxes[n - 1][k + 2] <= at[k] + at[k + 2] for k in (0, 1))}
+                tiles.append(guides.ruled(im, at))
+            rows = [guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]
+            made.append(folder / f"{name}-shapes-at.png")
+            guides.column(rows).save(made[-1])
+        if not a.at:
+            whole = (0, 0, W, H)
+            made.insert(len(made) - bool(places), folder / f"{name}-shapes.png")
+            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(guides.named(video, name)), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(folder / f"{name}-shapes.png")
+            middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
+            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle:\n" + "; ".join(f"{n} {hexc(c)} {middle(b)}" for n, (c, b) in enumerate(zip(found.colours, found.boxes), 1)))
     sheets.together("the shapes", made)
     return 0
 
