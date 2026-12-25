@@ -1,9 +1,8 @@
 # المرحلة 02: المشاهد وصورها
 
-- **المدخل:** الاسكربت المعتمد، وصوت رافت وملف توقيتاته في `voice/` كما وصلا.
-- **اقرأ:** `skills/scene-design/SKILL.md`، و`rules/DESIGN.md`، والقالب `stages/02-scenes/scenes-template.md`.
-- **الخطة والجولات:** في رأس `scenes-v<k>.md`: جولة على الأفكار قبل أول صورة، ثم جولات على الصور.
-- **يكتمل حين** يمر `voice_check.py --scenes` و`script_check.py --scenes`، و`images.py looks` و`images.py sheet`.
-- **الملفات:** `voice/timings.json`، و`script/scenes-v<k>.md` وتقريره `check-scenes-v<k>.md`، و`images/` بالأنماط الأربعة وصورة كل رسم، ولوحتيها `looks-v<k>.png` و`sheet-v<k>.png`.
-- **يُسلَّم:** لوحة الأنماط والمختار ولماذا؛ ثم لوحة الصور، ولكل مشهد ماذا نرى وكيف يساعد على فهم صوته وتحوله بسطر؛ وعدد المشاهد ومدة الريل، وجو الموسيقى.
+- **اقرأ:** `skills/scene-design/SKILL.md`، و`rules/DESIGN.md`، والقالب `stages/02-scenes/scenes-template.md`، و`skills/text-cards/SKILL.md`، و`rules/ARABIC-TEXT.md`.
+- **الخطة والجولات:** في رأس `scenes-v<k>.md`: جولة على الأفكار قبل أول صورة، ثم جولات على الصور ونصها.
+- **يكتمل حين** يمر `script_check.py --scenes`، و`images.py looks` و`images.py sheet`، و`text_cards.py`.
+- **الملفات:** `script/scenes-v<k>.md`، و`images/` بالأنماط الأربعة وصورة كل رسم، و`text/cards-v<k>.json`.
+- **يُسلَّم:** لوحة الأنماط والمختار ولماذا؛ ثم لوحة الصور ولوحة النص عليها، ولكل مشهد ماذا نرى وكيف يساعد على فهم صوته وتحوله بسطر؛ وعدد المشاهد ومدة الريل، وجو الموسيقى.
 - **البوابة 2** تعتمد المشاهد وصورها ونمط الريل. إن اختار رافت نمطًا آخر تُكتب به «الهوية» وتُولَّد به الصور كلها. وملاحظة على كلمات سطر تعود إلى المرحلة 01.

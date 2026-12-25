@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A Craft program's MCP server for an executor that cannot attach one: a session on what a script built, to try a value before it is
-written in the script (stages 03 and 05 to 07). One session a program stays open between calls.
+written in the script (stages 03 to 06). One session a program stays open between calls.
 
   python3 tools/mcp_call.py start <video> vectorcraft N03     # on vectors/N03/edit/N03.vectorcraft
   python3 tools/mcp_call.py start <video> anicraft S03        # on scenes/S03/scene.anicraft

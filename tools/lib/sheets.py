@@ -61,6 +61,11 @@ def grid(tiles: list[Tile], cols: int, gap: int = 16) -> Image.Image:
     return sheet
 
 
+def together(what: str, files) -> None:
+    """The last line of a tool that draws pictures: the ones that are looked at side by side (WORKFLOW.md §3)."""
+    print(f"open together, {what}: " + " ".join(map(str, files)), flush=True)
+
+
 def pages(tiles: list[Tile], out: Path, cols: int, per: int = 0) -> list[Path]:
     """The tiles on sheets of `per` each: sheet.png, then sheet-p2.png… Older pages go first."""
     for old in out.parent.glob(f"{out.stem}*.png"):

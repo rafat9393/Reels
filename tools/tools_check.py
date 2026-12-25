@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Every tool the reel is made with, checked by a real call: at the start of a stage, and after an install.
+"""Every tool the reel is made with, checked by a real call after an install, and by stage.py when it opens a stage.
 
   python3 tools/tools_check.py                 # all of them
-  python3 tools/tools_check.py --stage 05      # what stage 05 needs
+  python3 tools/tools_check.py --stage 04      # what stage 04 needs
 
 The Craft programs answer with their pinned version and start their MCP server; Pillow joins Arabic letters; an SVG is drawn; the fonts
 are the pinned files; ffmpeg and ffprobe run.
@@ -18,9 +18,8 @@ from pathlib import Path
 
 from lib import paths
 
-STAGES = {"01": ["python"], "02": ["python", "pillow", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "vectorcraft", "anicraft"],
-          "04": ["python", "pillow", "svg", "fonts"], "05": ["python", "pillow", "anicraft", "ffmpeg"], "06": ["python", "pillow", "anicraft", "ffmpeg"],
-          "07": ["python", "pillow", "filmcraft", "ffmpeg"]}
+STAGES = {"01": ["python"], "02": ["python", "pillow", "svg", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "fonts", "vectorcraft", "anicraft"],
+          "04": ["python", "pillow", "anicraft", "ffmpeg"], "05": ["python", "pillow", "anicraft", "ffmpeg"], "06": ["python", "pillow", "filmcraft", "ffmpeg"]}
 
 
 def first_line(*argv: str) -> str:
@@ -90,12 +89,9 @@ CHECKS = {"python": python, "pillow": pillow, "svg": svg, "fonts": fonts, "ffmpe
           **{name: lambda name=name: craft(name) for name in ("vectorcraft", "anicraft", "filmcraft")}}
 
 
-def run() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--stage", choices=sorted(STAGES))
-    a = ap.parse_args()
+def check(stage: str | None = None) -> int:
     fails = 0
-    for name in STAGES.get(a.stage, CHECKS):
+    for name in STAGES.get(stage, CHECKS):
         try:
             print(f"ok    {name}: {CHECKS[name]()}")
         except (paths.Fail, ImportError) as e:
@@ -103,6 +99,12 @@ def run() -> int:
             fails += 1
     print(f"Result: {'FAIL' if fails else 'PASS'} ({fails} fail)" + (": bash tools/install_tools.sh" if fails else ""))
     return 1 if fails else 0
+
+
+def run() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--stage", choices=sorted(STAGES))
+    return check(ap.parse_args().stage)
 
 
 if __name__ == "__main__":

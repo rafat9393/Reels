@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Scenes in AniCraft, from the executor's scripts to their frames (stages 05 and 06).
+"""Scenes in AniCraft, from the executor's scripts to their frames (stages 04 and 05).
 
-  python3 tools/scene.py brief  <video> S03 [S04 ...]             # what they are built from, in one answer
+  python3 tools/scene.py brief  <video> S03 [S04 ...]             # what they are built from, and their scripts begun from their cards
   python3 tools/scene.py build  <video> S03 [S04 ...]             # builds, saves, checks, and draws each one's qa/look.png
   python3 tools/scene.py build  <video> S03 --look 1.2,3.4        # the same, with these moments at full size
   python3 tools/scene.py build  <video> S03 [S04 ...] --full      # the same, with every moment at full size (last round)
@@ -11,7 +11,9 @@
 Several scenes are built in the reel's order, each from how the one before it ends now. A scene that cannot be built does not
 stop the others; only one that continues it waits.
 
-The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Every value in it is the executor's.
+The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Every value in it is the executor's. brief begins
+one that is not there yet with what the scene's card says: the scene it continues, each drawing and part when it enters, and the
+lines. What moves, turns and leaves is added under it, and any line of it may be changed.
 
   {"background": "#101828"}
   {"continue": "S02", "drop": ["N07"]}
@@ -131,9 +133,11 @@ def refusals(sc, ani, refused: list) -> None:
 def build_one(sc, plan, wanted: list[int]) -> tuple[bool, bool]:
     """One scene in AniCraft: whether it was built, so that the next can continue it, and whether its checks passed."""
     from PIL import Image
+    from lib import sheets
     from lib.anicraft import AniCraft, Builder
     from lib.frame import FPS
     from lib.media import frames_in, look_checks
+    from lib.stage import FULL
     laps, tmp, qa, renders = [time.time()], sc.dir / "tmp", sc.dir / "qa", sc.dir / "renders"
     shutil.rmtree(tmp, ignore_errors=True)      # the frames the checks read, gone when they are done
     for d in (qa, renders, tmp / "small", tmp / "text"):
@@ -174,10 +178,11 @@ def build_one(sc, plan, wanted: list[int]) -> tuple[bool, bool]:
     laps.append(time.time())
     took = ", ".join(f"{name} {b - a:.1f} s" for name, a, b in zip(("build", "frames", "checks"), laps, laps[1:]))
     report = [f"{'FAIL' if fails else 'ok'} {sc.sid}: {sc.frames} frames, {len(plan.elements)} elements, {len(plan.texts)} texts, {steps} steps", *b.notes, *lines,
-              *(f"FAIL {f}" for f in fails), f"look: {qa / 'look.png'} (moments: {', '.join(f'{f / FPS:.2f}' for f in plan.moments())})",
-              *(f"full size: {p}" for p in full), f"took: {took}"]
+              *(f"FAIL {f}" for f in fails), f"moments: {', '.join(f'{f / FPS:.2f}' for f in plan.moments())}",
+              *([FULL] if set(plan.moments()) <= set(wanted) else []), f"took: {took}"]
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
+    sheets.together(sc.sid, [qa / "look.png", *full])
     record.passed(sc.video, "AniCraft", sc.sid, [(s["cmd"], s["params"]) for s in ani.steps if "error" not in s])
     return built, not fails
 
@@ -295,34 +300,57 @@ def export(video: Path, a) -> int:
 # ---------- brief ----------
 
 def brief(video: Path, a) -> int:
-    """What the scenes are built from: what they share once, then each scene."""
+    """What each scene is built from, and its script begun from its card."""
     from lib import stage
-    from lib.script import Scenes, Script, field
+    from lib.script import Scenes, Script
     asked, script = stage.scenes(video, a.scenes), Script(paths.newest(video / "script", "script"))
     table, cards = Scenes(paths.newest(video / "script", "scenes"), script.order), stage.cards_of(video)
-    out = [f"الهوية: {field(table.head, 'الهوية')}"]
-    for name in ("scenes/model.md", "learned.md"):
-        f = video / name
-        if f.is_file():
-            kept = f.read_text(encoding="utf-8").strip()
-            out += ["", f"## {name}", "nothing was refused yet" if kept == record.HEAD.strip() else kept]
     for sc in asked:
-        out += ["", *of_scene(sc, table, script, cards, {x.sid for x in asked})]
-    print("\n".join(out).strip())
+        print("\n".join(of_scene(sc, table, script, cards, {x.sid for x in asked})) + "\n")
     return 0
 
 
+def begun(sc, table, cards: dict) -> list[dict]:
+    """The lines of a scene's script that its card already says. A text leaves when a later one takes its place."""
+    order = [r.id for r in table.rows]
+    now = order.index(sc.sid)
+    row, on = table.rows[now], set(table.rows[now - 1].drawings) if now else set()      # on: what is on the stage
+    out, first = [{"continue": order[now - 1]}] if on & set(row.drawings) else [], {}
+    for i, r in enumerate(table.rows):      # a part stands with its drawing, unless a card brings it in later
+        for m in r.moments():
+            for name in m.enters:
+                first.setdefault(name, (i, sc.frame(m.at) if i == now else 0))
+    for m in sorted(row.moments(), key=lambda m: sc.frame(m.at)):
+        f = sc.frame(m.at)
+        at = {"at": m.at} if f else {}
+        for name in m.enters:
+            drawing, _, part = name.partition(".")
+            if not part and drawing not in on:
+                late = [x.partition(".")[2] for x, when in first.items() if x.startswith(f"{drawing}.") and when > (now, f)]
+                on |= {drawing, *(x for x in first if x.startswith(f"{drawing}.") and x.partition(".")[2] not in late)}
+                out.append({"add": drawing, **at, **({"without": late} if late else {})})
+            elif part and name not in on and first[name] == (now, f):
+                on.add(name)
+                out.append({"add": name, **at})
+    box = lambda lid: cards.get(lid, {}).get("box") or (0, 0, 0, 0)
+    meet = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    for i, lid in enumerate(sc.lines):
+        after = next((x for x in sc.lines[i + 1:] if meet(box(lid), box(x))), None)
+        until = after if after and sc.voice[after][0] >= sc.voice[lid][1] else f"{lid}.end"      # a line may start just before the one before it ends
+        out.append({"text": lid, **({"until": until} if after else {})})
+    return out
+
+
 def of_scene(sc, table, script, cards: dict, asked: set[str]) -> list[str]:
-    row = next((r for r in table.rows if r.id == sc.sid), None)
-    out = [f"# {sc.sid}: {sc.frames} frames, {sc.length:.2f} s, from {sc.start:.2f} s of the reel; script: {sc.script}", table.card(sc.sid),
-           "", f"## {sc.sid}: lines (seconds of the scene)"]
+    row, pictures = next((r for r in table.rows if r.id == sc.sid), None), []
+    out = [f"# {sc.sid}: {sc.frames} frames, {sc.length:.2f} s, from {sc.start:.2f} s of the reel", table.card(sc.sid), "", f"## {sc.sid}: lines (seconds of the scene)"]
     for lid in sc.lines:
         (b, e), c = sc.voice[lid], cards.get(lid)
         out.append(f"{lid} {max(b, 0):.2f}–{min(e, sc.length):.2f}: {script.lines[lid].text}" + (
-            f" [card {c['size'][0]}×{c['size'][1]}, at {c['x']:g},{c['y']:g}, ink {c['ink']}, accent {c['accent']}]" if c else " [no card]"))
+            f" [{c['size'][0]}×{c['size'][1]} at {c['x']:g},{c['y']:g}]" if c else " [no card]"))
     out += ["", f"## {sc.sid}: drawings"]
     for name in sorted(row.drawings) if row else []:
-        out += of_drawing(sc, name)
+        out += of_drawing(sc, name, pictures)
     if before := sc.before:
         out += ["", f"## {sc.sid}: how {before.sid} ended"]
         if before.sid in asked:
@@ -330,14 +358,19 @@ def of_scene(sc, table, script, cards: dict, asked: set[str]) -> list[str]:
         elif before.end.is_file():
             e = json.loads(before.end.read_text(encoding="utf-8"))
             show = lambda s: ", ".join(f"{k} {round(x, 2):g}" for k, x in s.items())
-            out += [f"background {e['background']}; camera {show(e['camera'])}; last frame: {before.dir / 'qa' / 'last.png'}",
-                    *(f"{x['name']}: {show(x['state'])}" for x in e["elements"])]
+            out += [f"background {e['background']}; camera {show(e['camera'])}", *(f"{x['name']}: {show(x['state'])}" for x in e["elements"])]
+            pictures.append(before.dir / "qa" / "last.png")
         else:
             out.append(f"no {before.end}: it is not built yet")
-    return out
+    out += ["", f"## {sc.sid}: its script, {sc.script}"]
+    if row and not sc.script.is_file():
+        sc.dir.mkdir(parents=True, exist_ok=True)
+        sc.script.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in begun(sc, table, cards)), encoding="utf-8")
+    out.append(sc.script.read_text(encoding="utf-8").strip())
+    return out + (["", f"open together, {sc.sid}: " + " ".join(map(str, pictures))] if pictures else [])
 
 
-def of_drawing(sc, name: str) -> list[str]:
+def of_drawing(sc, name: str, pictures: list) -> list[str]:
     from lib import stage, svg
     d = sc.video / "vectors" / name
     if rig := stage.rig_of(d):
@@ -345,10 +378,9 @@ def of_drawing(sc, name: str) -> list[str]:
         out = [f"{name}: {rig['size'][0]:g}×{rig['size'][1]:g}, bottom to top: " + ", ".join(said(rig["parts"][p]) for p in rig["order"])]
     else:
         out = [f"{name}: one piece" if (d / "drawing.svg").is_file() else f"{name}: not drawn yet in {d}"]
-    if picture := next((p for p in (d / f"drawing-{sc.sid}.png", d / "drawing.png") if p.is_file()), None):
-        out.append(f"  picture: {picture}")
+    pictures += [p for p in (d / f"drawing-{sc.sid}.png", d / "drawing.png") if p.is_file()][:1]
     for view in svg.views(d) if (d / "views.json").is_file() else []:
-        if view["scene"] == sc.sid:
+        if view["scene"] == sc.sid and len(view) > 1:
             out.append("  drawn for this scene: " + json.dumps({k: x for k, x in view.items() if k != "scene"}, ensure_ascii=False))
     return out
 
