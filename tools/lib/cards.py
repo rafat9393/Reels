@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
 from lib.frame import CONTRAST, FPS, SAFE, TOKENS, TYPED_S, hexc, letters_mask, unsafe, worst
 from lib.paths import Fail, pins, root
-from lib.script import Line, count_words
+from lib.script import Line
 
 FILES = {"Cairo": ("Cairo[slnt,wght].ttf", "CAIRO_SHA"), "Readex Pro": ("ReadexPro[HEXP,wght].ttf", "READEX_SHA")}
 SAFE_W = SAFE[2] - SAFE[0]
@@ -165,7 +165,7 @@ class Card:
 
 
 def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
-    f, (family, weight, px, height) = font(line.token), TOKENS[line.token]
+    f, (_, _, px, height) = font(line.token), TOKENS[line.token]
     lines = broken(f, line.text)
     # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so that each keeps its
     # whole height and all sit on baselines one step apart
@@ -185,7 +185,7 @@ def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: 
     typed = [canvas([im if n == len(bare(x)) else draw_line(f, first(x, n), ink, accent, b) if n else None for im, x, b, n in zip(drawn, lines, boxes, cut)])
              for cut in typing(lines, unit)]
     count, low = seams(card.getchannel("A"))
-    kept = {"id": line.id, "text": line.text, "token": line.token, "font": f"{family} {weight}", "px": px, "lines": lines, "words": count_words(line.text),
+    kept = {"id": line.id, "text": line.text, "token": line.token,
             "size": [w, h], "file": f"{line.id}.png",
             "type": {"unit": unit, "steps": len(typed), "dir": f"{line.id}.type", "max_frames_per_step": max(1, STEPS // max(1, len(typed)))}}
     made = Card(card, typed, kept)

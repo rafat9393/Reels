@@ -4,16 +4,15 @@
   python3 tools/stage.py new   <video-id> <summary.txt>   # a new video: its folder and its state, and stage 01 opened
   python3 tools/stage.py open  <video>          # the work as it stands: the stage in hand, or the end block that waits for a reply
   python3 tools/stage.py open  <video> 03       # back to a stage: notes on what was handed over, or a change after its approval
-  python3 tools/stage.py close <video>          # its checks, then what to look at, what to save to Drive (in drive/), and its end block
+  python3 tools/stage.py close <video>          # its checks, then what to save to Drive (in drive/), and its end block
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
 
-An opening holds, every time, all that a stage goes on from: its card and what the card reads, the state, learned.md, whether the stage's
+An opening holds, every time, all that a stage goes on from: its card and what the card reads, the state, learned.md in a Craft stage, whether the stage's
 tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far; and WORKFLOW.md
 before it all with --workflow, as tools/start.sh opens it. It is kept as open.md in the video's folder.
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
-  04, 05   a scene that is not built as it is written now, or that is not exported; no scenes/model.md; no renders/preview-v<k>.mp4 of
-           these frames
+  04, 05   a scene that is not built as it is written now, or that is not exported; no scenes/model.md; no preview of these frames
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
 A state whose gates are not those of stages/01-script/state-template.md FAILs too: a stage would be taken for another.
 """
@@ -41,7 +40,7 @@ MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "text/card
         "04": ("scenes/rounds.md", "scenes/model.md"), "05": ("scenes/rounds.md",), "06": ("edit/notes.md", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
 # what stays on Drive (WORKFLOW.md §2); the rest is built from it
 KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "text/v*/sheet*.png", "vectors/plan.md", "vectors/board-v*.png",
-        "vectors/N*/edit/N*[0-9].jsonl", "scenes/*.md", "scenes/S*/scene.jsonl", "scenes/S*/qa/look*.png", "edit/reel.jsonl", "edit/notes.md", "edit/music/*",
+        "vectors/N*/edit/N*[0-9].jsonl", "vectors/N*/rig/rig-sheet.png", "scenes/*.md", "scenes/S*/scene.jsonl", "scenes/S*/qa/look*.png", "scenes/S*/qa/preview.mp4", "edit/reel.jsonl", "edit/notes.md", "edit/music/*",
         "edit/sfx/*", "renders/*-v*.mp4", "renders/qa/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
          "كل سطر ونهايته)؛ فالمشاهد تُبنى على توقيتك.\n\n")

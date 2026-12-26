@@ -10,7 +10,7 @@
 Several scenes are built in the reel's order, each from how the one before it ends now, and with them a scene built before that
 continues one whose end has changed. A scene that cannot be built does not stop the others; only one that continues it waits.
 
-The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Every value in it is the executor's. brief begins
+The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). brief begins
 one that is not there yet with what the scene's card says: the scene it continues, each drawing and part when it enters, and the
 lines. What moves, turns and leaves is added under it, and any line of it may be changed.
 

@@ -1,6 +1,5 @@
-"""The frame, and what rules/ARABIC-TEXT.md sets for the text on it: its sizes, its safe area, its contrast and how fast it is typed.
-
-A change to one of them is made here alone."""
+"""The frame, and what the rules set for the text on it: its sizes, contrast and typing (rules/ARABIC-TEXT.md), and its safe area
+(rules/DESIGN.md §3)."""
 from __future__ import annotations
 
 W, H, FPS = 1080, 1920, 30

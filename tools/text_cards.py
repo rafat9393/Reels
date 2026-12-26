@@ -101,8 +101,7 @@ def scene_cards(video: Path, sid: str, scene: dict, script, out: Path, fails: li
         steps.mkdir()
         for i, im in enumerate(card.steps, 1):
             im.save(steps / f"{i:02d}.png")
-        kept.append({**card.kept, "scene": sid, "x": say["x"], "y": say["y"], "box": box, "ink": say["ink"], "accent": say.get("accent"),
-                     "contrast": round(lowest, 2), "on": on})
+        kept.append({**card.kept, "scene": sid, "x": say["x"], "y": say["y"], "box": box, "ink": say["ink"], "accent": say.get("accent")})
         apart = lambda b: box[2] <= b[0] or b[2] <= box[0] or box[3] <= b[1] or b[3] <= box[1]
         at = next((s for s in shown if all(map(apart, s.boxes))), None)
         if not at:

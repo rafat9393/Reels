@@ -18,7 +18,8 @@ command's own parameters. Before anything is exported it FAILs (exit 1):
 - scenes that do not stand on V1 in the voice's order, each at its own frame and length; a voice that is moved, cut or changed in
   speed; anything that runs past the last scene;
 - a file FilmCraft could not import, or a clip whose media is missing;
-- with --version, a moment whose card gives it a sound, and no sound of its scene within half a second of it.
+- with --version, a moment whose card gives it a sound, and no sound of its scene within half a second of it, nor one that began
+  earlier, for no other moment, and is still heard then.
 The exported file FAILs on its size, rate, length, codecs, colour tag, −14 LUFS ±1 and a true peak over −1 dBTP; its numbers are in
 renders/qa/video-check.txt, and a frame every 5 s with the safe area over it in renders/qa/contact.png.
 --look draws the frames at these seconds into edit/renders. Every step and its answer is in edit/reel-run.jsonl.
@@ -133,8 +134,6 @@ class Sound:
     """A file of edit/sfx where its name puts it."""
     name: str
     file: Path
-    scene: str
-    second: float
     frame: int
     frames: int
     cut: dict                # its length on the sequence, when the reel ends before it does
@@ -157,7 +156,7 @@ def sounds(video: Path, timings: dict, script: Path) -> list[Sound]:
             bad.append(f"{file.name}: " + (f"{sid} is {scene['length']:.2f} s long" if scene else f"the reel has no {sid}"))
             continue
         frame, frames = scene["start_frame"] + round(second * FPS), math.ceil(media.duration(file) * FPS)
-        found.append(Sound(file.stem, file, sid, second, frame, frames, {"duration": {"frame": total - frame}} if frame + frames > total else {}))
+        found.append(Sound(file.stem, file, frame, frames, {"duration": {"frame": total - frame}} if frame + frames > total else {}))
     if bad:
         raise paths.Fail("sounds with no place in the reel\n" + "\n".join(bad))
     free = {}
@@ -245,8 +244,12 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
     heard = sounds(video, timings, script)
     firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
     if version:
-        there = [(m.group(1), float(m.group(2))) for f in (edit / "sfx").glob("*") if (m := NAMED.fullmatch(f.stem))]
-        if silent := [f"{sc.sid}-{t:g}: {said}" for sc, t, said in stage.heard(video) if not any(sid == sc.sid and abs(at - t) <= 0.5 for sid, at in there)]:
+        there = [(m.group(1), float(m.group(2)), media.duration(f)) for f in (edit / "sfx").glob("*") if (m := NAMED.fullmatch(f.stem))]
+        moments, starts = stage.heard(video), {sc.sid: sc.start for sc in scenes}
+        near = lambda sid, at: [t for sc, t, _ in moments if sc.sid == sid and abs(at - t) <= 0.5]
+        early = [(starts[sid] + at, starts[sid] + at + long) for sid, at, long in there if sid in starts and not near(sid, at)]
+        if silent := [f"{sc.sid}-{t:g}: {said}" for sc, t, said in moments if not any(sid == sc.sid and abs(at - t) <= 0.5 for sid, at, _ in there)
+                      and not any(a <= sc.start + t <= b for a, b in early)]:
             raise paths.Fail(f"moments whose card gives them a sound, with none in {edit / 'sfx'}\n" + "\n".join(silent))
     out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
     with FilmCraft(edit / "reel-run.jsonl") as fc:
