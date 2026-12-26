@@ -78,7 +78,7 @@ class Line:
 
 
 class Script:
-    """script-v<k>.md: the lines of «## 3. الاسكربت» alone, since the check table and the idea map carry line ids too."""
+    """script-v<k>.md: the lines of «## 3. الاسكربت» alone, since a round may name lines too."""
 
     def __init__(self, path: Path):
         self.path, self.text = path, path.read_text(encoding="utf-8")
@@ -121,8 +121,8 @@ class SceneRow:
     drawings: list[str] = made(default_factory=list)      # N01, N02…
 
     def moments(self) -> list[Moment]:
-        rows = [(number(c[0]), (c + [""] * 5)[:5]) for c in table(self.card or "") if len(c) > 2]
-        return [Moment(c[0] if t is None else t, PLACED.findall(c[1]), c[2], c[4] if words(c[4]) else "")
+        rows = [(number(c[0]), c) for c in table(self.card or "") if len(c) > 2]
+        return [Moment(c[0] if t is None else t, PLACED.findall(c[1]), c[2], c[-1] if len(c) > 3 and words(c[-1]) else "")
                 for t, c in rows if t is not None or TIME.fullmatch(c[0])]
 
 

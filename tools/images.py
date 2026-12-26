@@ -8,6 +8,9 @@ is made over it (stage 03). The choice is always made by looking.
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500 --at 600,300,300,300
         parts of it larger (left, top, width, height), each on a picture of its own; once the drawing is built, the same part of
         it beside the image, and its outlines over the image
+  python3 tools/images.py shapes <video> N01 N02                    # its flat shapes, each with its number, for the "part" lines of the
+        drawing's script (tools/vectors.py): the image beside its shapes, and the places where small ones crowd, larger;
+        --at shows other parts of it larger, as in grid
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/:
   look-1 … look-4   the same scene in four looks
@@ -26,6 +29,11 @@ import argparse
 from pathlib import Path
 
 from lib import paths, record
+
+
+ASKED = ("الصورة وحدها أولًا: يُكتب في سجل الجولة ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ السطر تحتها، وما لا يقول المعنى نفسه "
+        "يُولَّد بوصف أوضح أو تُغيَّر فكرته.\n"
+        "هل الشخص هو نفسه، وهل يد واحدة رسمتها كلها؟ وهل يختلف كل مشهد عن جاره؟ وهل في كل صورة مكان هادئ لأسطرها، فاتح بوضوح أو داكن بوضوح؟")
 
 
 def looks(video: Path, a) -> int:
@@ -77,7 +85,7 @@ def sheet(video: Path, a) -> int:
     fails += [f"{f.name}: the scenes have no such drawing, or no such later scene of it" for f in sorted((video / "images").glob("N*")) if f.stem not in names]
     print("\n".join([*(f"FAIL {f}" for f in fails), f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]))
     if tiles:
-        sheets.together("the images", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8))
+        sheets.together("the images, the safe area drawn on each", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8), ASKED)
     return 1 if fails else 0
 
 
@@ -114,14 +122,43 @@ def grid(video: Path, a) -> int:
     return 0
 
 
+def shapes(video: Path, a) -> int:
+    from lib import guides, sheets
+    from lib import shapes as flat
+    from lib.frame import H, W, hexc
+    folder, made = video / "images" / "grid", []
+    folder.mkdir(exist_ok=True)
+    files = [guides.named(video, name) for name in a.names]
+    for name, file, found in zip(a.names, files, flat.of_all(files)):
+        places, large, near = [region(x) for x in a.at or []] or flat.crowded(found), set(), []
+        if places:
+            tiles = []
+            for at in places:
+                im, numbers = flat.numbered(found, at, 760)
+                large |= {n for n in numbers if all(at[k] <= found.boxes[n - 1][k] and found.boxes[n - 1][k + 2] <= at[k] + at[k + 2] for k in (0, 1))}
+                tiles.append(guides.ruled(im, at))
+            near = [folder / f"{name}-shapes-at.png"]
+            guides.column([guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]).save(near[0])
+        if not a.at:
+            whole = (0, 0, W, H)
+            made.append(folder / f"{name}-shapes.png")
+            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(made[-1])
+            middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
+            shade = lambda n: "–".join(found.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in found.fades else hexc(found.colours[n])
+            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle:\n" + "; ".join(f"{n + 1} {shade(n)} {middle(b)}" for n, b in enumerate(found.boxes)))
+        made += near
+    sheets.together(f"the shapes of {' '.join(a.names)}", made)
+    return 0
+
+
 def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("looks", looks), ("sheet", sheet), ("grid", grid)):
+    for name, fn in (("looks", looks), ("sheet", sheet), ("grid", grid), ("shapes", shapes)):
         p = sub.add_parser(name)
         p.add_argument("video")
         p.set_defaults(fn=fn, names=[])
-        if name == "grid":
+        if name in ("grid", "shapes"):
             p.add_argument("names", nargs="+", metavar="image")
             p.add_argument("--at", action="append", help="a part of it, in the frame's pixels: left,top,width,height; as many as asked")
     a = ap.parse_args()

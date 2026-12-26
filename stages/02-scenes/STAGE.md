@@ -1,8 +1,7 @@
 # المرحلة 02: المشاهد وصورها
 
-- **اقرأ:** `skills/scene-design/SKILL.md`، و`rules/DESIGN.md`، والقالب `stages/02-scenes/scenes-template.md`، و`skills/text-cards/SKILL.md`، و`rules/ARABIC-TEXT.md`.
-- **الخطة والجولات:** في رأس `scenes-v<k>.md`: جولة على الأفكار قبل أول صورة، ثم جولات على الصور ونصها.
-- **يكتمل حين** يمر `script_check.py --scenes`، و`images.py looks` و`images.py sheet`، و`text_cards.py`.
+- **اقرأ:** `skills/scene-design/SKILL.md`، و`rules/DESIGN.md`، والقالب `stages/02-scenes/scenes-template.md`، و`rules/ARABIC-TEXT.md` §1 و§3 و§4، و`tools/text_cards.py`.
+- **الخطة والجولات:** في رأس `scenes-v<k>.md`: جولة على الأفكار قبل جداولها وأول صورة، ثم جولات على الصور ونصها.
 - **الملفات:** `script/scenes-v<k>.md`، و`images/` بالأنماط الأربعة وصورة كل رسم، و`text/cards-v<k>.json`.
 - **يُسلَّم:** لوحة الأنماط والمختار ولماذا؛ ثم لوحة الصور ولوحة النص عليها، ولكل مشهد ماذا نرى وكيف يساعد على فهم صوته وتحوله بسطر؛ وعدد المشاهد ومدة الريل، وجو الموسيقى.
 - **البوابة 2** تعتمد المشاهد وصورها ونمط الريل. إن اختار رافت نمطًا آخر تُكتب به «الهوية» وتُولَّد به الصور كلها. وملاحظة على كلمات سطر تعود إلى المرحلة 01.

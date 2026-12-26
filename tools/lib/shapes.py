@@ -1,0 +1,760 @@
+"""The flat shapes of a drawing's image, numbered (tools/images.py shapes), and the parts a drawing's script makes of them
+(tools/vectors.py): each shape's outline as it is seen in the image, gone on under everything that stands in front of it."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+from lib import contour
+from lib.frame import H, W, hexc
+from lib.paths import Fail
+
+NEAR = 3.0         # steps of colour (Oklab × 100) within which two flat colours are one
+MOST = 40          # flat colours in one image: where it has more, only those farther apart count
+SPECK = 40         # px: what is smaller belongs to what is around it
+FADE = 4           # px over which one colour fades into the next
+EDGE = 7           # px: what is no wider than this along an edge can be the edge itself, darker or lighter
+BLUR = 12          # levels that a blend of two colours may be off
+SLIGHT = 24        # px: a piece no wider than this, that no part takes, goes whole to one of those beside it
+CRUMB = 200        # px: what a cut leaves of a shape on its own, no larger than this, is not meant
+PAST = 120         # px: how far a shape cut by the frame's edge goes on beyond it
+RIM = 3            # px that a shape goes on under its neighbour whatever is drawn behind it, so that no gap shows between them
+NECK = 0.7         # of the side of a square as large as a piece: what is no wider than this is a neck that joins it to the rest
+THING = 1000       # px: the least that a neck joins to the rest
+ARM = 10           # px on each side of a point of an outline, over which its turn inwards is measured
+HAZE = 6           # px on each side of a border: where the image changes little over them, no edge stands there
+NEEDS = 1.5e9      # bytes of memory that finding the shapes of one image may take
+SIDES = ((-1, 0), (0, 1), (1, 0), (0, -1))      # above, right of, below, left of
+
+
+@dataclass
+class Shapes:
+    """An image's shapes: whose every pixel is (0 is the largest), and of each its colour, its size, its box, which area of one
+    colour it is a piece of, and its gradient (as paint.setFill takes it) where it fades from one colour into another."""
+    image: np.ndarray
+    own: np.ndarray
+    colours: np.ndarray
+    sizes: np.ndarray
+    boxes: list[tuple]
+    of: np.ndarray
+    fades: dict[int, dict]
+
+    def fill(self, n: int) -> dict:
+        return {"gradient": self.fades[n]} if n in self.fades else {"color": hexc(self.colours[n])}
+
+    def painted(self) -> np.ndarray:
+        """The frame in the shapes' own colours."""
+        out = self.colours.astype(np.float32)[self.own]
+        for n, g in self.fades.items():
+            y, x = np.nonzero(self.own == n)
+            out[y, x] = blend(g, x, y)
+        return out
+
+
+@dataclass
+class Part:
+    """A line {"part": ...} of a drawing's script (tools/vectors.py --help)."""
+    name: str
+    shapes: list[int]
+    parent: str | None
+    pivot: tuple[float, float] | None
+    inside: dict[int, str]
+    behind: dict[int, str]
+    fill: dict[int, dict]
+
+
+def part(d: dict) -> Part:
+    """A part line as it was written."""
+    if more := set(d) - {"part", "shapes", "in", "pivot", "inside", "behind", "fill"}:
+        raise Fail(f"a part line takes no {', '.join(sorted(more))}")
+    try:
+        said = {k: {int(n): v for n, v in d.get(k, {}).items()} for k in ("inside", "behind", "fill")}
+        p = Part(str(d["part"]), [int(n) for n in d.get("shapes", [])], d.get("in"), tuple(map(float, d["pivot"])) if "pivot" in d else None, **said)
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise Fail(f"not a part line: {type(e).__name__} {e}") from e
+    if p.pivot and len(p.pivot) != 2:
+        raise Fail(f"part {p.name}: a pivot is [x, y]")
+    if other := {n for k in said.values() for n in k} - set(p.shapes):
+        raise Fail(f"part {p.name}: {', '.join(map(str, sorted(other)))} is none of its shapes")
+    return p
+
+
+# ---------- finding them ----------
+
+def even(rgb: np.ndarray) -> np.ndarray:
+    """Colours in Oklab, where equal steps look equal, × 100; a little lifted, because on a screen two blacks look the same."""
+    c = (np.asarray(rgb, np.float32) + 10) / 265
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    c = np.cbrt(c @ np.array([[0.4122214708, 0.2119034982, 0.0883024619], [0.5363325363, 0.6806995451, 0.2817188376],
+                              [0.0514459929, 0.1073969566, 0.6299787005]], np.float32))
+    return c @ np.array([[0.2104542553, 1.9779984951, 0.0259040371], [0.7936177850, -2.4285922050, 0.7827717662],
+                         [-0.0040720468, 0.4505937099, -0.8086757660]], np.float32) * 100
+
+
+def far(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return ((a[:, None] - b[None]) ** 2).sum(2)
+
+
+def palette(px: np.ndarray) -> np.ndarray:
+    """The flat colours among these pixels: each colour met, the most common first, is one already found or a new one; then every
+    one settles in the middle of its own."""
+    _, at, n = np.unique((px // 6).astype(np.int64) @ np.array([1 << 16, 1 << 8, 1]), return_inverse=True, return_counts=True)
+    colour = even(np.stack([np.bincount(at, px[:, k]) for k in range(3)], 1) / n[:, None])
+    order, near, found = np.argsort(-n, kind="stable"), NEAR, None
+    while found is None or len(found) > MOST:
+        found, near = colour[order[:1]], near if found is None else near * 1.15
+        for i in order:
+            if len(found) <= 4 * MOST and far(found, colour[i:i + 1]).min() > near ** 2:
+                found = np.concatenate([found, colour[i:i + 1]])
+        for _ in range(6):
+            to = far(colour, found).argmin(1)
+            weight = np.bincount(to, n, len(found))
+            found = (np.stack([np.bincount(to, n * colour[:, k], len(found)) for k in range(3)], 1) / np.maximum(weight, 1)[:, None])[weight > SPECK]
+            weight = weight[weight > SPECK]
+            while len(found) > 1:      # two that settled together are one
+                apart = far(found, found) + np.eye(len(found)) * 1e9
+                i, j = np.unravel_index(apart.argmin(), apart.shape)
+                if apart[i, j] >= near ** 2:
+                    break
+                found[i] = (found[i] * weight[i] + found[j] * weight[j]) / (weight[i] + weight[j])
+                weight[i] += weight[j]
+                found, weight = np.delete(found, j, 0), np.delete(weight, j)
+    return found
+
+
+def spread(m: np.ndarray, by: int) -> np.ndarray:
+    """A mask grown by so many pixels each way."""
+    for axis in (0, 1):
+        reach, left = 0, by
+        while left:      # each step at most doubles what it covers
+            k = min(left, reach + 1)
+            grown = m.copy()
+            a, b = [slice(None)] * 2, [slice(None)] * 2
+            a[axis], b[axis] = slice(k, None), slice(None, -k)
+            grown[tuple(a)] |= m[tuple(b)]
+            grown[tuple(b)] |= m[tuple(a)]
+            m, reach, left = grown, reach + k, left - k
+    return m
+
+
+def areas(label: np.ndarray) -> np.ndarray:
+    """The areas of one label that hold together, numbered."""
+    new = np.ones(label.shape, bool)
+    new[:, 1:] = label[:, 1:] != label[:, :-1]
+    run = np.cumsum(new).reshape(label.shape) - 1      # a stretch of one row
+    n, same = int(run[-1, -1]) + 1, label[1:] == label[:-1]
+    a, b = np.divmod(np.unique(run[:-1][same] * n + run[1:][same]), n)
+    top = np.arange(n)
+    while True:
+        was, low = top.copy(), np.minimum(top[a], top[b])
+        np.minimum.at(top, top[a], low)
+        np.minimum.at(top, top[b], low)
+        while not np.array_equal(top[top], top):
+            top = top[top]
+        if np.array_equal(was, top):
+            return np.unique(top, return_inverse=True)[1][run]
+
+
+def depth(m: np.ndarray, beyond: int) -> np.ndarray:
+    """How far each pixel of a mask is from the first outside it, up, down, left or right; beyond: how far off the picture's own
+    edge counts as outside."""
+    out = np.full(m.shape, 1 << 14, np.int32)
+    for axis in (0, 1):
+        n = np.arange(m.shape[axis], dtype=np.int32).reshape((-1, 1) if axis == 0 else (1, -1))
+        before = n - np.maximum.accumulate(np.where(m, -beyond, n), axis)
+        past = np.flip(np.minimum.accumulate(np.flip(np.where(m, m.shape[axis] - 1 + beyond, n), axis), axis), axis) - n
+        out = np.minimum(out, np.minimum(before, past))
+    return out
+
+
+def flood(gone: np.ndarray, sy: np.ndarray, sx: np.ndarray, k: int) -> np.ndarray:
+    """For each pixel gone, the nearest that is not, by jump flooding: each asks those k away, k/2, ... 1 what they have found so
+    far. sy, sx hold it for the whole picture; answers how far it is, squared, in the order of np.nonzero."""
+    h, w = gone.shape
+    y, x = (v.astype(np.int32) for v in np.nonzero(gone))
+    me, sy, sx = y * w + x, sy.ravel(), sx.ravel()
+    by, bx = sy[me], sx[me]
+    best = (by - y) ** 2 + (bx - x) ** 2
+    while k:
+        for dy in (-k, 0, k):
+            row = np.clip(y + dy, 0, h - 1) * w
+            for dx in (-k, 0, k):
+                at = row + np.clip(x + dx, 0, w - 1)
+                cy, cx = sy.take(at), sx.take(at)
+                d = (cy - y) ** 2 + (cx - x) ** 2
+                near = d < best
+                best, by, bx = np.where(near, d, best), np.where(near, cy, by), np.where(near, cx, bx)
+        sy[me], sx[me] = by, bx
+        k //= 2
+    return best
+
+
+def nearest(own: np.ndarray, hole: np.ndarray, gone: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Whose the nearest pixel outside the hole is, for each pixel of the hole (in the order of np.nonzero), and how far it is,
+    squared; gone: other pixels that do not count. A wide hole is first filled on every fourth pixel."""
+    gone = hole if gone is None else hole | gone
+    y, x = np.nonzero(gone)
+    cut = slice(max(y.min() - 1, 0), y.max() + 2), slice(max(x.min() - 1, 0), x.max() + 2)
+    own, hole, gone = own[cut], hole[cut], gone[cut]
+
+    def seeds(gone):
+        sy, sx = (v.astype(np.int32) for v in np.mgrid[0:gone.shape[0], 0:gone.shape[1]])
+        sy[gone] = sx[gone] = -20000
+        return sy, sx
+    (sy, sx), wide = seeds(gone), int(min(depth(gone, 1 << 13)[gone].max(), max(gone.shape)))
+    if wide > 24 and not (few := gone[::4, ::4]).all():
+        fy, fx = seeds(few)
+        flood(few, fy, fx, 1 << max(few.shape).bit_length() - 1)
+        y, x = np.nonzero(gone)
+        sy[gone], sx[gone] = fy[y // 4, x // 4] * 4, fx[y // 4, x // 4] * 4
+        wide = 7
+    off = flood(gone, sy, sx, 1 << max(wide, 2).bit_length() - 1)
+    asked = hole[gone]
+    return own[sy[hole], sx[hole]], off[asked]
+
+
+def contacts(own: np.ndarray, of: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Of the areas chosen, the areas each touches, and along how many pixels."""
+    a = np.concatenate([own[1:].ravel(), own[:-1].ravel(), own[:, 1:].ravel(), own[:, :-1].ravel()])
+    b = np.concatenate([own[:-1].ravel(), own[1:].ravel(), own[:, :-1].ravel(), own[:, 1:].ravel()])
+    touch = (a != b) & of[a]
+    pairs, times = np.unique(a[touch] * len(of) + b[touch], return_counts=True)
+    return *np.divmod(pairs, len(of)), times
+
+
+def rims(own: np.ndarray, sizes: np.ndarray, deep: np.ndarray, rgb: np.ndarray) -> np.ndarray:
+    """The thin areas that are no shape but the edge between two others: a hair's breadth between them, or the blend of their colours."""
+    n = len(sizes)
+    mean = np.stack([np.bincount(own.ravel(), rgb[..., k].ravel(), n) for k in range(3)], 1) / sizes[:, None]
+    solid, out = np.bincount(own.ravel(), deep.ravel(), n), np.zeros(n, bool)
+    slight = solid < 0.08 * sizes
+    one, by, times = contacts(own, slight)
+    for i in np.nonzero(slight)[0]:
+        mine = one == i
+        sides = by[mine][times[mine] > 0.2 * times[mine].sum()]
+        out[i] = len(sides) > 1 and not solid[i]
+        for j, p in enumerate(sides):
+            for q in sides[:j]:
+                way = mean[q] - mean[p]
+                t = (mean[i] - mean[p]) @ way / max(way @ way, 1)
+                out[i] |= bool(way @ way > 400 and 0.08 < t < 0.92 and np.linalg.norm(mean[p] + t * way - mean[i]) < 16)
+    return out
+
+
+def thin(label: np.ndarray, solid: np.ndarray, beside: np.ndarray, colour: np.ndarray, flat: np.ndarray) -> None:
+    """Gives each thin line, and each thin end of a shape, its colour, which is nowhere on it alone: what stands on one colour and
+    is not of it. An end is of the shape it runs into when its colour fades from that one's; a line has the colour that it has
+    farthest from its ground."""
+    count, ground = beside.sum(2), beside.argmax(2)
+    line = (count == 1) & ~solid & (label != ground)
+    if not line.any():
+        return
+    y, x = np.nonzero(line)
+    mine = np.unique(areas(line.astype(np.int8))[y, x], return_inverse=True)[1]
+    n, under = int(mine.max()) + 1, flat[ground[y, x]]
+    away, most = ((colour[y, x] - under) ** 2).sum(1), np.zeros(n, np.float32)
+    np.maximum.at(most, mine, away)
+    full = away >= 0.6 * most[mine]
+    votes = np.zeros((n, len(flat)))
+    np.add.at(votes, (mine[full], label[y, x][full]), 1)
+    own = votes.argmax(1)
+    mean = lambda v: np.stack([np.bincount(mine[full], v[full, k], n) for k in range(3)], 1) / np.bincount(mine[full], minlength=n)[:, None]
+    here, base = mean(colour[y, x]), mean(under)
+    for dy, dx in SIDES:
+        at = np.clip(y + dy, 0, H - 1), np.clip(x + dx, 0, W - 1)
+        i, k = np.nonzero(beside[at] & (count[at] > 1)[:, None])
+        for one, to in np.unique(np.stack([mine[i], k], 1), axis=0):
+            way = flat[to] - base[one]
+            t = (here[one] - base[one]) @ way / max(way @ way, 1)
+            if t > 0.2 and ((base[one] + t * way - here[one]) ** 2).sum() < (2 * NEAR) ** 2:
+                own[one] = to
+    own = own[mine]
+    is_own = (((colour[y, x] - flat[own]) ** 2).sum(1) < away) & (most[mine] > (2 * NEAR) ** 2)
+    label[y[is_own], x[is_own]] = own[is_own]
+    solid[y[is_own], x[is_own]] = True
+
+
+def steps_from(m: np.ndarray) -> np.ndarray:
+    """How many pixels away from a mask each pixel is, up to FADE."""
+    out = np.where(m, 0, FADE + 1).astype(np.uint8)
+    for k in range(1, FADE + 1):
+        m = spread(m, 1)
+        out[m & (out > k)] = k
+    return out
+
+
+def between(label: np.ndarray, mixed: np.ndarray, away: np.ndarray, off: np.ndarray, image: np.ndarray) -> None:
+    """Gives each pixel of an edge its colour: of the flat areas beside it, the two that it stands between are those near on both
+    sides whose blend it is, and it goes to the one it has more of. A third that only comes close there takes nothing."""
+    y, x = np.nonzero(mixed & (away.min(2) <= FADE))
+    near, px = away[y, x], image[y, x].astype(np.float32)
+    own = np.where(near <= FADE, off[y, x], np.inf).argmin(1)
+    flat = np.stack([np.median(image[away[..., c] == 0], 0) if (away[..., c] == 0).any() else np.zeros(3) for c in range(near.shape[1])]).astype(np.float32)
+    order, row = np.argsort(near, 1, kind="stable")[:, :4], np.arange(len(y))
+    best = np.full(len(y), np.inf, np.float32)
+    for i in range(order.shape[1]):
+        for j in range(i):
+            a, b = order[:, j], order[:, i]
+            way = flat[b] - flat[a]
+            t = np.clip(((px - flat[a]) * way).sum(1) / np.maximum((way * way).sum(1), 1), 0, 1)
+            cost = ((flat[a] + t[:, None] * way - px) ** 2).sum(1) / BLUR ** 2 + near[row, a] + near[row, b]
+            better = (cost < best) & (near[row, b] <= FADE)
+            best, own = np.where(better, cost, best), np.where(better, np.where(t > 0.5, b, a), own)
+    label[y, x] = own
+
+
+def boxes(own: np.ndarray) -> list[tuple]:
+    y, x = (v.ravel() for v in np.indices(own.shape))
+    out = np.full((int(own.max()) + 1, 4), 1 << 14)
+    for k, v in enumerate((x, y, -x - 1, -y - 1)):
+        np.minimum.at(out[:, k], own.ravel(), v)
+    return [(a, b, -c, -d) for a, b, c, d in out.tolist()]
+
+
+def blend(gradient: dict, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The colours of a linear gradient at these points."""
+    (x0, y0), (x1, y1), stops = gradient["start"], gradient["end"], gradient["stops"]
+    t = ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2)
+    colours = np.array([[int(s["color"][k:k + 2], 16) for k in (1, 3, 5)] for s in stops], np.float32)
+    return np.stack([np.interp(t, [s["offset"] for s in stops], colours[:, k]) for k in range(3)], 1).astype(np.float32)
+
+
+def fade(x: np.ndarray, y: np.ndarray, px: np.ndarray) -> dict:
+    """The linear gradient nearest to the colours of these pixels."""
+    middle = np.array([x.mean(), y.mean()])
+    slope = np.linalg.lstsq(np.stack([x - middle[0], y - middle[1]], 1), px - px.mean(0), rcond=None)[0]
+    way = np.linalg.svd(slope)[0][:, 0]
+    t = (x - middle[0]) * way[0] + (y - middle[1]) * way[1]
+    ends = t.min(), max(t.max(), t.min() + 1)
+    at, off = np.divmod((t - ends[0]) / (ends[1] - ends[0]) * 3.999, 1)
+    hats = np.zeros((len(t), 5))
+    hats[np.arange(len(t)), at.astype(int)], hats[np.arange(len(t)), at.astype(int) + 1] = 1 - off, off
+    colours = np.linalg.lstsq(hats, px, rcond=None)[0]
+    return {"kind": "linear", "start": [round(float(v), 1) for v in middle + way * ends[0]], "end": [round(float(v), 1) for v in middle + way * ends[1]],
+            "stops": [{"offset": k / 4, "color": hexc(np.clip(c, 0, 255)), "opacity": 100} for k, c in enumerate(colours)]}
+
+
+def faded(own: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, dict[int, dict]]:
+    """The areas, those that fade into each other as one, and the gradients of such: where no edge stands between two colours, the
+    image shows one surface."""
+    n, soft = int(own.max()) + 1, even(np.asarray(Image.fromarray(image).filter(ImageFilter.BoxBlur(1))))
+    sizes = np.bincount(own.ravel())
+    mean = lambda c: np.stack([np.bincount(own.ravel(), c[..., k].ravel()) for k in range(3)], 1) / sizes[:, None]
+    middle, pairs, across = mean(soft), [], []
+    for axis, whole in ((0, H), (1, W)):
+        one, by = (np.take(own, range(k, whole - 1 + k), axis) for k in (0, 1))
+        at = np.nonzero(one != by)
+        one, by, low, high = one[at], by[at], list(at), list(at)
+        low[axis], high[axis] = np.maximum(at[axis] - HAZE, 0), np.minimum(at[axis] + 1 + HAZE, whole - 1)
+        low, high, way = tuple(low), tuple(high), middle[by] - middle[one]
+        apart = (way ** 2).sum(1)
+        plain = (own[low] == one) & (own[high] == by) & (apart < (3 * NEAR) ** 2)
+        across.append((((soft[high] - soft[low]) * way).sum(1) / np.maximum(apart, 1e-6))[plain])
+        pairs.append((np.minimum(one, by) * n + np.maximum(one, by))[plain])
+    pairs, across = np.concatenate(pairs), np.concatenate(across)
+    plain = [(float(np.median(across[pairs == p])), *divmod(int(p), n)) for p in np.unique(pairs) if (pairs == p).sum() > HAZE]
+    one, by, _ = contacts(own, sizes < CRUMB)
+    plain += [(0.0, a, b) for a, b in zip(one.tolist(), by.tolist()) if ((middle[a] - middle[b]) ** 2).sum() < (1.5 * NEAR) ** 2]
+    held, to, flat, fading = np.split(np.argsort(own.ravel(), kind="stable"), np.cumsum(sizes)[:-1]), np.arange(n), mean(image), {}
+    for change, a, b in sorted(plain):
+        a, b, alike = to[a], to[b], ((middle[a] - middle[b]) ** 2).sum() < (NEAR / 2) ** 2
+        if a == b or change > 0.45 and not alike:
+            continue
+        both = np.concatenate([held[a], held[b]])
+        some = both[::len(both) // 8000 + 1]
+        y, x = np.divmod(some, W)
+        px = image[y, x]
+        off = lambda c: float(np.sqrt(((even(c) - even(px)) ** 2).sum(1).mean()))
+        if min(len(held[a]), len(held[b])) < CRUMB or alike and not (a in fading or b in fading):
+            gradient = fading.get(a if len(held[a]) > len(held[b]) else b)
+        elif off(blend(gradient := fade(x, y, px.astype(np.float32)), x, y)) > 1.1 * off(flat[own[y, x]]):
+            continue      # together they fade otherwise than in a line
+        to[to == b], held[a], fading[a] = a, both, gradient
+    names, new = np.unique(to, return_inverse=True)
+    return new[own], {k: g for k, a in enumerate(names) if (g := fading.get(a))}
+
+
+def inward(line: np.ndarray) -> np.ndarray:
+    """The points where an area's outline turns inwards."""
+    p = contour.even(line)
+    turns = []
+    for arm in (min(ARM, len(p) // 4), min(ARM, len(p) // 4) // 2):
+        a, b = p - np.roll(p, arm, 0), np.roll(p, -arm, 0) - p
+        turn = np.degrees(np.arctan2(a[:, 1] * b[:, 0] - a[:, 0] * b[:, 1], (a * b).sum(1)))
+        turns.append(np.where(turn < -150, -turn, turn))      # the end of a line turns all the way
+    wide, near = turns
+    around = lambda v, by: np.max([np.roll(v, k) for k in range(-by, by + 1)], 0)
+    sharp = around(near, 2) > 0.62 * wide if len(p) < 16 * ARM else True      # a dot turns everywhere
+    at = np.nonzero((wide > 35) & (wide >= around(wide, ARM) - 1e-9) & sharp)[0]
+    return p[at[np.diff(at, prepend=-ARM) > ARM // 2]]
+
+
+def necks(own: np.ndarray, sizes: np.ndarray, boxes: list[tuple]) -> list[np.ndarray]:
+    """The shortest lines across each area, from one point where its outline turns inwards to another, none across another."""
+    out = []
+    side = lambda a, b, c: (b[..., 0] - a[..., 0]) * (c[..., 1] - a[..., 1]) - (b[..., 1] - a[..., 1]) * (c[..., 0] - a[..., 0])
+    for n in np.nonzero(sizes >= 2 * THING)[0]:
+        x0, y0, x1, y1 = boxes[n]
+        mine = own[y0:y1, x0:x1] == n
+        p = np.concatenate([np.zeros((0, 2)), *(inward(line) + (x0, y0) for line in contour.loops(mine, np.full((4, *mine.shape), 0.5)) if len(line) > 2 * ARM)])
+        p = p[(p > 3).all(1) & (p < (W - 4, H - 4)).all(1)]
+        i, j = np.triu_indices(len(p), 1)
+        long = np.hypot(*(p[i] - p[j]).T)
+        short = np.nonzero((long > 3) & (long < NECK * np.sqrt(sizes[n] / 2)) & (long < W / 4))[0]
+        held = np.zeros((0, 2, 2))
+        for k in short[np.argsort(long[short])]:
+            line, t = p[[i[k], j[k]]], np.arange(3, long[k] - 2)[:, None] / long[k]
+            x, y = np.rint(line[0] + (line[1] - line[0]) * t).astype(int).T
+            a, b, c, d = line[0], line[1], held[:, 0], held[:, 1]
+            meet = (held[:, :, None] == line[None, None]).all(3).any((1, 2))
+            if (own[y, x] == n).all() and not ((side(a, b, c) * side(a, b, d) < 0) & (side(c, d, a) * side(c, d, b) < 0) & ~meet).any():
+                held = np.concatenate([held, line[None]])
+        out += list(held)
+    return out
+
+
+def parted(own: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The areas cut at their necks, and which area each piece was of. Two things of one colour that touch are one area in the image,
+    and stand apart only where its outline turns in from both sides."""
+    from PIL import ImageDraw
+    sizes = np.bincount(own.ravel())
+    cut = Image.new("1", (W, H))
+    for a, b in necks(own, sizes, boxes(own)):
+        past = (b - a) / np.hypot(*(b - a)) * 1.5
+        ImageDraw.Draw(cut).line([*(a - past), *(b + past)], fill=1, width=2)
+    cut = np.asarray(cut)
+    piece = areas(np.where(cut, len(sizes) + own, own))
+    whole = np.where(cut, -1, piece)
+    for dy, dx in SIDES * 8:      # what a line took goes back to the piece beside it
+        beside = np.roll(whole, (dy, dx), (0, 1))
+        back = (whole < 0) & (beside >= 0) & (np.roll(own, (dy, dx), (0, 1)) == own)
+        whole[back] = beside[back]
+    piece = areas(np.where(whole < 0, piece, whole))
+    n, of = int(piece.max()) + 1, np.zeros(int(piece.max()) + 1, np.int64)
+    of[piece] = own
+    size, wide, to = np.bincount(piece.ravel()).astype(float), {}, np.arange(n)
+    for axis, count in ((0, H), (1, W)):
+        a, b = (np.take(piece, range(k, count - 1 + k), axis) for k in (0, 1))
+        a, b = (v[(a != b) & (of[a] == of[b])] for v in (a, b))
+        for pair, times in zip(*(v.tolist() for v in np.unique(np.minimum(a, b) * n + np.maximum(a, b), return_counts=True))):
+            wide.setdefault(divmod(pair, n), [0, 0])[axis] = times
+    wide = {k: float(np.hypot(*v)) for k, v in wide.items()}
+    while wide:      # what a line cuts off that is small, or joined as widely as it is large, is no thing of its own
+        joined = {k: w / np.sqrt(min(size[k[0]], size[k[1]])) + 9 * (min(size[k[0]], size[k[1]]) < THING) for k, w in wide.items()}
+        a, b = pair = max(joined, key=joined.get)
+        if joined[pair] < NECK:
+            break
+        to[to == b], size[a], was, wide = a, size[a] + size[b], wide, {}
+        for k, w in was.items():
+            if k != pair:
+                k = tuple(sorted(a if v == b else v for v in k))
+                wide[k] = wide.get(k, 0) + w
+    names, new = np.unique(to, return_inverse=True)
+    return new[piece], of[names]
+
+
+def find(im: Image.Image) -> Shapes:
+    """The shapes of an image at the frame's size. A pixel on an edge goes to the nearer in colour of the flat areas beside it, so
+    an edge makes no shape of its own."""
+    image, calm = np.asarray(im.convert("RGB")), np.asarray(im.convert("RGB").filter(ImageFilter.MedianFilter(3)))
+    step = np.zeros((H, W), np.int16)
+    for axis in (0, 1):
+        d = np.abs(np.diff(calm.astype(np.int16), axis=axis)).max(2)
+        step = np.maximum(step, np.maximum(np.pad(d, ((1, 0), (0, 0)) if axis == 0 else ((0, 0), (1, 0))), np.pad(d, ((0, 1), (0, 0)) if axis == 0 else ((0, 0), (0, 1)))))
+    flat = palette(calm[step < 10].astype(np.int64))
+    colour = even(calm)
+    off = np.stack([((colour - c) ** 2).sum(2) for c in flat], 2)
+    label = off.argmin(2)
+    ring = np.pad(label, 1, mode="edge")
+    like = sum((ring[1 + dy:H + 1 + dy, 1 + dx:W + 1 + dx] == label).astype(np.int8) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+    solid = (like >= 5) & ((off.min(2) < (1.2 * NEAR) ** 2) | (step < 10))
+    for c in range(len(flat)):
+        solid &= (label != c) | spread((like == 9) & solid & (label == c), 2)
+    beside = lambda: np.stack([steps_from(solid & (label == c)) for c in range(len(flat))], 2)
+    thin(label, solid, beside() <= FADE, colour, flat)
+    between(label, ~solid, beside(), off, image)
+    own = areas(label)
+    # a speck is of the shape beside it that has nearly its colour, if there is one; so is a strip along a shape's edge, where the
+    # image is only sharpened, and a thin line goes on in the next piece of it; a line on a shape, or running out of it, is its own
+    while True:
+        sizes, kind = np.bincount(own.ravel()), np.zeros(int(own.max()) + 1, np.int64)
+        kind[own] = label
+        one, by, times = contacts(own, np.ones(len(sizes), bool))
+        around = np.bincount(one, times)
+        apart = ((flat[kind[one]] - flat[kind[by]]) ** 2).sum(1)
+        plain = np.full(len(sizes), np.inf)
+        np.minimum.at(plain, one, apart)
+        small, strip = (sizes < SPECK) & ((sizes < SPECK // 3) | (plain < (8 * NEAR) ** 2)), 2 * sizes < EDGE * around
+        joins = (apart < (3 * NEAR) ** 2) & (sizes[by] > sizes[one]) & ~small[by] & (small[one] | strip[one] & (times < 0.7 * around[one]) & (strip[by] | (times > 0.3 * around[one])))
+        if not joins.any():
+            break
+        for at in np.nonzero(joins)[0][np.argsort(-apart[joins], kind="stable")]:
+            kind[one[at]] = kind[by[at]]
+        label = kind[own]
+        own = areas(label)
+    gone = (small | rims(own, sizes, like == 9, calm.astype(np.float64)))[own]
+    solid &= ~gone
+    between(label, gone, beside(), off, image)
+    own = areas(label)
+    gone = (np.bincount(own.ravel()) < SPECK // 3)[own]
+    if gone.any():
+        label[gone] = nearest(label, gone)[0]
+        own = areas(label)
+    own, fading = faded(own, image)
+    own, of = parted(own)
+    sizes = np.bincount(own.ravel())
+    order = np.argsort(-sizes, kind="stable")
+    own, of, sizes = np.argsort(order)[own], of[order], sizes[order]
+    ring = np.pad(own, 1, mode="edge")
+    deep = np.logical_and.reduce([ring[1 + dy:H + 1 + dy, 1 + dx:W + 1 + dx] == own for dy, dx in SIDES])
+    area = of[own]
+    deep |= (np.bincount(area.ravel(), deep.ravel()) == 0)[area]
+    order = np.argsort(area[deep], kind="stable")
+    parts = np.split(image[deep][order], np.cumsum(np.bincount(area[deep]))[:-1])      # all the pieces of an area have its colour
+    colours = np.array([np.median(px, 0) for px in parts])[of]
+    return Shapes(image, own, colours, sizes, boxes(own), of, {n: fading[a] for n, a in enumerate(of.tolist()) if a in fading})
+
+
+def of(file: Path) -> Shapes:
+    """The shapes of an image file, found once and kept in images/grid/ until the image is another."""
+    from lib import guides
+    kept, said = file.parent / "grid" / f"{file.stem}.npz", hashlib.sha256(file.read_bytes() + Path(__file__).read_bytes()).hexdigest()
+    if kept.is_file():
+        with np.load(kept) as k:
+            if str(k["said"]) == said:
+                return Shapes(np.asarray(guides.fitted(file)), k["own"].astype(np.int64), k["colours"], k["sizes"], [tuple(b) for b in k["boxes"].tolist()], k["of"],
+                              {int(n): g for n, g in json.loads(str(k["fades"])).items()})
+    found = find(guides.fitted(file))
+    kept.parent.mkdir(exist_ok=True)
+    half = kept.with_name(f"{file.stem}.half.npz")      # a run that is stopped leaves no half of it in its place
+    np.savez_compressed(half, said=said, own=found.own.astype(np.uint16), colours=found.colours, sizes=found.sizes, boxes=np.array(found.boxes), of=found.of, fades=json.dumps(found.fades))
+    half.replace(kept)
+    return found
+
+
+def of_all(files: list[Path]) -> list[Shapes]:
+    """The shapes of several image files, found side by side as far as the machine carries."""
+    side = min(len(files), os.cpu_count() or 1, int(os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / NEEDS))
+    if side < 2:
+        return [of(f) for f in files]
+    with ProcessPoolExecutor(side) as pool:
+        return list(pool.map(of, files))
+
+
+# ---------- showing them ----------
+
+def crowded(found: Shapes, side: int = 360, most: int = 4) -> list[tuple[int, int, int, int]]:
+    """The places of the frame (left, top, width, height) where small shapes stand close together, the fullest first."""
+    at = np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, max(b[2] - b[0], b[3] - b[1])) for b in found.boxes])
+    left, out = {i for i in range(len(at)) if at[i, 2] < side * 0.7 and found.sizes[i] < side * side / 40}, []
+    while len(out) < most:
+        best = []
+        for i in left:
+            x, y = (int(np.clip(at[i, k] - side / 2, 0, whole - side)) for k, whole in ((0, W), (1, H)))
+            held = [j for j in left if found.boxes[j][0] >= x and found.boxes[j][1] >= y and found.boxes[j][2] <= x + side and found.boxes[j][3] <= y + side]
+            if len(held) > len(best):
+                best, place = held, (x, y, side, side)
+        if len(best) < 3:
+            break
+        left -= set(best)
+        out.append(place)
+    return out
+
+
+def numbered(found: Shapes, at: tuple[int, int, int, int], width: int, hidden: set[int] = frozenset()) -> tuple[Image.Image, list[int]]:
+    """A part of the frame (left, top, width, height) with every shape in a colour of its own, unlike those it touches, and its number
+    on it, or beside it where it is too small; and the numbers. hidden: those that another picture shows larger."""
+    from PIL import ImageDraw
+    from lib import sheets
+    left, top, w, h = at
+    own, k, font = found.own[top:top + h, left:left + w], width / w, sheets.font(24)
+    one, by, _ = contacts(found.own, np.ones(len(found.sizes), bool))
+    hues = np.zeros(len(found.sizes))
+    for n in range(1, len(hues)):
+        beside, some = hues[by[(one == n) & (by < n)]], np.arange(24) * np.pi / 12 + n
+        hues[n] = some[np.min([1 - np.cos(some - h) for h in beside] or [some * 0], 0).argmax()]
+    hue = np.stack([np.sin(hues + turned) for turned in (0, 2.1, 4.2)], 1) * 85 + 128
+    im = Image.fromarray((0.35 * found.image[top:top + h, left:left + w] + 0.65 * hue[own]).astype(np.uint8)).resize((width, round(h * k)), Image.LANCZOS)
+    draw, taken, shown = ImageDraw.Draw(im), [], [int(i) for i in np.unique(own) if int(i) + 1 not in hidden]
+    for i in shown:
+        x0, y0, x1, y1 = found.boxes[i]
+        x0, y0 = max(x0 - left, 0), max(y0 - top, 0)
+        deep = depth(m := own[y0:y1 - top, x0:x1 - left] == i, 1) * m
+        y, x = np.unravel_index(deep.argmax(), m.shape)
+        x, y, deep, name = (x + x0 + 0.5) * k, (y + y0 + 0.5) * k, deep.max() * k, str(i + 1)
+        half = draw.textlength(name, font=font) / 2 + 5, 15
+        place = lambda px, py: (px - half[0], py - half[1], px + half[0], py + half[1])
+        clear = lambda b: b[0] >= 0 and b[1] >= 0 and b[2] <= im.width and b[3] <= im.height and not any(b[0] < o[2] and o[0] < b[2] and b[1] < o[3] and o[1] < b[3] for o in taken)
+        spots = [(x, y)] if deep >= half[0] else []
+        spots += [(x + r * np.cos(a), y + r * np.sin(a)) for r in range(34, 200, 14) for a in np.arange(0, 6.28, 0.52)]
+        spot = next((s for s in spots if clear(place(*s))), spots[0])
+        if spot != (x, y):
+            draw.line([(x, y), spot], fill="#FFFFFF", width=2)
+            draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill="#FFFFFF")
+        taken.append(place(*spot))
+        draw.rounded_rectangle(taken[-1], 6, fill=sheets.BACK)
+        draw.text(spot, name, fill="#FFFFFF", font=font, anchor="mm")
+    return im, [i + 1 for i in shown]
+
+
+# ---------- what a script makes of them ----------
+
+def covered(d: str) -> np.ndarray:
+    """What a path given by the script covers, on the frame and past its edges."""
+    from lib import svg
+    drawn = f'<svg xmlns="{svg.NS}" viewBox="{-PAST} {-PAST} {W + 2 * PAST} {H + 2 * PAST}" width="{W + 2 * PAST}" height="{H + 2 * PAST}"><path d="{d}" fill="#000000"/></svg>'
+    return np.asarray(svg.draw(drawn.encode(), W + 2 * PAST).getchannel("A")) > 127
+
+
+def stood(parts: list[Part]) -> list[Part]:
+    """The parts from back to front: a part stands in its parent, over what the parent holds by then."""
+    out = []
+    for p in parts:
+        if p.name in {q.name for q in out}:
+            raise Fail(f"two part lines are named {p.name}: a part has one line")
+        if p.parent is None:
+            out.append(p)
+            continue
+        family, last = {p.parent}, None
+        for i, q in enumerate(out):
+            if q.name in family or q.parent in family:
+                family.add(q.name)
+                last = i
+        if last is None:
+            raise Fail(f"part {p.name} is in {p.parent}, and no part line before it has that name")
+        out.insert(last + 1, p)
+    return out
+
+
+def let_go(whose: np.ndarray, colours: np.ndarray, free: np.ndarray) -> np.ndarray:
+    """Whose every pixel is once each area that no piece takes (free, by its number) has gone to what it touches: whole to the
+    piece nearly of its colour, or, where it is small, to the nearest in colour; a large one to the nearest in place."""
+    own = areas(whose)
+    sizes, kind = np.bincount(own.ravel()), np.zeros(int(own.max()) + 1, np.int64)
+    kind[own] = whose
+    one, by, times = contacts(own, free[kind])
+    apart = ((colours[kind[one]] - colours[kind[by]]) ** 2).sum(1)
+    around, open_, to = np.bincount(one, times, len(sizes)), free[kind], np.arange(len(sizes))
+    small = 2 * sizes < SLIGHT * np.maximum(around, 1)
+    while True:
+        near = [(apart[k], one[k], by[k]) for k in range(len(one)) if open_[one[k]] and not open_[by[k]]
+                and (apart[k] < (4 * NEAR) ** 2 or small[one[k]] and times[k] > 0.15 * around[one[k]])]
+        if not near:
+            break
+        _, i, k = min(near)
+        to[i], open_[i] = to[k], False
+    whose, left = kind[to[own]], open_[to[own]]
+    if left.any():
+        whose[left] = nearest(whose, left)[0]
+    return whose
+
+
+def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, dict]]], list[int]]:
+    """Of every part its shapes as the script takes them, each as path data and its fill; and the shapes that no part takes."""
+    pieces = [(p, n) for p in stood(parts) for n in p.shapes]
+    for p, n in pieces:
+        if not 1 <= n <= len(found.sizes):
+            raise Fail(f"part {p.name}: there is no shape {n}; the image has {len(found.sizes)}")
+        if (sharing := [q.name for q, m in pieces if m == n and n not in q.inside]) and len(sharing) > 1:
+            raise Fail(f"shape {n} is in {' and '.join(sharing)}: all but one of them say in \"inside\" which part of it they take")
+    left = sorted({*range(1, len(found.sizes) + 1)} - {n for _, n in pieces})
+    whole, one = np.arange(len(found.sizes)), {}      # pieces of one area that a part holds are one again in it, with no seam
+    for p, n in pieces:
+        if not any(n in d for q in parts for d in (q.inside, q.behind, q.fill)):
+            whole[n - 1] = one.setdefault((p.name, found.of[n - 1]), n - 1)
+    pieces = [(p, n) for p, n in pieces if whole[n - 1] == n - 1]
+    edge = lambda a: np.pad(a, ((PAST, PAST), (PAST, PAST), *((0, 0) for _ in a.shape[2:])), mode="edge")
+    own, image, count = edge(whole[found.own]), edge(found.image).astype(np.float32), len(pieces)
+    colour = edge(found.painted())
+    # whose piece every pixel is, as the image shows it; what is in no piece keeps its shape's number, after theirs
+    top = count + own
+    for i, (p, n) in enumerate(pieces):
+        mine = own == n - 1
+        if n in p.inside:
+            mine &= covered(p.inside[n])
+            if not mine.any():
+                raise Fail(f"part {p.name}: its \"inside\" for shape {n} holds nothing of that shape")
+            top[mine] = i
+        else:
+            top[mine & (top >= count)] = i
+    for n in {n for p in parts for n in p.inside}:      # a cut leaves no crumbs: the smallest go with the other side of it, of the same colour
+        held = own == n - 1
+        whose = areas(np.where(held, top, -1))
+        crumbs = held & (np.bincount(whose.ravel()) < CRUMB)[whose]
+        if crumbs.any() and (held & ~crumbs).any():
+            top[crumbs] = nearest(top, crumbs, ~held)[0]
+    colours = found.colours[[n - 1 for _, n in pieces]].astype(np.float32)
+    shade = even(np.concatenate([colours, found.colours]))
+    if (top >= count).any():
+        top = let_go(top, shade, np.arange(len(shade)) >= count)
+    seen = top.copy()
+    behind = {i: covered(p.behind[n]) for i, (p, n) in enumerate(pieces) if n in p.behind}
+    out: dict[str, list] = {p.name: [] for p in parts}
+    for i in range(len(pieces) - 1, -1, -1):      # from the front: each is taken away, and those behind it go on where it stood
+        p, n = pieces[i]
+        mine = top == i
+        if not mine.any():
+            raise Fail(f"part {p.name}: nothing is left of its shape {n}; another part takes all of it")
+        if d := outline(mine, seen == i, colour, image):
+            out[p.name].append((d, p.fill.get(n) or found.fill(n - 1)))
+        if not i:
+            break
+        to, off = nearest(top, mine)
+        held, unlike = off <= RIM ** 2, ((shade - shade[i]) ** 2).sum(1)
+        for k in np.unique(to):      # where a line goes on in another shape, that one goes on under its end, and the line stays whole
+            if unlike[k] < (5 * NEAR) ** 2:
+                along = spread(top == k, 3 * RIM)[mine] & (unlike[k] < unlike[to] / 4)
+                to[along], held[along] = k, True
+        ended = sorted((k for k in behind if k < i), reverse=True)
+        for k in ended:
+            here = behind[k][mine] & ~held
+            to[here], held[here] = k, True
+        late = np.isin(to, ended) & ~held      # a shape whose hidden part is drawn ends where it is drawn
+        if late.any() and len(ended) < i:
+            others = mine.copy()
+            others[mine] = late
+            to[late] = nearest(top, others, mine | np.isin(top, ended))[0]
+        top[mine] = to
+    return {name: shapes[::-1] for name, shapes in out.items()}, left
+
+
+def outline(mine: np.ndarray, seen: np.ndarray, colour: np.ndarray, image: np.ndarray) -> str:
+    """A piece's outline; seen: where the image shows it, colour: the flat colour that every pixel is of. Where the image shows its
+    edge, the blend of the two colours there says where between two pixels it runs."""
+    y, x = np.nonzero(mine)
+    y0, x0, y1, x1 = max(y.min() - 1, 0), max(x.min() - 1, 0), min(y.max() + 2, mine.shape[0]), min(x.max() + 2, mine.shape[1])
+    cut = slice(y0, y1), slice(x0, x1)
+    m, seen, colour, px = mine[cut], seen[cut], colour[cut], image[cut]
+    reach = np.full((4, *m.shape), 0.5)
+    for side, (dy, dx) in enumerate(SIDES):
+        at = np.nonzero(m & seen)
+        to = np.clip(at[0] + dy, 0, m.shape[0] - 1), np.clip(at[1] + dx, 0, m.shape[1] - 1)
+        edge = ~m[to] & ~seen[to]
+        at, to = tuple(v[edge] for v in at), tuple(v[edge] for v in to)
+        way = colour[at] - colour[to]
+        full = np.maximum((way * way).sum(1), 1)
+        here, there = (((px[k] - colour[to]) * way).sum(1) / full for k in (at, to))
+        fall = here - there
+        reach[side][at] = np.where(fall > 0.15, np.clip((here - 0.5) / np.where(fall > 0.15, fall, 1), -0.6, 1.6), 0.5)
+    return contour.path(m, reach, x0 - PAST, y0 - PAST)
+
+
+def steps(p: Part, made: list[tuple[str, dict]]) -> list[dict]:
+    """The steps that draw a part in VectorCraft: its layer, its shapes and its pivot. The layer's name in later steps is the part's."""
+    on = {"onLayer": f"@{p.name}"}
+    out = [{"command": "layer.newSublayer", "params": {"parent": f"@{p.parent}", "name": f"part-{p.name}"}, "as": p.name} if p.parent else
+           {"command": "layer.new", "params": {"name": f"part-{p.name}", "top": True}, "as": p.name}]
+    for d, fill in made:
+        out += [{"command": "path.create", "params": {"d": d, **on}}, {"command": "paint.setFill", "params": fill}]
+    if p.pivot:
+        x, y = p.pivot
+        out += [{"command": "shape.ellipse", "params": {"x": x - 4, "y": y - 4, "width": 8, "height": 8, **on}},
+                {"command": "object.setProps", "params": {"name": f"pivot-{p.name}"}}]
+    return out

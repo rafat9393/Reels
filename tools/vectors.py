@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The reel's drawings, built in VectorCraft from their scripts, each over its image (stage 03).
+"""The reel's drawings, built in VectorCraft from their scripts, each made from its image (stage 03).
 
   python3 tools/vectors.py draw  <video>                # every script newer than its drawing
   python3 tools/vectors.py draw  <video> N03 N07        # these, whatever their age
@@ -9,13 +9,16 @@ The script is vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"
 what a step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. draw exports each drawing, checks and splits
 its moving parts (part-<name>, pivot-<name>), and draws it in AniCraft too. One that passes is vectors/N01/drawing.svg, which the
 scenes are made on; what stops one drawing does not stop the others.
-  Pictures as exported: look.png (the image the drawing is made over, the drawing, its outlines over the image, and the two at arm's
-  length), in the drawing's folder, or in vectors/ for several at once (look-p2.png...); drawing.png at full size; rig/rig-sheet.png,
-  every part turned about its pivot. A part of the frame larger: tools/images.py grid --at.
-  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a step or
-  parameter VectorCraft does not have; text, a raster image or a filter in the drawing; whatever AniCraft draws otherwise than
-  VectorCraft, both side by side in arrived.png; two pivots at one point, a pivot off its part, a child with none or with one
-  outside its parent.
+  {"part": "inner", "shapes": [6, 9]}   a line for each part, from back to front: skills/vectorcraft-drawing/SKILL.md §1
+  Pictures as exported, in the drawing's folder: look.png (the image, the drawing, pink where it is not as the image, and the two at
+  arm's length; under them the image and the drawing where they differ most, larger); rig/rig-sheet.png, the drawing without each
+  part, and the part turned about its pivot, or in its colours on the drawing in grey where it has none, pink where nothing is drawn;
+  drawing.png at full size. A drawing's line "open together" names what is not as it was when it last passed: look.png, and parts.png,
+  the pictures of rig-sheet.png that changed. A part of the frame larger: tools/images.py grid --at.
+  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a part with a
+  shape that the image does not have, or that another part takes whole too; a step or parameter VectorCraft does not have; text, a
+  raster image or a filter in the drawing; whatever AniCraft draws otherwise than VectorCraft, both side by side in arrived.png; two
+  pivots at one point, a pivot off its part, a child with none or with one outside its parent.
   Lines that are no step:
     {"scene": "S05", "without": ["inner"], "x": 600, "y": 900, "zoom": 160}   one for each scene of a drawing that carries several,
         each with its picture: the parts not on the stage in it, and where the camera stands (as in tools/scene.py)
@@ -23,7 +26,7 @@ scenes are made on; what stops one drawing does not stop the others.
     {"outside-pivot": "three"}      parts that turn about a point off themselves
 
 board makes every text card again on the drawing itself (tools/text_cards.py), where text/cards-v<k>.json put it on the image.
-  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its image.
+  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its script or its image.
 """
 from __future__ import annotations
 
@@ -45,7 +48,7 @@ class Script:
 
     def __init__(self, file: Path):
         from lib import craft
-        self.file, self.steps, self.lines, self.said, names, bad = file, [], [], {k: [] for k in SAID}, {}, []
+        self.file, self.steps, self.lines, self.said, names, bad, read = file, [], [], {k: [] for k in SAID}, {}, [], []
 
         def ids(v):
             if isinstance(v, dict):
@@ -58,13 +61,16 @@ class Script:
                 return names.get(v[1:], v)
             return v
         for n, raw in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
-            if not raw.strip() or raw.lstrip().startswith("#"):
-                continue
+            if raw.strip() and not raw.lstrip().startswith("#"):
+                try:
+                    read.append((n, dict(json.loads(raw))))
+                except (ValueError, TypeError) as e:
+                    bad.append(f"line {n}: not a line of JSON: {e}")
+        for n, d in self.traced(read, bad):
             try:
-                d = json.loads(raw)
                 kind = next((k for k in SAID if k in d), None)
                 step = None if kind else {"command": d["command"], "params": ids(d.get("params", {}))}
-            except (ValueError, KeyError, TypeError) as e:
+            except (KeyError, TypeError) as e:
                 bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
                 continue
             if kind:
@@ -80,10 +86,30 @@ class Script:
                 names[name] = f"${len(self.steps)}." + (f"ids.{i}" if where.startswith("ids") else where)
             self.steps.append(step)
             self.lines.append(n)
-        if not self.steps:
+        if not self.steps and not bad:
             bad.append("it has no steps")
         if bad:
             raise paths.Fail(f"{len(bad)} lines to correct in {file}; VectorCraft was not started\n" + "\n".join(bad))
+
+    def traced(self, read: list[tuple[int, dict]], bad: list[str]) -> list[tuple[int, dict]]:
+        """The script's lines, each part line turned into the steps that draw the part from the shapes of the drawing's image."""
+        from lib import guides, shapes
+        parts, made = {}, {}
+        for n, d in read:
+            if "part" in d:
+                try:
+                    parts[n] = shapes.part(d)
+                except paths.Fail as e:
+                    bad.append(f"line {n}: {e}")
+        if any(p.shapes for p in parts.values()) and not bad:
+            try:
+                made, left = shapes.drawn(shapes.of(guides.of(paths.video(self.file), self.file.stem, None)), list(parts.values()))
+            except paths.Fail as e:
+                bad.append(str(e))
+            else:
+                if left:
+                    print(f"{self.file.stem}: shapes in no part: {', '.join(map(str, left))}", flush=True)
+        return [(n, one) for n, d in read if "part" not in d or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
 
     def refuse(self, command: str, params, message: str) -> None:
         record.failed(paths.video(self.file), "VectorCraft", command, params, message, self.file.stem)
@@ -99,7 +125,7 @@ class Script:
                 raise paths.Fail(f"VectorCraft: {e.message}") from e
             step = self.steps[e.number]
             self.refuse(step["command"], step["params"], e.message)
-            raise paths.Fail(f"line {self.lines[e.number]}: {step['command']} {json.dumps(step['params'], ensure_ascii=False)}\n    {e.message}\n"
+            raise paths.Fail(f"line {self.lines[e.number]}: {step['command']} {json.dumps(step['params'], ensure_ascii=False)[:400]}\n    {e.message}\n"
                              f"    takes {craft.catalogue('vectorcraft').get(step['command'])}") from e
         out.write_bytes(svg.focused(out.read_bytes()))
         record.passed(video, "VectorCraft", self.file.stem, [(s["command"], s["params"]) for s in self.steps])
@@ -129,7 +155,7 @@ def as_animated(folder: Path) -> str:
     return f"AniCraft draws it otherwise, at x {box[0]}–{box[2]}, y {box[1]}–{box[3]} ({share:.1%} of the frame), as in {folder / 'arrived.png'}{lost}" if share > SAME else ""
 
 
-def draw_one(folder: Path, frames: dict) -> None:
+def draw_one(folder: Path, frames: dict, parts: list) -> None:
     """A drawing's pictures beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that
     fails is still drawn, so that it can be looked at, and does not become drawing.svg."""
     from lib import guides, rig, svg
@@ -149,11 +175,10 @@ def draw_one(folder: Path, frames: dict) -> None:
         if not (whole := folder / "edit" / f"{image.stem}.png").is_file():      # under the image's name, from where the image stands
             (svg.frame(out, {k: view[k] for k in ("scene", "without") if k in view}) if view else im).save(whole)
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
-    ok, report = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
-    if report:
-        print(report)
-    if not ok:
-        raise paths.Fail("it does not pass")
+    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
+    parts += tiles
+    if fails:
+        raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
     (folder / "views.json").write_text(json.dumps(scenes, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -161,38 +186,62 @@ def draw_one(folder: Path, frames: dict) -> None:
 
 
 def look(frames: dict, out: Path) -> list[Path]:
-    """Every drawing beside its image: one at half its size, more at a third."""
+    """A drawing beside its image, as each of its scenes shows it: one at half its size, more at a third."""
     from lib import guides, sheets
     return sheets.pages([sheets.Tile(guides.beside(*pair, 3 if len(frames) > 1 else 2), name) for name, pair in frames.items()], out, cols=1, per=2)
 
 
+def due(whole: Path) -> dict[str, bool]:
+    """Every drawing that has a script, and whether it is still to be built from it as it is now: one whose last build failed, and one
+    brought back from Drive, are too."""
+    when = lambda p: p.stat().st_mtime if p.is_file() else 0
+    scripts = [p for p in sorted(whole.glob("N*/edit/N*.jsonl")) if p.stem == p.parent.parent.name]
+    return {p.stem: min(when(p.with_suffix(".svg")), when(whole / p.stem / "drawing.svg")) < when(p) for p in scripts}
+
+
+ASKED = {"look": "أين الرسم أضعف من صورته؟ شيء ناقص، أو شيئان التصقا، أو خط شارد أو منقطع. ومن بعيد: هل تسبق العين إلى ما تسبق إليه في الصورة؟ وهل من خط قوي تحت مكان النص؟",
+        "parts": "بلا كل جزء: هل بقي مكانه شيء منه؟ وهل يقف خلفه شيء مفهوم بقدر ما ستكشفه حركته؟ والجزء وحده: هل فيه كل ما هو منه، ولا شيء من غيره؟"}
+
+
 def draw(video: Path, a) -> int:
-    whole, when = video / "vectors", lambda p: p.stat().st_mtime if p.is_file() else 0
-    scripts = {p.stem: p for p in sorted(whole.glob("N*/edit/N*.jsonl")) if p.stem == p.parent.parent.name}
-    # a drawing that failed has no drawing.svg, and one brought back from Drive has not all it was built into: both are still due
-    done = lambda name: min(map(when, [scripts[name].with_suffix(".svg"), whole / name / "drawing.svg"]))
-    asked = list(dict.fromkeys(a.names)) or [name for name, p in scripts.items() if done(name) < when(p)]
+    whole = video / "vectors"
+    scripts = due(whole)
+    asked = list(dict.fromkeys(a.names)) or [name for name, still in scripts.items() if still]
     if gone := [name for name in asked if name not in scripts]:
         raise paths.Fail("no script " + ", ".join(str(whole / name / "edit" / f"{name}.jsonl") for name in gone))
     if not asked:
         raise paths.Fail("no script is newer than its drawing; name the drawings to build again")
-    frames, failed = {}, 0
+    import numpy as np
+    from PIL import Image
+    from lib import guides, sheets
+    failed, opened = 0, set()
     for name in asked:
-        print(f"{name}:", flush=True)
+        frames, parts, folder, passed = {}, [], whole / name, True
         try:
-            draw_one(whole / name, frames)
+            draw_one(folder, frames, parts)
+            print(f"{name}: PASS", flush=True)
         except paths.Fail as e:
             print(f"FAIL {name}: {e}", flush=True)
-            failed = 1
-    if frames:      # one drawing is judged in its folder, several of them side by side
-        from lib.sheets import together
-        own = lambda name: [*sorted((whole / name).glob("drawing*.png")), *(whole / name / "rig").glob("rig-sheet.png")]
-        if len(asked) == 1:
-            together(asked[0], [*look(frames, whole / asked[0] / "look.png"), *own(asked[0])])
-        else:
-            together("the drawings beside their images", look(frames, whole / "look.png"))
-            for name in dict.fromkeys(x.split()[0] for x in frames):
-                together(name, own(name))
+            passed, failed = False, 1
+        # each picture as it was when the drawing last passed: one that has not changed is not opened again
+        kept, was, now = folder / "edit" / "seen.npz", {}, {}
+        if kept.is_file():
+            with np.load(kept) as file:
+                was = dict(file)
+
+        def changed(key: str, im: Image.Image) -> bool:
+            now[key] = np.asarray(im.convert("RGB"))
+            return key not in was or was[key].shape != now[key].shape or bool(guides.strays(im, Image.fromarray(was[key]), 12).getbbox())
+        seen = [f for f in (look(frames, folder / "look.png") if frames else []) if changed(f.name, Image.open(f))]
+        if new := [t for t in parts if changed(t.name, t.picture)]:
+            seen += sheets.pages(new, folder / "parts.png", cols=6, per=18)
+        if passed:
+            np.savez_compressed(kept, **now)
+        if seen:
+            sheets.together(f"{name} beside its image, and its parts", seen)
+            opened |= {f.stem.partition("-")[0] for f in seen}
+    if opened:
+        print("\n".join([*(f"{of}.png: {said}" for of, said in ASKED.items() if of in opened), "ويُصلح أولًا ما يضعف الفكرة."]))
     return failed
 
 
@@ -210,6 +259,7 @@ def board(video: Path, a) -> int:
     old = {s.drawing for s in shown if s.on != s.drawing and s.drawing in drawn}
     more = [f"{name}: not drawn yet" for name in sorted({x for s in wanted.rows for x in s.drawings} - set(drawn))]
     more += [f"{name}: its image is newer than its drawing: vectors.py draw {video} {name}" for name in sorted(old)]
+    more += [f"{name}: its script did not become its drawing: vectors.py draw {video} {name}" for name, still in due(whole).items() if still and name in drawn]
     frame = lambda im, *said: tiles.append(sheets.Tile(sheets.framed(im, 3, safe=False), *said))
     for name in drawn:
         before = None
@@ -223,7 +273,7 @@ def board(video: Path, a) -> int:
             if not text:
                 frame(svg.frame(whole / name / "drawing.svg", view), name + (f"  {view['scene']}" if view else ""))
     print("\n".join([*report, *(f"FAIL {f}" for f in more), f"Result: {'FAIL' if fails or more else 'PASS'} ({len(fails) + len(more)} fail)"]))
-    sheets.together(f"{len(drawn)} drawings with their text", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=6, per=12))
+    sheets.together(f"{len(drawn)} drawings with their text", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=6, per=12), text_cards.ASKED)
     return 1 if fails or more else 0
 
 

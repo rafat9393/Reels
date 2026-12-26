@@ -101,8 +101,7 @@ def scene_cards(video: Path, sid: str, scene: dict, script, out: Path, fails: li
         steps.mkdir()
         for i, im in enumerate(card.steps, 1):
             im.save(steps / f"{i:02d}.png")
-        kept.append({**card.kept, "scene": sid, "x": say["x"], "y": say["y"], "box": box, "ink": say["ink"], "accent": say.get("accent"),
-                     "contrast": round(lowest, 2), "on": on})
+        kept.append({**card.kept, "scene": sid, "x": say["x"], "y": say["y"], "box": box, "ink": say["ink"], "accent": say.get("accent")})
         apart = lambda b: box[2] <= b[0] or b[2] <= box[0] or box[3] <= b[1] or b[3] <= box[1]
         at = next((s for s in shown if all(map(apart, s.boxes))), None)
         if not at:
@@ -141,8 +140,11 @@ def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown]
         fails.append(f"{', '.join(waiting)}: in no scene of {file.name}")
     report = [f"cards: {len(kept)} of {len(script.order)} in {out}", *(f"FAIL {f}" for f in fails)]
     if fails:
-        report.append(f"a line that does not stand takes another place or colour in {file}")
+        report.append("a line that does not stand takes another place or colour")
     return report, fails, shown, out
+
+
+ASKED = "هل يزاحم سطر بؤرة المشهد؟ وهل كسر السطر عند حد العبارة؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
 
 
 def make(video: Path, only: list[str]) -> int:
@@ -153,7 +155,7 @@ def make(video: Path, only: list[str]) -> int:
     print("\n".join(report))
     if shown:
         sheets.together("the scenes with their lines", sheets.pages(
-            [sheets.Tile(sheets.framed(s.frame, 3), f"{s.scene} on {s.on}", ", ".join(s.labels), s.ok) for s in shown], out / "sheet.png", cols=4, per=8))
+            [sheets.Tile(sheets.framed(s.frame, 3), f"{s.scene} on {s.on}", ", ".join(s.labels), s.ok) for s in shown], out / "sheet.png", cols=4, per=8), ASKED)
     return 1 if fails else 0
 
 

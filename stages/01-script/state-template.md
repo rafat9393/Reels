@@ -5,7 +5,6 @@ repo:
 state_version: 0
 updated_on:
 video_id:
-topic:
 source:
 save_mode: auto | new-file | print
 stage_current: 01

@@ -92,10 +92,56 @@ def row(panels: list[Image.Image], gap: int = 10) -> Image.Image:
     return out
 
 
+def column(rows: list[Image.Image], gap: int = 10) -> Image.Image:
+    """Pictures one under the other."""
+    out = Image.new("RGB", (max(r.width for r in rows), sum(r.height for r in rows) + gap * (len(rows) - 1)), sheets.BACK)
+    y = 0
+    for r in rows:
+        out.paste(r, (0, y))
+        y += r.height + gap
+    return out
+
+
+def strays(drawing: Image.Image, image: Image.Image, by: int = 55) -> Image.Image:
+    """Where the drawing is not as its image, by more than so many levels, but for a line's width along edges: white on black."""
+    one, two = drawing.convert("RGB"), image.convert("RGB")
+    off = ImageChops.difference(one, two).split()
+    return ImageChops.lighter(ImageChops.lighter(*off[:2]), off[2]).point(lambda v: 255 if v > by else 0).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(7))
+
+
+def worst(off: Image.Image, most: int = 4) -> list[tuple[int, int, int, int]]:
+    """The parts of the frame (left, top, width, height) that hold the largest places marked, each once."""
+    left, out = off.copy(), []
+    while len(out) < most:
+        held = left.reduce(8).filter(ImageFilter.BoxBlur(7))      # each pixel: how much is marked about it
+        if not (peak := held.getextrema()[1]):
+            break
+        y, x = (8 * v + 4 for v in divmod(held.tobytes().index(peak), held.width))
+        box = left.crop((max(x - 90, 0), max(y - 90, 0), min(x + 90, W), min(y + 90, H))).getbbox()
+        x0, y0 = max(x - 90, 0) + box[0], max(y - 90, 0) + box[1]
+        x1, y1 = x0 + box[2] - box[0], y0 + box[3] - box[1]
+        side = min(max(x1 - x0, y1 - y0) + 60, W)
+        at = min(max((x0 + x1 - side) // 2, 0), W - side), min(max((y0 + y1 - side) // 2, 0), H - side)
+        out.append((*at, side, side))
+        left.paste(0, (*at, at[0] + side, at[1] + side))
+    return out
+
+
 def beside(image: Image.Image, drawing: Image.Image, k: int) -> Image.Image:
-    """The image, its drawing, and the drawing's outlines over the image, each at 1/k of the frame; then the first two at arm's length."""
+    """The image, its drawing, and where the drawing is not as the image, or the drawing's outlines over it where most of it is not,
+    each at 1/k of the frame; then the first two at arm's length, and under them all the image and the drawing where they differ
+    most, larger."""
     small = lambda im, k: im.convert("RGB").resize((W // k, H // k), Image.LANCZOS)
     far = Image.new("RGB", (W // (3 * k), H // k), sheets.BACK)
     far.paste(small(image, 3 * k), (0, 0))
     far.paste(small(drawing, 3 * k), (0, H // (3 * k) + 10))
-    return row([small(image, k), small(drawing, k), small(outlined(drawing, image), k), far])
+    off = strays(drawing, image)
+    traced = off.histogram()[255] < 0.2 * W * H
+    over = Image.blend(image.convert("L").convert("RGB"), Image.new("RGB", image.size, "white"), 0.35) if traced else outlined(drawing, image)
+    if traced:
+        over.paste(OVER, (0, 0), off)
+    top = row([small(image, k), small(drawing, k), small(over, k), far])
+    if not (traced and (places := worst(off))):
+        return top
+    side = (top.width - 70) // 8
+    return column([top, row([part(im, at, side) for at in places for im in (image, drawing)])])

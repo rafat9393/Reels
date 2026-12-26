@@ -44,6 +44,14 @@ def duration(path: Path) -> float:
         raise Fail(f"{path} has no length that ffprobe can read: WAV, MP3 and M4A do") from e
 
 
+def loudest(path: Path) -> float:
+    """The second at which a sound first comes within 1 dB of its loudest twentieth of a second."""
+    import numpy as np
+    heard = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "2", "-ar", "8000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
+    power = (np.pad(heard, (0, -len(heard) % 800)).reshape(-1, 800) ** 2).mean(axis=1)
+    return int((power >= power.max(initial=0) * 10 ** -0.1).argmax()) / 20 if len(power) else 0.0
+
+
 def voice(video: Path, timings: dict) -> Path:
     """The voice's file, where voice/timings.json says or beside it."""
     said = video / timings["audio"]["file"]
