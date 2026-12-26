@@ -11,12 +11,12 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
-from lib.frame import CONTRAST, FPS, SAFE, TOKENS, TYPED_S, hexc, letters_mask, unsafe, worst
+from lib.frame import CONTRAST, EDGE, FPS, SAFE, TOKENS, TYPED_S, contrasts, hexc, letters_mask, unsafe, worst
 from lib.paths import Fail, pins, root
 from lib.script import Line
 
 FILES = {"Cairo": ("Cairo[slnt,wght].ttf", "CAIRO_SHA"), "Readex Pro": ("ReadexPro[HEXP,wght].ttf", "READEX_SHA")}
-SAFE_W = SAFE[2] - SAFE[0]
+PART_W = SAFE[2] - SAFE[0] - EDGE      # the widest that one line of a card may be: a drawn one is up to 5 px wider than its letters measure
 STEPS = round(TYPED_S * FPS)
 SS = 8  # Pillow with raqm draws a line as one mask, yet at 1x it leaves thin semi-transparent seams where Arabic letters join (Cairo
         # 900 at 96 px: 45 seam columns, alpha down to 132; Cairo 700 at 72: 40, down to 59; measured 2026-12-19). Drawing at 4x alone
@@ -58,34 +58,15 @@ def width(f, text: str) -> float:
 
 # ---------- its lines on the card ----------
 
-def broken(f, text: str) -> list[str]:
-    """A line as the lines of its card: broken at every //, and where a part does not fit the safe width, at the fewest and most
-    balanced word boundaries, never leaving one word alone when that can be avoided."""
-    if "//" in text:
-        return [line for part in text.split("//") if part.strip() for line in broken(f, part.strip())]
-    words = text.split()
-    n, wide = len(words), functools.cache(lambda i, j: width(f, bare(" ".join(words[i:j]))))
-    if wide(0, n) <= SAFE_W:
-        return [text]
+def broken(text: str) -> list[str]:
+    """A line as the lines of its card: broken at every //, and nowhere else."""
+    return [part.strip() for part in text.split("//") if part.strip()]
 
-    @functools.cache
-    def best(start: int, lines: int, least: int):
-        """The breaks of the words from `start` on, over this many lines: (the widest line, where each ends)."""
-        if not lines:
-            return (0.0, ()) if start == n else None
-        found = None
-        for end in range(start + least, n + 1):
-            if wide(start, end) > SAFE_W:
-                break
-            rest = best(end, lines - 1, least)
-            if rest and (found is None or max(wide(start, end), rest[0]) < found[0]):
-                found = (max(wide(start, end), rest[0]), (end, *rest[1]))
-        return found
-    for lines in range(2, n + 1):
-        for least in (2, 1):
-            if got := best(0, lines, least):
-                return [" ".join(words[a:b]) for a, b in zip((0, *got[1]), got[1])]
-    return [text]
+
+def wide(line: Line) -> list[tuple[str, int]]:
+    """The parts of a line that its size makes wider than the safe area, each with its width."""
+    f = font(line.token)
+    return [(bare(part), w) for part in broken(line.text) if (w := round(width(f, bare(part)))) > PART_W]
 
 
 def draw_line(f, text: str, ink: str, accent: str | None, box) -> Image.Image:
@@ -164,14 +145,25 @@ class Card:
     fails: list[str] = field(default_factory=list)
 
 
-def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
+def laid(line: Line) -> tuple:
+    """A line as it lies on its card: its font, its lines, the box of each at SS times its size, and the step from one to the next."""
     f, (_, _, px, height) = font(line.token), TOKENS[line.token]
-    lines = broken(f, line.text)
+    lines = broken(line.text)
     # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so that each keeps its
     # whole height and all sit on baselines one step apart
     boxes = [f.getbbox(bare(x), anchor="ra", direction="rtl", language="ar") for x in lines]
-    top, bottom, step = min(b[1] for b in boxes), max(b[3] for b in boxes), round(px * height)
-    boxes = [(b[0], top, b[2], bottom) for b in boxes]
+    top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
+    return f, lines, [(b[0], top, b[2], bottom) for b in boxes], round(px * height)
+
+
+def room(line: Line) -> tuple[int, int]:
+    """The width and height that a line's letters take on the frame, with the edge that must stand out around them."""
+    _, _, boxes, step = laid(line)
+    return (round(max(b[2] - b[0] for b in boxes) / SS) + 2 * EDGE, round((boxes[0][3] - boxes[0][1]) / SS) + step * (len(boxes) - 1) + 2 * EDGE)
+
+
+def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
+    f, lines, boxes, step = laid(line)
     drawn = [draw_line(f, x, ink, accent, b) for x, b in zip(lines, boxes)]
     w, h = max(im.width for im in drawn), drawn[0].height + step * (len(drawn) - 1)
 
@@ -227,3 +219,23 @@ def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: 
         if ratio < CONTRAST:
             fails.append(f"{name} {colour} at worst {ratio:.2f}:1, on {hexc(behind)} behind it, under {CONTRAST}:1")
     return fails, lowest, mask.getbbox() or (0, 0, 0, 0)
+
+
+def nearest(card: Image.Image, x: float, y: float, ground: Image.Image, colours) -> tuple[float, float] | None:
+    """The place nearest to x, y where a card stands on a picture in these colours, or None: how many pixels that a colour does not
+    stand out from lie under its letters, at every place of the safe area at once."""
+    import numpy as np
+    size, (w, h) = (ground.height, ground.width), (card.width, card.height)
+    a, b, c, d = card.getchannel("A").getbbox()
+    left, top = np.arange(SAFE[0] - a, SAFE[2] - c + 1), np.arange(SAFE[1] - b, SAFE[3] - d + 1)      # the card's corner
+    if not len(left) or not len(top):
+        return None
+    dull = np.logical_or.reduce([contrasts(ground, colour)[0] < CONTRAST for colour in colours])
+    mask = np.asarray(letters_mask(card, 0, 0))[:h, :w] > 0
+    under = np.fft.irfft2(np.fft.rfft2(dull, size) * np.conj(np.fft.rfft2(mask, size)), size)
+    clear = under[top[:, None], left] < 0.5
+    if not clear.any():
+        return None
+    far = np.where(clear, np.hypot(left + w / 2 - x, (top + h / 2 - y)[:, None]), np.inf)
+    j, i = np.unravel_index(far.argmin(), far.shape)
+    return float(left[i] + w / 2), float(top[j] + h / 2)

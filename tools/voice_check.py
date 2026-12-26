@@ -24,6 +24,7 @@ import argparse
 import csv
 import json
 import re
+import shlex
 from collections import Counter
 from pathlib import Path
 
@@ -38,14 +39,14 @@ COLUMNS = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id
            "end": "end", "النهاية": "end", "to": "end", "text": "text", "النص": "text"}
 
 
-def the_one(folder: Path, kinds: tuple, named: str | None, what: str) -> Path:
+def the_one(folder: Path, kinds: tuple, named: str | None, what: str, command: str) -> Path:
     if named:
         found = [p for p in (folder / named, Path(named).expanduser()) if p.is_file()][:1]
     else:
         found = [p for p in sorted(folder.glob("*")) if p.suffix.lower() in kinds and p.name != "voice-check.txt"]
     if len(found) != 1:
-        raise paths.Fail(f"{folder} holds {'several' if found else 'no'} {what} ({', '.join(p.name for p in found) or ', '.join(kinds)})"
-                         + (": name the one to read" if found else ""))
+        raise paths.Fail(f"{folder} holds {'several' if found else 'no'} {what}s" + ("; the one of this recording:" if found else f" ({', '.join(kinds)})")
+                         + "".join(f"\npython3 tools/voice_check.py {folder.parent}{command} {shlex.quote(p.name)}" for p in found))
     return found[0]
 
 
@@ -151,8 +152,9 @@ def in_order(timed: dict[str, dict], script: Script, fails: list[str]) -> None:
 def check(video: Path, a) -> int:
     folder, fails = video / "voice", []
     script = Script(paths.newest(video / "script", "script"))
-    audio = the_one(folder, AUDIO, a.audio, "audio file")
-    cues = read_cues(the_one(folder, TIMINGS, a.timings, "timing file"))
+    chosen = lambda option, name: f" {option} {shlex.quote(name)}" if name else ""
+    audio = the_one(folder, AUDIO, a.audio, "audio file", chosen("--timings", a.timings) + " --audio")
+    cues = read_cues(the_one(folder, TIMINGS, a.timings, "timing file", chosen("--audio", a.audio) + " --timings"))
     timed = match(cues, script, fails)
     in_order(timed, script, fails)
     length, end = duration(audio), max((c["end"] for c in timed.values()), default=0.0)

@@ -11,6 +11,7 @@
 # and Readex Pro, google/fonts at the pinned commit, checked against pins.env; Pillow, cairosvg and numpy, PyPI, in a venv.
 # Each line says ok or FAILED. Exit 1 when something is missing.
 set -u -o pipefail      # no -e: every part is tried and reported
+unset PYTHONPATH      # pip would take a package it finds there for installed, and leave it out of the venv
 
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 case "$HERE" in

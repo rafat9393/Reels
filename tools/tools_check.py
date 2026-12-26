@@ -18,7 +18,7 @@ from pathlib import Path
 
 from lib import paths
 
-STAGES = {"01": ["python"], "02": ["python", "pillow", "svg", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "fonts", "vectorcraft", "anicraft"],
+STAGES = {"01": ["python", "pillow", "fonts"], "02": ["python", "pillow", "svg", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "fonts", "vectorcraft", "anicraft"],
           "04": ["python", "pillow", "anicraft", "ffmpeg"], "05": ["python", "pillow", "anicraft", "ffmpeg"], "06": ["python", "pillow", "filmcraft", "ffmpeg"]}
 
 

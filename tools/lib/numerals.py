@@ -1,4 +1,4 @@
-"""Numbers that a text writes in Arabic words, as digits: the screen writes them so (rules/ARABIC-TEXT.md)."""
+"""The numbers of a text, in digits or in Arabic words. The screen writes them in digits (rules/ARABIC-TEXT.md)."""
 from __future__ import annotations
 
 import re
@@ -82,3 +82,14 @@ def spoken_numbers(text: str) -> set[str]:
                 found.add(f"{n}.5")
         i = max(after, i + 1)
     return found | {m + ".5" for m in re.findall(r"(\d+)\s*ونصف", western(text))}
+
+
+def digits(text: str) -> set[str]:
+    return {f"{float(n):.12g}" for n in re.findall(r"\d+(?:\.\d+)?", western(text))}
+
+
+def amounts(text: str) -> set[str]:
+    """Every number of a text as it is said: also «ساعتان»، «الضعف»، «ثلاثة أضعاف»، «نصف», and not «واحد», which seldom counts."""
+    said = " ".join(_plain(w) for w in re.split(r"[^\w]+", text) if w)
+    found = digits(text) | spoken_numbers(text) - {"1"} | set(re.findall(r"\b(?:و|ب|ل|ال|بال)*(نصف|ثلث|ربع|ضعف|اضعاف)(?:ي|ين|ان)?\b", said))
+    return found | ({"2"} if re.search(r"\b(?:و|ب|ل|ال|بال)*(?:ساعت|ليلت|دقيقت|ثانيت|سنت|مرت|يوم|اسبوع|شهر|عام|قرن)(?:ين|ان)\b", said) else set())

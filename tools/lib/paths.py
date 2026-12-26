@@ -1,6 +1,7 @@
 """Where everything is: the repository, the installed tools, and a video's folder with its files.
 
-A tool imports this module before any installed package: whichever python3 started it, it goes on in the tools' own Python."""
+A tool imports this module before any installed package: whichever python3 started it, it goes on in the tools' own Python, with the
+packages installed there and no others."""
 from __future__ import annotations
 
 import os
@@ -27,7 +28,8 @@ def root() -> Path:
 def _own_python() -> None:
     venv = root() / "tools" / "venv"
     python = venv / "bin" / "python"
-    if Path(sys.argv[0]).resolve().parent == REPO / "tools" and python.is_file() and Path(sys.prefix).resolve() != venv.resolve():
+    others = os.environ.pop("PYTHONPATH", None)      # packages put before the tools' own
+    if Path(sys.argv[0]).resolve().parent == REPO / "tools" and python.is_file() and (others or Path(sys.prefix).resolve() != venv.resolve()):
         os.execv(python, [str(python), *sys.argv])
 
 

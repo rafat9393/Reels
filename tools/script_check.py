@@ -4,7 +4,8 @@
   python3 tools/script_check.py <video>                # script/script-v<k>.md against source/summary.txt
   python3 tools/script_check.py <video> --scenes       # and script/scenes-v<k>.md, on the voice's times
 
-The report is printed and kept as script/check-v<k>.md, or script/check-scenes-v<k>.md.
+The report is printed and kept as script/check-v<k>.md, or script/check-scenes-v<k>.md. That of the script alone sets each line that says
+a number over the sentence of the summary that says it, to be read together.
 
 A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
@@ -19,10 +20,11 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
               a {keyword} in a line with Latin letters or digits, which cannot be coloured (R4)
   total       the whole script outside 180–210 words (R9)
   length      a line over 12 words (R12)
+  width       a line, or what // makes of it, wider in its size than the safe area (R4)
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
-  reel        no «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
+  reel        no «جولة الأفكار», «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
   staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing; a time
               outside the scene; or a scene over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or
@@ -34,10 +36,10 @@ import argparse
 import json
 import re
 
-from lib import paths, record
+from lib import cards, paths, record
 from lib.frame import FPS, TOKENS
-from lib.numerals import spoken_numbers
-from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, western, words
+from lib.numerals import amounts, digits, spoken_numbers
+from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -84,6 +86,9 @@ class Check:
                 self.fail("marks", f"{lid}: {message}")
         if re.search("[\u0600-\u06ff]", text) and re.search("[,;?]", text):
             self.fail("marks", f"{lid}: Latin , ; ? in an Arabic line; use ، ؛ ؟")
+        if line.token in TOKENS:
+            for part, w in cards.wide(line):
+                self.fail("width", f"{lid}: «{part}» is {w} px wide in {line.token}, of {cards.PART_W} at most: break it with // where the phrase ends, or give it another size")
         if (n := count_words(raw)) > LINE_WORDS:
             self.fail("length", f"{lid}: {n} words, a line has {LINE_WORDS} at most: split it into lines that each stand alone")
 
@@ -94,19 +99,29 @@ class Check:
                 text = re.sub(r"\s+".join(map(re.escape, name.split())), " ", text)
             return words(text)
         runs = lambda ws: [tuple(ws[i:i + RUN]) for i in range(len(ws) - RUN + 1)]
-        numbers = lambda text: re.findall(r"\d+(?:\.\d+)?", western(text))
-        same = lambda n: f"{float(n):.12g}"
         copied = set(runs(unnamed(summary)))
-        known = {same(n) for n in numbers(summary)} | spoken_numbers(summary)
+        known = digits(summary) | spoken_numbers(summary)
         for line in script.rows:
             if not line.whole:
                 continue
-            for n in numbers(shown(line.text)):
-                if same(n) not in known:
-                    self.fail("number", f"{line.id}: {n} is not in the summary; every number comes from it alone")
+            for n in sorted(digits(shown(line.text)) - known):
+                self.fail("number", f"{line.id}: {n} is not in the summary; every number comes from it alone")
             if line.type != "اقتباس":
                 for run in sorted({" ".join(r) for r in runs(unnamed(shown(line.text))) if r in copied}):
                     self.fail("copy", f"{line.id}: «{run}» is in the summary: rewrite it, or mark the line اقتباس if it is a quotation")
+
+    def sources(self, script: Script, summary: str) -> None:
+        """Every line that says a number, over the sentences of the summary that say it: for each number, the one that shares most of the
+        line's words."""
+        said = [(x.strip(), amounts(x), set(words(x))) for x in re.split(r"(?<=[.!؟?])\s+|\n+", summary) if x.strip()]
+        self.report.append("\nthe lines with a number, each over what the summary says of it:")
+        for line in script.rows:
+            ours, best = set(words(shown(line.text))), {}
+            for n in amounts(shown(line.text)):
+                if holds := [s for s in said if n in s[1]]:
+                    best[max(holds, key=lambda s: len(s[2] & ours))[0]] = None
+            if best:
+                self.report += [f"{line.id} {shown(line.text)}", *(f"    ← {s}" for s in sorted(best, key=summary.index))]
 
     def script(self, script: Script, summary: str) -> None:
         if not script.found:
@@ -221,6 +236,8 @@ def check(video, with_scenes: bool) -> int:
         raise paths.Fail(f"no {summary}: the text the script is made from")
     checked = [script.path.name]
     found.script(script, summary.read_text(encoding="utf-8"))
+    if not with_scenes:
+        found.sources(script, summary.read_text(encoding="utf-8"))
     out = video / "script" / f"check-v{paths.version(script.path)}.md"
     if with_scenes:
         scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)

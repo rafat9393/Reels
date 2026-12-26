@@ -2,7 +2,7 @@
 
 learned.md   every command a Craft program refused and what worked in its place: a tool adds a row when a command is refused,
              and fills its "ما نجح" when the same command next passes. The executor adds what it found by itself. It is read
-             before any work in a Craft program (WORKFLOW.md §3), so a command refused once is not tried again. It is there
+             before any work in a Craft program (WORKFLOW.md §7), so a command refused once is not tried again. It is there
              from the first run: an empty table says that nothing was refused.
 time.log     one line for every run of a tool on the video's files: when it started, how long it took and how it ended. The
              gaps between the lines are the executor's own time."""

@@ -12,7 +12,7 @@ DRAWING = re.compile(r"N\d{2,3}")
 PLACED = re.compile(rf"\b{DRAWING.pattern}(?:\.[\w-]+)?")      # a drawing or a part of one: N03, N03.arm
 TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
-REEL_FIELDS = ("الهوية", "النمط المختار")
+REEL_FIELDS = ("جولة الأفكار", "الهوية", "النمط المختار")
 MODEL = "المشهد النموذج"
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
 

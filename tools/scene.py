@@ -176,7 +176,7 @@ def build_one(sc, plan, looks: list[int]) -> tuple[bool, bool]:
     shutil.rmtree(tmp)
     laps.append(time.time())
     took = ", ".join(f"{name} {b - a:.1f} s" for name, a, b in zip(("build", "frames", "checks"), laps, laps[1:]))
-    report = [f"{'FAIL' if fails else 'ok'} {sc.sid}: {sc.frames} frames, {len(plan.elements)} elements, {len(plan.texts)} texts, {steps} steps", *b.notes, *lines,
+    report = [f"{'FAIL' if fails else 'ok'} {sc.sid}: {sc.frames} frames, {len(plan.elements)} elements, {len(plan.texts)} texts, {steps} steps", *lines,
               *(f"FAIL {f}" for f in fails), f"moments: {', '.join(f'{f / FPS:.2f}' for f in plan.moments())}", f"took: {took}"]
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
