@@ -4,7 +4,8 @@
   python3 tools/script_check.py <video>                # script/script-v<k>.md against source/summary.txt
   python3 tools/script_check.py <video> --scenes       # and script/scenes-v<k>.md, on the voice's times
 
-The report is printed and kept as script/check-v<k>.md, or script/check-scenes-v<k>.md.
+The report is printed and kept as script/check-v<k>.md, or script/check-scenes-v<k>.md. That of the script alone sets each line that says
+a number over the sentence of the summary that says it, to be read together.
 
 A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
@@ -36,8 +37,8 @@ import re
 
 from lib import paths, record
 from lib.frame import FPS, TOKENS
-from lib.numerals import spoken_numbers
-from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, western, words
+from lib.numerals import amounts, digits, spoken_numbers
+from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -94,19 +95,29 @@ class Check:
                 text = re.sub(r"\s+".join(map(re.escape, name.split())), " ", text)
             return words(text)
         runs = lambda ws: [tuple(ws[i:i + RUN]) for i in range(len(ws) - RUN + 1)]
-        numbers = lambda text: re.findall(r"\d+(?:\.\d+)?", western(text))
-        same = lambda n: f"{float(n):.12g}"
         copied = set(runs(unnamed(summary)))
-        known = {same(n) for n in numbers(summary)} | spoken_numbers(summary)
+        known = digits(summary) | spoken_numbers(summary)
         for line in script.rows:
             if not line.whole:
                 continue
-            for n in numbers(shown(line.text)):
-                if same(n) not in known:
-                    self.fail("number", f"{line.id}: {n} is not in the summary; every number comes from it alone")
+            for n in sorted(digits(shown(line.text)) - known):
+                self.fail("number", f"{line.id}: {n} is not in the summary; every number comes from it alone")
             if line.type != "اقتباس":
                 for run in sorted({" ".join(r) for r in runs(unnamed(shown(line.text))) if r in copied}):
                     self.fail("copy", f"{line.id}: «{run}» is in the summary: rewrite it, or mark the line اقتباس if it is a quotation")
+
+    def sources(self, script: Script, summary: str) -> None:
+        """Every line that says a number, over the sentences of the summary that say it: for each number, the one that shares most of the
+        line's words."""
+        said = [(x.strip(), amounts(x), set(words(x))) for x in re.split(r"(?<=[.!؟?])\s+|\n+", summary) if x.strip()]
+        self.report.append("\nthe lines with a number, each over what the summary says of it:")
+        for line in script.rows:
+            ours, best = set(words(shown(line.text))), {}
+            for n in amounts(shown(line.text)):
+                if holds := [s for s in said if n in s[1]]:
+                    best[max(holds, key=lambda s: len(s[2] & ours))[0]] = None
+            if best:
+                self.report += [f"{line.id} {shown(line.text)}", *(f"    ← {s}" for s in sorted(best, key=summary.index))]
 
     def script(self, script: Script, summary: str) -> None:
         if not script.found:
@@ -221,6 +232,8 @@ def check(video, with_scenes: bool) -> int:
         raise paths.Fail(f"no {summary}: the text the script is made from")
     checked = [script.path.name]
     found.script(script, summary.read_text(encoding="utf-8"))
+    if not with_scenes:
+        found.sources(script, summary.read_text(encoding="utf-8"))
     out = video / "script" / f"check-v{paths.version(script.path)}.md"
     if with_scenes:
         scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)

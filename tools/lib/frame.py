@@ -10,6 +10,7 @@ TYPED_S = 0.8                  # a line is typed in this time at most, one frame
 # token -> (font family, weight, px at 1080×1920, line height)
 TOKENS = {"t-display": ("Cairo", 900, 96, 1.30), "t-quote": ("Cairo", 700, 72, 1.35), "t-body": ("Readex Pro", 500, 62, 1.40),
           "t-label": ("Readex Pro", 600, 50, 1.40), "t-min": ("Readex Pro", 500, 42, 1.40)}
+EDGE = 6                       # px around the letters that must stand out too
 STROKE_BLUR = 1.5              # px at 1080×1920: the thinnest stroke of the smallest text size is about 4–5 px
 
 
@@ -31,33 +32,39 @@ def unsafe(left: float, top: float, right: float, bottom: float) -> str:
 
 
 def letters_mask(card, x0: int, y0: int):
-    """Where a text card's letters sit on the frame, widened by 6 px for the edge that must stand out too."""
+    """Where a text card's letters sit on the frame, with their EDGE."""
     from PIL import Image, ImageFilter
     mask = Image.new("L", (W, H), 0)
-    mask.paste(card.getchannel("A").point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(13)), (x0, y0))
+    mask.paste(card.getchannel("A").point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(2 * EDGE + 1)), (x0, y0))
     return mask
 
 
-def worst(im, colour: str, mask) -> tuple[float, tuple]:
-    """Lowest contrast of a colour against the image under the mask (the image's size, 255 where letters sit), and the
-    background colour where it happens. It is measured at the size of the thinnest text stroke (STROKE_BLUR), so a detail
-    as wide as a stroke counts and grain does not."""
+def contrasts(im, colour: str) -> tuple:
+    """A colour's contrast against every pixel of a picture, and those pixels, measured at the size of the thinnest text stroke
+    (STROKE_BLUR), so a detail as wide as a stroke counts and grain does not."""
     import numpy as np
     from PIL import ImageFilter
-    box = mask.getbbox()
-    if not box:
-        return 99.0, (0, 0, 0)
-    box = max(0, box[0] - 8), max(0, box[1] - 8), min(im.width, box[2] + 8), min(im.height, box[3] + 8)      # past the blur's reach
-    blurred = im.crop(box).convert("RGB").filter(ImageFilter.GaussianBlur(STROKE_BLUR))
-    behind = np.asarray(blurred, np.float64)[np.asarray(mask.crop(box).convert("L")) > 127]
-    if not len(behind):
-        return 99.0, (0, 0, 0)
 
     def light(c):
         c = np.asarray(c, np.float64) / 255
         return np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ np.array([0.2126, 0.7152, 0.0722])
+    behind = np.asarray(im.convert("RGB").filter(ImageFilter.GaussianBlur(STROKE_BLUR)), np.float64)
     back, ink = light(behind), light(rgb(colour))
-    ratio = (np.maximum(back, ink) + 0.05) / (np.minimum(back, ink) + 0.05)
+    return (np.maximum(back, ink) + 0.05) / (np.minimum(back, ink) + 0.05), behind
+
+
+def worst(im, colour: str, mask) -> tuple[float, tuple]:
+    """Lowest contrast of a colour against the image under the mask (the image's size, 255 where letters sit), and the
+    background colour where it happens."""
+    import numpy as np
+    box = mask.getbbox()
+    if not box:
+        return 99.0, (0, 0, 0)
+    box = max(0, box[0] - 8), max(0, box[1] - 8), min(im.width, box[2] + 8), min(im.height, box[3] + 8)      # past the blur's reach
+    under = np.asarray(mask.crop(box).convert("L")) > 127
+    ratio, behind = (v[under] for v in contrasts(im.crop(box), colour))
+    if not len(ratio):
+        return 99.0, (0, 0, 0)
     i = int(np.argmin(ratio))
     return float(ratio[i]), tuple(int(round(v)) for v in behind[i])
 

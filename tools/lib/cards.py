@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
-from lib.frame import CONTRAST, FPS, SAFE, TOKENS, TYPED_S, hexc, letters_mask, unsafe, worst
+from lib.frame import CONTRAST, EDGE, FPS, SAFE, TOKENS, TYPED_S, contrasts, hexc, letters_mask, unsafe, worst
 from lib.paths import Fail, pins, root
 from lib.script import Line
 
@@ -164,14 +164,25 @@ class Card:
     fails: list[str] = field(default_factory=list)
 
 
-def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
+def laid(line: Line) -> tuple:
+    """A line as it lies on its card: its font, its lines, the box of each at SS times its size, and the step from one to the next."""
     f, (_, _, px, height) = font(line.token), TOKENS[line.token]
     lines = broken(f, line.text)
     # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so that each keeps its
     # whole height and all sit on baselines one step apart
     boxes = [f.getbbox(bare(x), anchor="ra", direction="rtl", language="ar") for x in lines]
-    top, bottom, step = min(b[1] for b in boxes), max(b[3] for b in boxes), round(px * height)
-    boxes = [(b[0], top, b[2], bottom) for b in boxes]
+    top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
+    return f, lines, [(b[0], top, b[2], bottom) for b in boxes], round(px * height)
+
+
+def room(line: Line) -> tuple[int, int]:
+    """The width and height that a line's letters take on the frame, with the edge that must stand out around them."""
+    _, _, boxes, step = laid(line)
+    return (round(max(b[2] - b[0] for b in boxes) / SS) + 2 * EDGE, round((boxes[0][3] - boxes[0][1]) / SS) + step * (len(boxes) - 1) + 2 * EDGE)
+
+
+def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
+    f, lines, boxes, step = laid(line)
     drawn = [draw_line(f, x, ink, accent, b) for x, b in zip(lines, boxes)]
     w, h = max(im.width for im in drawn), drawn[0].height + step * (len(drawn) - 1)
 
@@ -227,3 +238,23 @@ def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: 
         if ratio < CONTRAST:
             fails.append(f"{name} {colour} at worst {ratio:.2f}:1, on {hexc(behind)} behind it, under {CONTRAST}:1")
     return fails, lowest, mask.getbbox() or (0, 0, 0, 0)
+
+
+def nearest(card: Image.Image, x: float, y: float, ground: Image.Image, colours) -> tuple[float, float] | None:
+    """The place nearest to x, y where a card stands on a picture in these colours, or None: how many pixels that a colour does not
+    stand out from lie under its letters, at every place of the safe area at once."""
+    import numpy as np
+    size, (w, h) = (ground.height, ground.width), (card.width, card.height)
+    a, b, c, d = card.getchannel("A").getbbox()
+    left, top = np.arange(SAFE[0] - a, SAFE[2] - c + 1), np.arange(SAFE[1] - b, SAFE[3] - d + 1)      # the card's corner
+    if not len(left) or not len(top):
+        return None
+    dull = np.logical_or.reduce([contrasts(ground, colour)[0] < CONTRAST for colour in colours])
+    mask = np.asarray(letters_mask(card, 0, 0))[:h, :w] > 0
+    under = np.fft.irfft2(np.fft.rfft2(dull, size) * np.conj(np.fft.rfft2(mask, size)), size)
+    clear = under[top[:, None], left] < 0.5
+    if not clear.any():
+        return None
+    far = np.where(clear, np.hypot(left + w / 2 - x, (top + h / 2 - y)[:, None]), np.inf)
+    j, i = np.unravel_index(far.argmin(), far.shape)
+    return float(left[i] + w / 2), float(top[j] + h / 2)

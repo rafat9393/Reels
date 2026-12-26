@@ -18,9 +18,9 @@ Writes <line>.png, <line>.type/01.png, 02.png… (the line as it is typed, the l
 sheet.png (sheet-p2.png…): every scene with its lines in their places, on a frame each where they would cover one another. A scene
 stands as its drawing shows it, and as its image does until the image is drawn. vectors.py board makes them all again on the drawings.
 
-FAIL (exit 1): ink or accent under 4.5:1 on what is right behind the letters; letters outside the safe area; a line in two scenes, in
-none, or not in the script; over 24 typing steps; a seam at a letter join; letters cut at the card's edge; a font that is not the
-pinned one.
+FAIL (exit 1): ink or accent under 4.5:1 on what is right behind the letters, or letters outside the safe area, each with the nearest
+place where the line stands in its colours, or that the picture has none; a line in two scenes, in none, or not in the script; over 24
+typing steps; a seam at a letter join; letters cut at the card's edge; a font that is not the pinned one.
 """
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lib import paths, record
+from lib.frame import EDGE
 
 LOOK = {"ink", "accent", "type", "align"}      # given for a scene, or for one line of it
 SCENE, LINE = {"drawing", "lines"}, {"x", "y"}
@@ -78,6 +79,17 @@ def ground(video: Path, drawing: str, sid: str) -> tuple:
     return guides.fitted(image).convert("RGBA"), f"{image.stem}'s image"
 
 
+def place_for(card, say: dict, plain, colours: list[str]) -> str:
+    """Where a line that does not stand would, for the executor to choose from."""
+    from lib import cards
+    near = lambda colours: cards.nearest(card, say["x"], say["y"], plain, colours)
+    if at := near(colours):
+        return f"in these colours it stands at x {at[0]:g}, y {at[1]:g}, the nearest place"
+    a, b, c, d = card.getchannel("A").getbbox()
+    others = " and ".join(f"{colour} at x {at[0]:g}, y {at[1]:g}" for colour in ("#FFFFFF", "#000000") if (at := near([colour])))
+    return (f"no place on it holds its {c - a + 2 * EDGE}×{d - b + 2 * EDGE} in these colours, " + (f"but {others} would" if others else "nor in white or black"))
+
+
 def scene_cards(video: Path, sid: str, scene: dict, script, out: Path, fails: list[str]) -> tuple[list[dict], list[Shown]]:
     """The cards of one scene, and its frames with them in their places."""
     from lib import cards
@@ -94,6 +106,8 @@ def scene_cards(video: Path, sid: str, scene: dict, script, out: Path, fails: li
             continue
         card = cards.make(line, say["ink"], say.get("accent"), say.get("align", "center"), say.get("type", "word"))
         more, lowest, box = cards.stands(card.image, say["x"], say["y"], plain, {k: say[k] for k in used})
+        if more:
+            more[-1] += f"; {place_for(card.image, say, plain, [say[k] for k in used])}"
         fails += [f"{lid} on {on}: {w}" for w in card.fails + more]
         card.image.save(out / card.kept["file"])
         steps = out / card.kept["type"]["dir"]
@@ -138,10 +152,7 @@ def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown]
     book.write_text(json.dumps({"script": script.path.name, "cards": kept}, ensure_ascii=False, indent=2), encoding="utf-8")
     if not only and (waiting := [lid for lid in script.order if not any(lid in scene["lines"] for scene in spec.values())]):
         fails.append(f"{', '.join(waiting)}: in no scene of {file.name}")
-    report = [f"cards: {len(kept)} of {len(script.order)} in {out}", *(f"FAIL {f}" for f in fails)]
-    if fails:
-        report.append("a line that does not stand takes another place or colour")
-    return report, fails, shown, out
+    return [f"cards: {len(kept)} of {len(script.order)} in {out}", *(f"FAIL {f}" for f in fails)], fails, shown, out
 
 
 ASKED = "هل يزاحم سطر بؤرة المشهد؟ وهل كسر السطر عند حد العبارة؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
