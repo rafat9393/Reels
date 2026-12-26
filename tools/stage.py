@@ -8,8 +8,8 @@
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
 
 An opening holds, every time, all that a stage goes on from: its card and what the card reads, the state, learned.md in a Craft stage, whether the stage's
-tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far; and WORKFLOW.md
-before it all with --workflow, as tools/start.sh opens it. It is kept as open.md in the video's folder.
+tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far; and before it all what
+WORKFLOW.md says of every stage, or the whole of it with --workflow, as tools/start.sh opens it. It is kept as open.md in the video's folder.
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
   04, 05   a scene that is not built as it is written now, or that is not exported; no scenes/model.md; no preview of these frames
@@ -183,9 +183,17 @@ def the_text(video: Path) -> str:
 
 
 def the_voice(video: Path) -> str:
-    """The script's plan, and its lines on the voice's times once Rafat's two files are in voice/."""
+    """The script's plan, its lines on the voice's times once Rafat's two files are in voice/, and the room their letters take."""
     plan = re.search(r"^## 2\..*?(?=^## )", paths.newest(video / "script", "script").read_text(encoding="utf-8"), flags=re.M | re.S)
-    return f"{plan.group().strip() if plan else ''}\n\n{lines_on(video)}"
+    return f"{plan.group().strip() if plan else ''}\n\n{lines_on(video)}\n\n{heard(lambda: print(rooms(video)))[1]}"
+
+
+def rooms(video: Path) -> str:
+    """The room that the letters of every line take on the frame."""
+    from lib import cards
+    from lib.script import Script
+    sizes = ((line, cards.room(line)) for line in Script(paths.newest(video / "script", "script")).lines.values())
+    return "مساحة حروف كل سطر على الإطار بالبكسل، عرض×ارتفاع: " + "، ".join(f"{line.id} {w}×{h}" for line, (w, h) in sizes)
 
 
 def lines_on(video: Path) -> str:
@@ -268,8 +276,8 @@ def opening(video: Path, state: State, workflow: bool = False) -> int:
     import tools_check
     now_at = state.stage
     ok, tools = heard(tools_check.check, now_at)
-    parts = [(p, document(p)) for p in (*(["WORKFLOW.md"] if workflow else []), str(card(now_at).relative_to(paths.REPO)))]
-    parts += [(f"{p} {said}".strip(), document(p, said)) for p, said in reads(now_at)]
+    given = [("WORKFLOW.md", "" if workflow else "§3 §4 §7" if now_at in CRAFT else "§3 §4"), (str(card(now_at).relative_to(paths.REPO)), ""), *reads(now_at)]
+    parts = [(f"{p} {said}".strip(), document(p, said)) for p, said in given]
     parts.append(("00-state.md", state.text.partition("\n## السجل")[0].strip()))
     if now_at in CRAFT:
         parts.append(("learned.md", refused(video, now_at)))
@@ -340,7 +348,7 @@ def block(video: Path, state: State) -> str:
     at = state.stage
     after = title(STAGES[STAGES.index(at) + 1]) if at != STAGES[-1] else "اكتمل الريل"
     return (f"{VOICE if at == '01' else ''}— انتهت المرحلة {at}: {title(at)}، الإصدار {state.version}.\n"
-            f"محفوظ في: REELS-videos/{video.name}/، ونسخة العمل في: {video}\n"
+            f"مكانه في Drive: REELS-videos/{video.name}/، ونسخة العمل في: {video}\n"
             f"هذه بوابة اعتماد: «التالي» يعني اعتماد {gates(state.text)[int(at) - 1]}.\n\n"
             f"ردّ بكلمة واحدة:\n• تعديل — واكتب ملاحظاتك بعدها في الرسالة نفسها\n• التالي — {after}")
 
@@ -380,7 +388,7 @@ def open_(video: Path, a) -> int:
         given = state.version if a.stage == state.stage else state.approved(a.stage)      # the last version of it that Rafat saw
         state.begin(a.stage, given + 1, "changes_requested" if given else "in_progress", "أُعيدت" if given else "فُتحت")
     elif status == "delivered":
-        print("\n\n".join([*([document("WORKFLOW.md")] if a.workflow else []), f"stage {state.stage} was handed over, and waits for Rafat's reply", block(video, state)]))
+        print("\n\n".join([document("WORKFLOW.md", "" if a.workflow else "§4"), f"stage {state.stage} was handed over, and waits for Rafat's reply", block(video, state)]))
         return 0
     elif status == "approved":
         return next_(video, a)
