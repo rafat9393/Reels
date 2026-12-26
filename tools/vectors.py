@@ -9,14 +9,7 @@ The script is vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"
 what a step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. draw exports each drawing, checks and splits
 its moving parts (part-<name>, pivot-<name>), and draws it in AniCraft too. One that passes is vectors/N01/drawing.svg, which the
 scenes are made on; what stops one drawing does not stop the others.
-  {"part": "inner", "shapes": [6, 9]}   a line for each part, from back to front: its layer part-inner, which later steps call "@inner",
-        with these shapes of the image (tools/images.py shapes), their outlines and colours as in the image. A shape goes on under
-        what stands in front of it, and one that no part takes goes to what is around it. The line may also hold:
-    "in": "outer"              the part before it that it follows
-    "pivot": [600, 760]        the joint it turns about
-    "inside": {"6": "M… Z"}    of shape 6 only what this outline holds; the rest is for the part that names it without one
-    "behind": {"6": "M… Z"}    shape 6 as it goes on where what is in front hides it, and ends
-    "fill": {"6": {…}}         another fill, as paint.setFill takes it
+  {"part": "inner", "shapes": [6, 9]}   a line for each part, from back to front: skills/vectorcraft-drawing/SKILL.md §1
   Pictures as exported, in the drawing's folder: look.png (the image, the drawing, pink where it is not as the image, and the two at
   arm's length; under them the image and the drawing where they differ most, larger); rig/rig-sheet.png, the drawing without each
   part, and the part turned about its pivot, or in its colours on the drawing in grey where it has none, pink where nothing is drawn;

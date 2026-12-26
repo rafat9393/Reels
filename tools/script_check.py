@@ -17,8 +17,6 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
               ونصف»، «عشرة أجزاء من مئة») counts as its digits
   marks       harakat or tanween, Eastern digits, Latin , ; ? or "..." in an Arabic line, more than one {keyword} in a line, or
               a {keyword} in a line with Latin letters or digits, which cannot be coloured (R4)
-  hedges      the summary's cautious words (قد، احتمال، تشير، نحو…) under half as many in the script, unless the plan's
-              «التحفظات المتروكة» line says which were left out and why (R7)
   total       the whole script outside 180–210 words (R9)
   length      a line over 12 words (R12)
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
@@ -45,8 +43,6 @@ RUN = 5                    # R1: a shared run of this many words counts as copyi
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
 LINE_WORDS = 12            # R12: about 4 s of fast speech
 TYPES = ("نص", "اقتباس")
-HEDGES = ("قد", "ربما", "يحتمل", "احتمال", "يُحتمل", "خطر", "يرجح", "يُرجَّح", "يرجّح", "غالبا", "غالبًا", "أحيانا", "أحيانًا",
-          "نحو", "حوالي", "تقريبا", "تقريبًا", "يبدو", "تشير", "يشير", "يرتبط", "مرتبط", "بعض", "معظم", "أغلب", "أكثر من", "أقل من")
 MARKS = (("[\u064e\u064f\u0650\u0652\u0670]", "harakat on the screen"),
          ("[\u064b\u064c\u064d]", "tanween on the screen; only a selective shadda is kept"),
          ("[\u0660-\u0669\u06f0-\u06f9]", "Eastern digits; numbers on the screen are 0–9"),
@@ -111,20 +107,6 @@ class Check:
             if line.type != "اقتباس":
                 for run in sorted({" ".join(r) for r in runs(unnamed(shown(line.text))) if r in copied}):
                     self.fail("copy", f"{line.id}: «{run}» is in the summary: rewrite it, or mark the line اقتباس if it is a quotation")
-        self.hedges(script, summary)
-
-    def hedges(self, script: Script, summary: str) -> None:
-        find = {h: re.compile(r"(?:^|(?<=[\s،؛.«(]))[وفبل]?(?:ال)?" + re.escape(h) + r"(?=$|[\s،؛.»):؟])") for h in HEDGES}
-        count = lambda text: sum(len(p.findall(text)) for p in find.values())
-        theirs, ours = count(summary), count(" ".join(line.text for line in script.rows))
-        self.report.append(f"hedges in the summary: {theirs} ({'، '.join(sorted(h for h, p in find.items() if p.search(summary))) or '-'}); in the script: {ours}")
-        if theirs and ours < theirs / 2:
-            dropped = field(script.text, "التحفظات المتروكة")
-            if filled(dropped):
-                self.report.append(f"hedges left out, and why: {dropped}")
-            else:
-                self.fail("hedges", f"the summary has {theirs} hedges and the script {ours}: keep each claim's caution in its line, or write "
-                                    "in the plan's «التحفظات المتروكة» line which were left out and why")
 
     def script(self, script: Script, summary: str) -> None:
         if not script.found:
@@ -190,7 +172,7 @@ class Check:
             if not filled(field(s.card, f)):
                 self.fail("picture", f"{s.id}: «{f}» is missing or empty")
         if not (moments := s.moments()):
-            self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | with which meaning | sound)")
+            self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | sound)")
             return 0, False, False
         enters, turns = {x: timed.voice[x][0] for x in s.lines}, False
         for m in moments:

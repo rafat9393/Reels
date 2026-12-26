@@ -55,7 +55,8 @@ scene-run.json (every step and its answer), end.json (how the scene ends, for th
 scene before, then this scene's moments), renders/ (the same moments, each at full size) and qa/report.txt. FAIL (exit 1):
 - text outside the safe area, or gone before its line is spoken;
 - ink or accent under 4.5:1 on what is really behind the card at any moment of the scene;
-- over 3 s with no visual event (static), or a scene that ends as it stood a quarter in (no-change);
+- over 3 s in which nothing enters, leaves or turns, and neither the light nor the camera changes (static), or a scene that ends as it
+  stood a quarter in (no-change);
 - a frame AniCraft drew in part (left_out), or a frame count that is not the voice's.
 export draws the scenes that changed since their frames, and FAILs on one that did not pass, or whose script, drawings, texts, or the
 end it continues changed since it was built.

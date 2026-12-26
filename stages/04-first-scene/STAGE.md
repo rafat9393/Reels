@@ -2,7 +2,7 @@
 
 مشهد واحد يُحرَّك كاملًا قبل البقية: المشهد الذي صُنعت منه الأنماط الأربعة.
 
-- **اقرأ:** `skills/anicraft-animation/SKILL.md`، وصيغة السكربت في `tools/scene.py`، و`rules/DESIGN.md` §2 و§3 و§4 و§5.
+- **اقرأ:** `skills/anicraft-animation/SKILL.md`، وصيغة السكربت في `tools/scene.py`، و`rules/DESIGN.md` §2 و§3 و§4.
 - **الخطة والجولات:** الخطة بطاقة المشهد نفسها، والجولات في `scenes/rounds.md`، وثلاث على الأقل.
 - **يكتمل حين** لا تبقى لحظة لم يُنظر إليها بالمقاس الكامل، ثم يُصدَّر بـ`scene.py export`؛ ويُكتب `scenes/model.md`: ما ثبت من هذا المشهد في الحركة والإيقاع والكاميرا، بأسطر تكفي من لم ير بناءه.
 - **الملفات:** في `scenes/S<nn>/`: `scene.jsonl`، و`scene.anicraft`، و`qa/`.

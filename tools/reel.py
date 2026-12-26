@@ -7,12 +7,7 @@
 It lays what voice/timings.json already settles: a 1080×1920 sequence at 30 fps with every scene's frames on V1 at its own time, and
 the voice on A1 from 0, whole; and from A3 on every sound of edit/sfx, whose name is its scene and its second in it: S02-1.6.wav.
 Then it runs edit/reel.jsonl, the executor's: music on A2, levels, transitions, grain, and any sound that has no such name. One
-FilmCraft command a line (python3 tools/commands.py filmcraft <word>; # starts a comment):
-
-  {"id": "file.import", "params": {"paths": ["edit/music/bed.wav"]}, "as": "bed"}
-  {"id": "timeline.place", "params": {"item": "@bed", "track": "A2", "frame": 0, "duration": {"frame": 2590}}, "as": "music"}
-  {"id": "effects.setParam", "params": {"clip": "@scenes", "effect": "noise", "param": "amount", "value": 3}}
-
+FilmCraft command a line, as in skills/filmcraft-assembly/SKILL.md §2 (python3 tools/commands.py filmcraft <word>; # starts a comment).
 "as" names what a line makes (a list of names for an import of several files), and "@name" is its id in any later line. "@S01" is the
 clip of a scene, "@scenes" all of them, "@voice" the voice's, "@S02-1.6" a sound's and "@sounds" all of theirs; a line whose "clip" is
 several runs once for each. A file's path is absolute, or starts from the video's folder.
