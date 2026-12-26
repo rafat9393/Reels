@@ -1,6 +1,6 @@
 # المرحلة 05: بقية المشاهد في AniCraft
 
-- **اقرأ:** `skills/anicraft-animation/SKILL.md`، وصيغة السكربت في `tools/scene.py`، و`rules/DESIGN.md`.
+- **اقرأ:** `skills/anicraft-animation/SKILL.md`، وصيغة السكربت في `tools/scene.py`، و`rules/DESIGN.md` §2 و§3 و§4 و§5.
 - **الخطة والجولات:** خطة كل مشهد بطاقته نفسها، والجولات في `scenes/rounds.md`، بترتيب الريل؛ ثم جولة على لوحات لحظات الريل كله متتالية.
 - **يكتمل حين** لا تبقى لحظة في مشهد لم يُنظر إليها بالمقاس الكامل، ثم يُصدَّر الريل كله بـ`scene.py export --version <k>`.
 - **الملفات:** لكل مشهد كالمرحلة 04، وللريل `renders/preview-v<k>.mp4`.

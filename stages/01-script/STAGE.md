@@ -1,6 +1,6 @@
 # المرحلة 01: الاسكربت
 
-- **اقرأ:** `skills/script-writing/SKILL.md`، و`rules/ARABIC-TEXT.md`، والقالب `stages/01-script/script-template.md`.
+- **اقرأ:** `skills/script-writing/SKILL.md`، و`rules/ARABIC-TEXT.md` §1 و§2، والقالب `stages/01-script/script-template.md`.
 - **الخطة والجولات:** في الاسكربت نفسه، بأقسام القالب.
 - **يكتمل حين** لا تبقى في جدول الفحص خانة فاشلة.
 - **الملفات:** `script/script-v<k>.md`.

@@ -206,6 +206,10 @@ def due(whole: Path) -> dict[str, bool]:
     return {p.stem: min(when(p.with_suffix(".svg")), when(whole / p.stem / "drawing.svg")) < when(p) for p in scripts}
 
 
+ASKED = {"look": "أين الرسم أضعف من صورته؟ شيء ناقص، أو شيئان التصقا، أو خط شارد أو منقطع. ومن بعيد: هل تسبق العين إلى ما تسبق إليه في الصورة؟ وهل من خط قوي تحت مكان النص؟",
+        "parts": "بلا كل جزء: هل بقي مكانه شيء منه؟ وهل يقف خلفه شيء مفهوم بقدر ما ستكشفه حركته؟ والجزء وحده: هل فيه كل ما هو منه، ولا شيء من غيره؟"}
+
+
 def draw(video: Path, a) -> int:
     whole = video / "vectors"
     scripts = due(whole)
@@ -217,7 +221,7 @@ def draw(video: Path, a) -> int:
     import numpy as np
     from PIL import Image
     from lib import guides, sheets
-    failed = 0
+    failed, opened = 0, set()
     for name in asked:
         frames, parts, folder, passed = {}, [], whole / name, True
         try:
@@ -242,6 +246,9 @@ def draw(video: Path, a) -> int:
             np.savez_compressed(kept, **now)
         if seen:
             sheets.together(f"{name} beside its image, and its parts", seen)
+            opened |= {f.stem.partition("-")[0] for f in seen}
+    if opened:
+        print("\n".join([*(f"{of}.png: {said}" for of, said in ASKED.items() if of in opened), "ويُصلح أولًا ما يضعف الفكرة."]))
     return failed
 
 
@@ -273,7 +280,7 @@ def board(video: Path, a) -> int:
             if not text:
                 frame(svg.frame(whole / name / "drawing.svg", view), name + (f"  {view['scene']}" if view else ""))
     print("\n".join([*report, *(f"FAIL {f}" for f in more), f"Result: {'FAIL' if fails or more else 'PASS'} ({len(fails) + len(more)} fail)"]))
-    sheets.together(f"{len(drawn)} drawings with their text", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=6, per=12))
+    sheets.together(f"{len(drawn)} drawings with their text", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=6, per=12), text_cards.ASKED)
     return 1 if fails or more else 0
 
 

@@ -31,7 +31,7 @@ from pathlib import Path
 from lib import paths, record
 
 STAGES = ("01", "02", "03", "04", "05", "06")
-CRAFT = STAGES[2:]
+CRAFT = {"03": "VectorCraft", "04": "AniCraft", "05": "AniCraft", "06": "FilmCraft"}
 TEMPLATE = paths.REPO / "stages" / "01-script" / "state-template.md"
 END = "— آخر الفتح —"
 AMMAN = timezone(timedelta(hours=3))
@@ -139,16 +139,25 @@ def point(stage: str, label: str) -> str:
     return " ".join(m.group(1).split()) if m else ""
 
 
-def reads(stage: str) -> list[str]:
-    return [p for p in re.findall(r"`([^`]+)`", point(stage, "اقرأ")) if (paths.REPO / p).is_file()]
+def reads(stage: str) -> list[tuple[str, str]]:
+    """The files that the card names, each with the sections of it that it names, as «§1 §2», or none for the whole."""
+    return [(p, " ".join(re.findall(r"§\d", said))) for p, said in re.findall(r"`([^`]+)`((?:[ و،]*§\d)*)", point(stage, "اقرأ")) if (paths.REPO / p).is_file()]
 
 
-def document(name: str) -> str:
-    """A file of the repository as it is read: a skill without its description, a tool as its --help."""
+def document(name: str, sections: str = "") -> str:
+    """A file of the repository as it is read: a skill without its description, a tool as its --help, a rule in these sections alone."""
     text = (paths.REPO / name).read_text(encoding="utf-8")
     if name.endswith(".py"):
         return re.search(r'"""(.*?)"""', text, flags=re.S).group(1).strip()
-    return re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S).strip()
+    head, *parts = re.split(r"^(?=## )", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), flags=re.M)
+    return (head + "".join(p for p in parts if not sections or p[3] in sections)).strip()
+
+
+def refused(video: Path, stage: str) -> str:
+    """learned.md, with what the tools wrote in it of this stage's program alone."""
+    kept = (video / "learned.md").read_text(encoding="utf-8").strip() if (video / "learned.md").is_file() else ""
+    lines = [ln for ln in kept.splitlines() if not (m := re.match(r"\| (\w+Craft) \|", ln)) or m[1] == CRAFT[stage]]
+    return "nothing was refused yet" if "\n".join(lines) in ("", record.HEAD.strip()) else "\n".join(lines)
 
 
 # ---------- what a stage starts from ----------
@@ -260,11 +269,11 @@ def opening(video: Path, state: State, workflow: bool = False) -> int:
     import tools_check
     now_at = state.stage
     ok, tools = heard(tools_check.check, now_at)
-    parts = [(p, document(p)) for p in (*(["WORKFLOW.md"] if workflow else []), str(card(now_at).relative_to(paths.REPO)), *reads(now_at))]
+    parts = [(p, document(p)) for p in (*(["WORKFLOW.md"] if workflow else []), str(card(now_at).relative_to(paths.REPO)))]
+    parts += [(f"{p} {said}".strip(), document(p, said)) for p, said in reads(now_at)]
     parts.append(("00-state.md", state.text.partition("\n## السجل")[0].strip()))
     if now_at in CRAFT:
-        kept = (video / "learned.md").read_text(encoding="utf-8").strip() if (video / "learned.md").is_file() else ""
-        parts.append(("learned.md", "nothing was refused yet" if kept in ("", record.HEAD.strip()) else kept))
+        parts.append(("learned.md", refused(video, now_at)))
     parts.append(("tools", "all of them answer" if ok else tools))
     parts.append(("ما تبدأ منه المرحلة", heard(lambda: print(STARTS[now_at](video)))[1]))
     for pattern in MADE[now_at]:
@@ -342,7 +351,7 @@ def close(video: Path, a) -> int:
     for run_, *args in checks(video, state.stage, state.version):
         ok, said = heard(run_, *args)
         passed = passed and ok
-        if shown := said if not ok else "\n".join(x for x in said.splitlines() if x.startswith("open together")):
+        if shown := said if not ok else "".join(said.partition("open together")[1:]):
             print(shown)
     if not passed:
         print(f"stage {state.stage} is not handed over")

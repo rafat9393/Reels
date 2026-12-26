@@ -193,6 +193,9 @@ def moments_asked(sc, text: str | None) -> list[int]:
         raise paths.Fail(str(e)) from None
 
 
+ASKED = "هل يتصل المشهد بما قبله كما في بطاقته؟ وهل يُرى كل معنى لحظة نطقه؟ وهل يُرى التحول؟ وهل يبقى الإطار ممتلئًا في كل لحظة؟"
+
+
 def build(video: Path, a) -> int:
     from lib import stage
     from lib.anicraft import Refused
@@ -245,6 +248,8 @@ def build(video: Path, a) -> int:
         print(f"{len(asked) - len(bad)} of {len(asked)} scenes ok" + (f"; FAIL {', '.join(bad)}" if bad else ""))
     if stale := [sc.sid for sc in stage.scenes(video, []) if sc.sid not in asked and sc.changed()]:
         print(f"build again, for what they start from has changed: {', '.join(stale)}")
+    if set(asked) - stopped:
+        print(ASKED)
     return 1 if bad else 0
 
 

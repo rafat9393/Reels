@@ -145,6 +145,9 @@ def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown]
     return report, fails, shown, out
 
 
+ASKED = "هل يزاحم سطر بؤرة المشهد؟ وهل كسر السطر عند حد العبارة؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
+
+
 def make(video: Path, only: list[str]) -> int:
     from lib import sheets
     report, fails, shown, out = lay(video, only)
@@ -153,7 +156,7 @@ def make(video: Path, only: list[str]) -> int:
     print("\n".join(report))
     if shown:
         sheets.together("the scenes with their lines", sheets.pages(
-            [sheets.Tile(sheets.framed(s.frame, 3), f"{s.scene} on {s.on}", ", ".join(s.labels), s.ok) for s in shown], out / "sheet.png", cols=4, per=8))
+            [sheets.Tile(sheets.framed(s.frame, 3), f"{s.scene} on {s.on}", ", ".join(s.labels), s.ok) for s in shown], out / "sheet.png", cols=4, per=8), ASKED)
     return 1 if fails else 0
 
 

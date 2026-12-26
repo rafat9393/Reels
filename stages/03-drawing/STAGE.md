@@ -1,6 +1,6 @@
 # المرحلة 03: رسوم الريل في VectorCraft
 
-- **اقرأ:** `skills/vectorcraft-drawing/SKILL.md`، و`tools/images.py`، و`tools/vectors.py`.
+- **اقرأ:** `skills/vectorcraft-drawing/SKILL.md`، و`tools/vectors.py`.
 - **الخطة والجولات:** في `vectors/plan.md`. جولتان على الأقل لكل رسم: على أجزائه وما خلفها، ثم عليه كله، وكلتاهما بجانب صورته.
 - **يكتمل حين** لا يبقى في رسم ضعف يُرى على هاتف وليس في صورته. والإغلاق يقيس كل سطر من جديد على الرسم نفسه: ما لم يعد يُقرأ يأخذ مكانًا أو لونًا آخر في
   `text/cards-v<k>.json`، أو يُهدَّأ الرسم تحته.

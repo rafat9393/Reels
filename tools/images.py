@@ -31,6 +31,11 @@ from pathlib import Path
 from lib import paths, record
 
 
+ASKED = ("الصورة وحدها أولًا: يُكتب في سجل الجولة ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ السطر تحتها، وما لا يقول المعنى نفسه "
+        "يُولَّد بوصف أوضح أو تُغيَّر فكرته.\n"
+        "هل الشخص هو نفسه، وهل يد واحدة رسمتها كلها؟ وهل يختلف كل مشهد عن جاره؟ وهل في كل صورة مكان هادئ لأسطرها، فاتح بوضوح أو داكن بوضوح؟")
+
+
 def looks(video: Path, a) -> int:
     from lib import guides, sheets
     files = {n: guides.find(video, f"look-{n}") for n in range(1, 5)}
@@ -80,7 +85,7 @@ def sheet(video: Path, a) -> int:
     fails += [f"{f.name}: the scenes have no such drawing, or no such later scene of it" for f in sorted((video / "images").glob("N*")) if f.stem not in names]
     print("\n".join([*(f"FAIL {f}" for f in fails), f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]))
     if tiles:
-        sheets.together("the images", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8))
+        sheets.together("the images, the safe area drawn on each", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8), ASKED)
     return 1 if fails else 0
 
 

@@ -61,9 +61,10 @@ def grid(tiles: list[Tile], cols: int, gap: int = 16) -> Image.Image:
     return sheet
 
 
-def together(what: str, files) -> None:
-    """The last line of a tool that draws pictures: the ones that are looked at side by side (WORKFLOW.md §3)."""
-    print(f"open together, {what}: " + " ".join(map(str, files)), flush=True)
+def together(what: str, files, look: str = "") -> None:
+    """What a tool that draws pictures ends with: the ones that are looked at side by side, and what is looked for in them
+    (WORKFLOW.md §3)."""
+    print(f"open together, {what}: " + " ".join(map(str, files)) + (f"\n{look}" if look else ""), flush=True)
 
 
 def pages(tiles: list[Tile], out: Path, cols: int, per: int = 0) -> list[Path]:
