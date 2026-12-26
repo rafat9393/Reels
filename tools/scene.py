@@ -34,8 +34,8 @@ add     a drawing (vectors/N03: every part on a layer of its own, N03.<part>, an
         added is at the back, except that what has more depth is drawn behind what has less.
         "without": the parts not on the stage yet, with what follows them. {"add": "N03.inner"} brings one in, here or in a later
         scene the drawing is carried into, in its place in the drawing as it stands: no place or size is given.
-continue the elements the scene before ended with, as they stood on its last frame, except "drop"; what a cmd changed there is not
-        carried over.
+continue the elements the scene before ended with, as they stood on its last frame, except "drop", or of its drawings those
+        in "keep" alone; what a cmd changed there is not carried over.
 move    x, y (px on the stage; for a part, where the centre of its drawing would be), scale (1 = as placed), rotation (degrees)
         and alpha (0–1); of the camera x, y, zoom (percent: 100 is the whole frame) and rotation. "to" is where it ends; "from" is
         where it starts, and where an element added in this scene stands until its first move. What ends at scale 0 or alpha 0
@@ -102,7 +102,7 @@ def contrast(plan, ani, folder: Path) -> tuple[list[str], list[str]]:
         ratio, behind, label, f = min(found)
         line = f"{t['id']}: {label} {c[label]} at worst {ratio:.2f}:1, on {hexc(behind)} at {f / FPS:.2f} s"
         if ratio < CONTRAST:
-            fails.append(f"contrast {line}, under {CONTRAST}:1: another place, or another colour in text/cards-v<k>.json")
+            fails.append(f"contrast {line}, under {CONTRAST}:1: another place, or another colour in a new text/cards-v<k>.json")
         else:
             lines.append(line)
     return lines, fails
@@ -329,7 +329,8 @@ def begun(sc, table, cards: dict) -> list[dict]:
     order = [r.id for r in table.rows]
     now = order.index(sc.sid)
     row, on = table.rows[now], set(table.rows[now - 1].drawings) if now else set()      # on: what is on the stage
-    out, first = [{"continue": order[now - 1]}] if on & set(row.drawings) else [], {}
+    stays = sorted(on & set(row.drawings))
+    out, first = [{"continue": order[now - 1], **({"keep": stays} if on - set(stays) else {})}] if stays else [], {}
     for i, r in enumerate(table.rows):      # a part stands with its drawing, unless a card brings it in later
         for m in r.moments():
             for name in m.enters:

@@ -18,8 +18,7 @@ command's own parameters. Before anything is exported it FAILs (exit 1):
 - scenes that do not stand on V1 in the voice's order, each at its own frame and length; a voice that is moved, cut or changed in
   speed; anything that runs past the last scene;
 - a file FilmCraft could not import, or a clip whose media is missing;
-- with --version, a moment whose card gives it a sound, and no sound of its scene within half a second of it, nor one that began
-  earlier, for no other moment, and is still heard then.
+- with --version, a moment whose card gives it a sound, and no sound of its own that begins, or is loudest, within half a second of it.
 The exported file FAILs on its size, rate, length, codecs, colour tag, −14 LUFS ±1 and a true peak over −1 dBTP; its numbers are in
 renders/qa/video-check.txt, and a frame every 5 s with the safe area over it in renders/qa/contact.png.
 --look draws the frames at these seconds into edit/renders. Every step and its answer is in edit/reel-run.jsonl.
@@ -167,6 +166,23 @@ def sounds(video: Path, timings: dict, script: Path) -> list[Sound]:
     return found
 
 
+def silent(moments: list, starts: dict[str, float], folder: Path) -> list[str]:
+    """The moments of the cards with no sound of their own: a file that begins within half a second of the moment, or is loudest there."""
+    from lib import media
+    named = [(starts[m[1]] + float(m[2]), f) for f in sorted(folder.glob("*")) if (m := NAMED.fullmatch(f.stem)) and m[1] in starts]
+    points, taken = [(at, at + media.loudest(f)) for at, f in named], {}
+
+    def own(i: int, tried: set) -> bool:      # a file that another moment took is freed when that one has another
+        for k in range(len(points)):
+            if k not in tried and any(round(abs(p - starts[moments[i][0].sid] - moments[i][1]), 3) <= 0.5 for p in points[k]):
+                tried.add(k)
+                if k not in taken or own(taken[k], tried):
+                    taken[k] = i
+                    return True
+        return False
+    return [f"{sc.sid}-{t:g}: {said}" for i, (sc, t, said) in enumerate(moments) if not own(i, set())]
+
+
 # ---------- the sequence ----------
 
 def lay(fc: FilmCraft, video: Path, timings: dict, firsts: list[str], voice: Path, heard: list[Sound]) -> None:
@@ -243,14 +259,8 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
     timings, scenes = stage.timings(video), stage.scenes(video, [])
     heard = sounds(video, timings, script)
     firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
-    if version:
-        there = [(m.group(1), float(m.group(2)), media.duration(f)) for f in (edit / "sfx").glob("*") if (m := NAMED.fullmatch(f.stem))]
-        moments, starts = stage.heard(video), {sc.sid: sc.start for sc in scenes}
-        near = lambda sid, at: [t for sc, t, _ in moments if sc.sid == sid and abs(at - t) <= 0.5]
-        early = [(starts[sid] + at, starts[sid] + at + long) for sid, at, long in there if sid in starts and not near(sid, at)]
-        if silent := [f"{sc.sid}-{t:g}: {said}" for sc, t, said in moments if not any(sid == sc.sid and abs(at - t) <= 0.5 for sid, at, _ in there)
-                      and not any(a <= sc.start + t <= b for a, b in early)]:
-            raise paths.Fail(f"moments whose card gives them a sound, with none in {edit / 'sfx'}\n" + "\n".join(silent))
+    if version and (none := silent(stage.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
+        raise paths.Fail(f"moments whose card gives them a sound, with none of their own in {edit / 'sfx'}\n" + "\n".join(none))
     out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
     with FilmCraft(edit / "reel-run.jsonl") as fc:
         try:

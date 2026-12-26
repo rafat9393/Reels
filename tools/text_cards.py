@@ -140,7 +140,7 @@ def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown]
         fails.append(f"{', '.join(waiting)}: in no scene of {file.name}")
     report = [f"cards: {len(kept)} of {len(script.order)} in {out}", *(f"FAIL {f}" for f in fails)]
     if fails:
-        report.append(f"a line that does not stand takes another place or colour in {file}")
+        report.append("a line that does not stand takes another place or colour")
     return report, fails, shown, out
 
 

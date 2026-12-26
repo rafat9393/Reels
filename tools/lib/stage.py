@@ -6,13 +6,14 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 from lib import craft, paths
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.script import TIME, Scenes, Script
 
-KEYS = {"background": set(), "continue": {"drop"}, "allow": {"why"}, "cmd": {"params", "as"},
+KEYS = {"background": set(), "continue": {"drop", "keep"}, "allow": {"why"}, "cmd": {"params", "as"},
         "add": {"svg", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
         "move": {"at", "for", "from", "to", "ease"}, "swap": {"to", "at"}, "remove": {"at"}, "text": {"x", "y", "at", "until"}}
 PROPS, CAMERA = {"x", "y", "scale", "rotation", "alpha"}, {"x", "y", "zoom", "rotation"}
@@ -71,8 +72,9 @@ class Scene:
 
     def changed(self) -> list[str]:
         """What the scene was built from that says something else now."""
-        was = json.loads(self.end.read_text(encoding="utf-8")).get("from", {}) if self.end.is_file() else {}
-        return [name for name, said in was.items() if not (self.video / name).is_file() or digest(self.video / name) != said]
+        was, cards = json.loads(self.end.read_text(encoding="utf-8")).get("from", {}) if self.end.is_file() else {}, cards_of(self.video)
+        now = lambda name: written(cards[name]) if name in cards else digest(self.video / name) if (self.video / name).is_file() else ""
+        return [name for name, said in was.items() if now(name) != said]
 
     def unbuilt(self) -> str:
         """Why the scene is to be built first, or nothing."""
@@ -96,6 +98,12 @@ def digest(file: Path) -> str:
     if file.name == "end.json":
         data = json.dumps({k: v for k, v in json.loads(data).items() if k != "from"}, sort_keys=True).encode()
     return hashlib.sha256(data).hexdigest()[:16]
+
+
+def written(card: dict) -> str:
+    """What a line's text card says, short: its letters, its colours and its place."""
+    said = json.dumps({k: v for k, v in card.items() if k != "dir"}, sort_keys=True).encode()
+    return hashlib.sha256(said + (card["dir"] / card["file"]).read_bytes()).hexdigest()[:16]
 
 
 def scenes(video: Path, asked: list[str]) -> list[Scene]:
@@ -251,6 +259,9 @@ class Plan:
         known = {x["name"] for x in e["elements"]} | set(e["groups"])
         if drop - known:
             raise Bad(f"{', '.join(sorted(drop - known))} did not end {d['continue']}; it ended with {', '.join(sorted(known))}")
+        if "keep" in d:      # of the drawings, by what each shows now: one that was swapped is the one it became
+            now = lambda x: {x["name"], x["group"], *re.findall(r"^vectors/(N\d+)/", x["file"])}
+            drop |= {x["name"] for x in e["elements"] if x["file"].startswith("vectors/") and not now(x) & set(d["keep"])}
         while more := {x["name"] for x in e["elements"] if x["parent"] in drop} - drop:      # what follows a part leaves with it
             drop |= more
         self.background, self.continued = self.background or e.get("background"), d["continue"]
@@ -571,8 +582,8 @@ class Plan:
                 "elements": [e.kept(self.scene.video) for e in shown]}
 
     def sources(self) -> dict[str, str]:
-        """Every file the scene is built from, with what it says now."""
+        """Every file and text card the scene is built from, with what it says now."""
         sc = self.scene
-        files = [sc.script, *(f for e in self.elements.values() for f in (e.file, *(s[2] for s in e.swaps))), *(p for t in self.texts for p in t["steps"]),
-                 *([sc.video / "scenes" / self.continued / "end.json"] if self.continued else [])]
-        return {str(f.relative_to(sc.video) if f.is_relative_to(sc.video) else f): digest(f) for f in files}
+        files = [sc.script, *(f for e in self.elements.values() for f in (e.file, *(s[2] for s in e.swaps))), *([sc.video / "scenes" / self.continued / "end.json"] if self.continued else [])]
+        return {**{str(f.relative_to(sc.video) if f.is_relative_to(sc.video) else f): digest(f) for f in files},
+                **{t["id"]: written(t["card"]) for t in self.texts}}
