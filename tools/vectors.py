@@ -33,7 +33,7 @@ scenes are made on; what stops one drawing does not stop the others.
     {"outside-pivot": "three"}      parts that turn about a point off themselves
 
 board makes every text card again on the drawing itself (tools/text_cards.py), where text/cards-v<k>.json put it on the image.
-  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its image.
+  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its script or its image.
 """
 from __future__ import annotations
 
@@ -110,7 +110,7 @@ class Script:
                     bad.append(f"line {n}: {e}")
         if any(p.shapes for p in parts.values()) and not bad:
             try:
-                made, left = shapes.drawn(shapes.find(guides.fitted(guides.of(paths.video(self.file), self.file.stem, None))), list(parts.values()))
+                made, left = shapes.drawn(shapes.of(guides.of(paths.video(self.file), self.file.stem, None)), list(parts.values()))
             except paths.Fail as e:
                 bad.append(str(e))
             else:
@@ -198,12 +198,18 @@ def look(frames: dict, out: Path) -> list[Path]:
     return sheets.pages([sheets.Tile(guides.beside(*pair, 3 if len(frames) > 1 else 2), name) for name, pair in frames.items()], out, cols=1, per=2)
 
 
+def due(whole: Path) -> dict[str, bool]:
+    """Every drawing that has a script, and whether it is still to be built from it as it is now: one whose last build failed, and one
+    brought back from Drive, are too."""
+    when = lambda p: p.stat().st_mtime if p.is_file() else 0
+    scripts = [p for p in sorted(whole.glob("N*/edit/N*.jsonl")) if p.stem == p.parent.parent.name]
+    return {p.stem: min(when(p.with_suffix(".svg")), when(whole / p.stem / "drawing.svg")) < when(p) for p in scripts}
+
+
 def draw(video: Path, a) -> int:
-    whole, when = video / "vectors", lambda p: p.stat().st_mtime if p.is_file() else 0
-    scripts = {p.stem: p for p in sorted(whole.glob("N*/edit/N*.jsonl")) if p.stem == p.parent.parent.name}
-    # a drawing that failed has no drawing.svg, and one brought back from Drive has not all it was built into: both are still due
-    done = lambda name: min(map(when, [scripts[name].with_suffix(".svg"), whole / name / "drawing.svg"]))
-    asked = list(dict.fromkeys(a.names)) or [name for name, p in scripts.items() if done(name) < when(p)]
+    whole = video / "vectors"
+    scripts = due(whole)
+    asked = list(dict.fromkeys(a.names)) or [name for name, still in scripts.items() if still]
     if gone := [name for name in asked if name not in scripts]:
         raise paths.Fail("no script " + ", ".join(str(whole / name / "edit" / f"{name}.jsonl") for name in gone))
     if not asked:
@@ -253,6 +259,7 @@ def board(video: Path, a) -> int:
     old = {s.drawing for s in shown if s.on != s.drawing and s.drawing in drawn}
     more = [f"{name}: not drawn yet" for name in sorted({x for s in wanted.rows for x in s.drawings} - set(drawn))]
     more += [f"{name}: its image is newer than its drawing: vectors.py draw {video} {name}" for name in sorted(old)]
+    more += [f"{name}: its script did not become its drawing: vectors.py draw {video} {name}" for name, still in due(whole).items() if still and name in drawn]
     frame = lambda im, *said: tiles.append(sheets.Tile(sheets.framed(im, 3, safe=False), *said))
     for name in drawn:
         before = None

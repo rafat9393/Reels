@@ -7,13 +7,13 @@
   python3 tools/stage.py close <video>          # its checks, then what to look at, what to save to Drive, and its end block
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
 
-An opening holds all that a stage starts from: its card, what the card reads (what an earlier stage read is named only), the state,
-learned.md, whether the stage's tools answer, and of the script, the scenes and the voice only what this stage uses. It is kept as
-open.md in the video's folder. Back to a stage that was handed over before, all it read is named only.
+An opening holds, every time, all that a stage goes on from: its card and what the card reads, the state, learned.md, whether the stage's
+tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far. It is kept as
+open.md in the video's folder.
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
-  04, 05   a scene that is not built as it is written now, whose last build was not --full, or that is not exported; no scenes/model.md;
-           no renders/preview-v<k>.mp4 of these frames
+  04, 05   a scene that is not built as it is written now, or that is not exported; no scenes/model.md; no renders/preview-v<k>.mp4 of
+           these frames
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
 A state whose gates are not those of stages/01-script/state-template.md FAILs too: a stage would be taken for another.
 """
@@ -36,6 +36,9 @@ TEMPLATE = paths.REPO / "stages" / "01-script" / "state-template.md"
 END = "— آخر الفتح —"
 AMMAN = timezone(timedelta(hours=3))
 GIVEN, RESTORED = "سُلّمت", "أُعيد مجلد العمل من Drive"      # in the state's log
+# what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
+MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "text/cards-v*.json", "images/*"), "03": ("vectors/plan.md",),
+        "04": ("scenes/rounds.md", "scenes/model.md"), "05": ("scenes/rounds.md",), "06": ("edit/notes.md", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
 # what stays on Drive (WORKFLOW.md §2); the rest is built from it
 KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "text/v*/sheet*.png", "vectors/plan.md", "vectors/board-v*.png",
         "vectors/N*/edit/N*[0-9].jsonl", "scenes/*.md", "scenes/S*/scene.jsonl", "scenes/S*/qa/look*.png", "edit/reel.jsonl", "edit/notes.md", "edit/music/*",
@@ -167,8 +170,17 @@ def scenes_of(video: Path):
     return Scenes(paths.newest(video / "script", "scenes"), Script(paths.newest(video / "script", "script")).order)
 
 
+def the_text(video: Path) -> str:
+    return (video / "source" / "summary.txt").read_text(encoding="utf-8-sig").strip()
+
+
 def the_voice(video: Path) -> str:
-    """The lines on the voice's times, once Rafat's two files are in voice/."""
+    """The script's plan, and its lines on the voice's times once Rafat's two files are in voice/."""
+    plan = re.search(r"^## 2\..*?(?=^## )", paths.newest(video / "script", "script").read_text(encoding="utf-8"), flags=re.M | re.S)
+    return f"{plan.group().strip() if plan else ''}\n\n{lines_on(video)}"
+
+
+def lines_on(video: Path) -> str:
     import voice_check
     report, own = video / "voice" / "voice-check.txt", ("timings.json", "voice-check.txt")
     given = [f.stat().st_mtime for f in (video / "voice").glob("*") if f.name not in own]
@@ -183,17 +195,22 @@ def shared(table) -> str:
 
 
 def to_draw(video: Path) -> str:
-    """Of every scene's card what is drawn, its images, and where its text will stand on them."""
+    """Of every scene's card what is drawn, its images, and where its text will stand on them; and the shapes of every image that has no
+    script yet."""
+    import images
     from lib import guides, stage
     table, cards = scenes_of(video), stage.cards_of(video)
-    out = [shared(table)]
+    out, new = [shared(table)], []
     for s in table.rows:
         out += ["", table.card(s.id).partition("**تسلسل الظهور**")[0].strip()]
         for name in s.drawings:
             image = guides.find(video, f"{name}-{s.id}") or guides.find(video, name)
             done = (video / "vectors" / name / "drawing.svg").is_file()
             out.append(f"{name}: {f'images/{image.name}' if image else 'no image'}" + (", drawn" if done else ""))
+            new += [name] if guides.find(video, name) and not (video / "vectors" / name / "edit" / f"{name}.jsonl").is_file() else []
         out += [f"{lid} on it at x {b[0]}–{b[2]}, y {b[1]}–{b[3]}" for lid in s.lines or [] if (b := cards.get(lid, {}).get("box"))]
+    if new:
+        out += ["", heard(images.shapes, video, argparse.Namespace(names=list(dict.fromkeys(new)), at=None))[1]]
     return "\n".join(out)
 
 
@@ -206,15 +223,19 @@ def to_model(video: Path) -> str:
 
 
 def to_animate(video: Path) -> str:
-    """How far each scene is, and what was seen and mended in the rounds so far."""
+    """How far each scene is, and what those not built yet are built from."""
+    import scene
     from lib import stage
     from lib.script import field
-    table, out = scenes_of(video), []
+    table, out, new = scenes_of(video), [], []
     for sc, row in zip(stage.scenes(video, []), table.rows):
-        out.append(f"{sc.sid} {sc.length:.2f} s, {' '.join(row.drawings)}: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}\n    {field(row.card or '', 'التحول')}")
-    rounds = video / "scenes" / "rounds.md"
+        out.append(f"{sc.sid} {sc.length:.2f} s, {' '.join(row.drawings)}: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}")
+        if sc.document.is_file():
+            out[-1] += f"\n    {field(row.card or '', 'التحول')}"
+        else:
+            new.append(sc.sid)
     return "\n\n".join([shared(table), (video / "scenes" / "model.md").read_text(encoding="utf-8").strip(), "\n".join(out),
-                        *([rounds.read_text(encoding="utf-8").strip()] if rounds.is_file() else [])])
+                        *([heard(scene.brief, video, argparse.Namespace(scenes=new))[1]] if new else [])])
 
 
 def to_assemble(video: Path) -> str:
@@ -231,32 +252,27 @@ def to_assemble(video: Path) -> str:
     return "\n".join(out)
 
 
-STARTS = {"02": the_voice, "03": to_draw, "04": to_model, "05": to_animate, "06": to_assemble}
+STARTS = {"01": the_text, "02": the_voice, "03": to_draw, "04": to_model, "05": to_animate, "06": to_assemble}
 
 
-def opening(video: Path, state: State, again: bool = False) -> int:
-    """Prints all that the stage in hand starts from, and keeps it in open.md; or, when it was opened before, names it."""
+def opening(video: Path, state: State) -> int:
+    """Prints all that the stage in hand goes on from, and keeps it in open.md."""
     import tools_check
-    now_at, name = state.stage, f"# المرحلة {state.stage}: {title(state.stage)}، الإصدار v{state.version}"
-    own = [str(card(now_at).relative_to(paths.REPO)), *reads(now_at)]
-    earlier = set(own) if again else {p for s in STAGES if s < now_at for p in reads(s)}
-    parts = [(p, document(p)) for p in own if p not in earlier]
-    if named := [p for p in own if p in earlier]:
-        written = [str(paths.newest(video / "script", x)) for x in ("script", "scenes") if again and any((video / "script").glob(f"{x}-v*.md"))]
-        parts.append(("مما قُرئ من قبل", "\n".join(named + written)))
-    parts.append(("00-state.md", state.text.partition("\n## السجل")[0].strip()))
-    if again:
-        print("\n\n".join([name, *(f"═══ {what}\n\n{said}" for what, said in parts)]))
-        return 0
+    now_at = state.stage
     ok, tools = heard(tools_check.check, now_at)
+    parts = [(p, document(p)) for p in (str(card(now_at).relative_to(paths.REPO)), *reads(now_at))]
+    parts.append(("00-state.md", state.text.partition("\n## السجل")[0].strip()))
     if now_at in CRAFT:
         kept = (video / "learned.md").read_text(encoding="utf-8").strip() if (video / "learned.md").is_file() else ""
         parts.append(("learned.md", "nothing was refused yet" if kept in ("", record.HEAD.strip()) else kept))
     parts.append(("tools", "all of them answer" if ok else tools))
-    if start := STARTS.get(now_at):
-        said = heard(lambda: print(start(video)))[1]
-        parts.append(("ما تبدأ منه المرحلة", said))
-    head = [name, f"This answer ends with «{END}»; the whole of it is in {video / 'open.md'}"]
+    parts.append(("ما تبدأ منه المرحلة", heard(lambda: print(STARTS[now_at](video)))[1]))
+    for pattern in MADE[now_at]:
+        if files := sorted((f for f in video.glob(pattern) if f.is_file()), key=lambda f: (paths.version(f), f.name)):
+            written = files[-1].suffix in (".md", ".json", ".jsonl")
+            parts.append((f"{files[-1].relative_to(video) if written else pattern}، كما هو الآن",
+                          files[-1].read_text(encoding="utf-8").strip() if written else "  ".join(f.name for f in files)))
+    head = [f"# المرحلة {now_at}: {title(now_at)}، الإصدار v{state.version}", f"This answer ends with «{END}»; the whole of it is in {video / 'open.md'}"]
     text = "\n\n".join(["\n".join(head), *(f"═══ {what}\n\n{said}" for what, said in parts), END]) + "\n"
     (video / "open.md").write_text(text, encoding="utf-8")
     print(text, end="")
@@ -267,12 +283,7 @@ def opening(video: Path, state: State, again: bool = False) -> int:
 
 def unready(sc) -> str:
     """Why a scene cannot be handed over, or nothing."""
-    from lib.stage import FULL
-    if why := sc.unbuilt():
-        return why
-    if FULL not in (sc.dir / "qa" / "report.txt").read_text(encoding="utf-8"):
-        return f"{sc.sid}: its last look was not at every moment at full size: scene.py build --full"
-    return "" if sc.drawn() else f"{sc.sid}: its frames are older than its last build: scene.py export"
+    return sc.unbuilt() or ("" if sc.drawn() else f"{sc.sid}: built, and not exported since: scene.py export")
 
 
 def animated(video: Path, version: int | None) -> int:
@@ -356,7 +367,7 @@ def open_(video: Path, a) -> int:
     if a.stage and (a.stage != state.stage or status == "delivered"):
         given = state.version if a.stage == state.stage else state.approved(a.stage)      # the last version of it that Rafat saw
         state.begin(a.stage, given + 1, "changes_requested" if given else "in_progress", "أُعيدت" if given else "فُتحت")
-        return opening(video, state, given > 0)
+        return opening(video, state)
     elif status == "delivered":
         print(f"stage {state.stage} was handed over, and waits for Rafat's reply\n\n{block(video, state)}")
         return 0
@@ -376,7 +387,7 @@ def next_(video: Path, a) -> int:
         return 0
     after = STAGES[STAGES.index(state.stage) + 1]
     state.begin(after, state.approved(after) + 1, "in_progress", "فُتحت")
-    return opening(video, state, state.approved(after) > 0)
+    return opening(video, state)
 
 
 def new(video_id: str, summary: Path, topic: str) -> Path:

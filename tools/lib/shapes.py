@@ -2,7 +2,12 @@
 (tools/vectors.py): each shape's outline as it is seen in the image, gone on under everything that stands in front of it."""
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -25,6 +30,7 @@ NECK = 0.7         # of the side of a square as large as a piece: what is no wid
 THING = 1000       # px: the least that a neck joins to the rest
 ARM = 10           # px on each side of a point of an outline, over which its turn inwards is measured
 HAZE = 6           # px on each side of a border: where the image changes little over them, no edge stands there
+NEEDS = 1.5e9      # bytes of memory that finding the shapes of one image may take
 SIDES = ((-1, 0), (0, 1), (1, 0), (0, -1))      # above, right of, below, left of
 
 
@@ -514,6 +520,32 @@ def find(im: Image.Image) -> Shapes:
     parts = np.split(image[deep][order], np.cumsum(np.bincount(area[deep]))[:-1])      # all the pieces of an area have its colour
     colours = np.array([np.median(px, 0) for px in parts])[of]
     return Shapes(image, own, colours, sizes, boxes(own), of, {n: fading[a] for n, a in enumerate(of.tolist()) if a in fading})
+
+
+def of(file: Path) -> Shapes:
+    """The shapes of an image file, found once and kept in images/grid/ until the image is another."""
+    from lib import guides
+    kept, said = file.parent / "grid" / f"{file.stem}.npz", hashlib.sha256(file.read_bytes() + Path(__file__).read_bytes()).hexdigest()
+    if kept.is_file():
+        with np.load(kept) as k:
+            if str(k["said"]) == said:
+                return Shapes(np.asarray(guides.fitted(file)), k["own"].astype(np.int64), k["colours"], k["sizes"], [tuple(b) for b in k["boxes"].tolist()], k["of"],
+                              {int(n): g for n, g in json.loads(str(k["fades"])).items()})
+    found = find(guides.fitted(file))
+    kept.parent.mkdir(exist_ok=True)
+    half = kept.with_name(f"{file.stem}.half.npz")      # a run that is stopped leaves no half of it in its place
+    np.savez_compressed(half, said=said, own=found.own.astype(np.uint16), colours=found.colours, sizes=found.sizes, boxes=np.array(found.boxes), of=found.of, fades=json.dumps(found.fades))
+    half.replace(kept)
+    return found
+
+
+def of_all(files: list[Path]) -> list[Shapes]:
+    """The shapes of several image files, found side by side as far as the machine carries."""
+    side = min(len(files), os.cpu_count() or 1, int(os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / NEEDS))
+    if side < 2:
+        return [of(f) for f in files]
+    with ProcessPoolExecutor(side) as pool:
+        return list(pool.map(of, files))
 
 
 # ---------- showing them ----------

@@ -2,14 +2,13 @@
 """Scenes in AniCraft, from the executor's scripts to their frames (stages 04 and 05).
 
   python3 tools/scene.py brief  <video> S03 [S04 ...]             # what they are built from, and their scripts begun from their cards
-  python3 tools/scene.py build  <video> S03 [S04 ...]             # builds, saves, checks, and draws each one's qa/look.png
-  python3 tools/scene.py build  <video> S03 --look 1.2,3.4        # the same, with these moments at full size
-  python3 tools/scene.py build  <video> S03 [S04 ...] --full      # the same, with every moment at full size (last round)
+  python3 tools/scene.py build  <video> S03 [S04 ...]             # builds, saves, checks, and draws each one's moments
+  python3 tools/scene.py build  <video> S03 --look 1.2,3.4        # the same, with these moments too
   python3 tools/scene.py export <video> S03 [S04 ...]             # full-size frames, and a preview with the voice
   python3 tools/scene.py export <video> --version 1               # the whole reel: renders/preview-v1.mp4
 
-Several scenes are built in the reel's order, each from how the one before it ends now. A scene that cannot be built does not
-stop the others; only one that continues it waits.
+Several scenes are built in the reel's order, each from how the one before it ends now, and with them a scene built before that
+continues one whose end has changed. A scene that cannot be built does not stop the others; only one that continues it waits.
 
 The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Every value in it is the executor's. brief begins
 one that is not there yet with what the scene's card says: the scene it continues, each drawing and part when it enters, and the
@@ -53,7 +52,7 @@ cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its fr
 build prints the lines to correct in every script before it starts AniCraft, then every step AniCraft refuses in a scene at once,
 each with its message and the command's own parameters, and saves nothing of that scene. Otherwise it writes scene.anicraft,
 scene-run.json (every step and its answer), end.json (how the scene ends, for the next one), qa/look.png (the last frame of the
-scene before, then this scene's moments) and qa/report.txt. FAIL (exit 1):
+scene before, then this scene's moments), renders/ (the same moments, each at full size) and qa/report.txt. FAIL (exit 1):
 - text outside the safe area, or gone before its line is spoken;
 - ink or accent under 4.5:1 on what is really behind the card at any moment of the scene;
 - over 3 s with no visual event (static), or a scene that ends as it stood a quarter in (no-change);
@@ -130,14 +129,13 @@ def refusals(sc, ani, refused: list) -> None:
         record.failed(sc.video, "AniCraft", e.command, e.params, e.message, sc.sid)
 
 
-def build_one(sc, plan, wanted: list[int]) -> tuple[bool, bool]:
+def build_one(sc, plan, looks: list[int]) -> tuple[bool, bool]:
     """One scene in AniCraft: whether it was built, so that the next can continue it, and whether its checks passed."""
     from PIL import Image
     from lib import sheets
     from lib.anicraft import AniCraft, Builder
     from lib.frame import FPS
     from lib.media import frames_in, look_checks
-    from lib.stage import FULL
     laps, tmp, qa, renders = [time.time()], sc.dir / "tmp", sc.dir / "qa", sc.dir / "renders"
     shutil.rmtree(tmp, ignore_errors=True)      # the frames the checks read, gone when they are done
     for d in (qa, renders, tmp / "small", tmp / "text"):
@@ -155,8 +153,8 @@ def build_one(sc, plan, wanted: list[int]) -> tuple[bool, bool]:
             answers = [ani.run("file.export_png_sequence", dir=str(tmp / "small"), scale=SMALL, confirm=True)]
             for old in renders.glob("f[0-9]*.png"):
                 old.unlink()
-            full = [renders / f"f{f:03d}.png" for f in wanted]
-            answers += [ani.run("file.export_png", path=str(p), frame=f, confirm=True) for f, p in zip(wanted, full)]
+            full = {f: renders / f"f{f:03d}.png" for f in sorted({*plan.moments(), *looks})}
+            answers += [ani.run("file.export_png", path=str(p), frame=f, confirm=True) for f, p in full.items()]
             laps.append(time.time())
             lines, fails = contrast(plan, ani, tmp / "text")
         finally:
@@ -178,11 +176,11 @@ def build_one(sc, plan, wanted: list[int]) -> tuple[bool, bool]:
     laps.append(time.time())
     took = ", ".join(f"{name} {b - a:.1f} s" for name, a, b in zip(("build", "frames", "checks"), laps, laps[1:]))
     report = [f"{'FAIL' if fails else 'ok'} {sc.sid}: {sc.frames} frames, {len(plan.elements)} elements, {len(plan.texts)} texts, {steps} steps", *b.notes, *lines,
-              *(f"FAIL {f}" for f in fails), f"moments: {', '.join(f'{f / FPS:.2f}' for f in plan.moments())}",
-              *([FULL] if set(plan.moments()) <= set(wanted) else []), f"took: {took}"]
+              *(f"FAIL {f}" for f in fails), f"moments: {', '.join(f'{f / FPS:.2f}' for f in plan.moments())}", f"took: {took}"]
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
-    sheets.together(sc.sid, [qa / "look.png", *full])
+    sheets.together(sc.sid, [qa / "look.png", *(full[f] for f in looks)])
+    print(f"at full size, {sc.sid}: " + " ".join(str(full[f]) for f in plan.moments()))
     record.passed(sc.video, "AniCraft", sc.sid, [(s["cmd"], s["params"]) for s in ani.steps if "error" not in s])
     return built, not fails
 
@@ -228,19 +226,24 @@ def build(video: Path, a) -> int:
         if not (plan := ready(sc)):
             return 1
         try:
-            built, passed = build_one(sc, plan, plan.moments() if a.full else looks)
+            built, passed = build_one(sc, plan, looks if sc.sid == todo[0].sid else [])
         except (paths.Fail, Refused, OSError, ValueError, KeyError) as e:      # one scene that stops must not hide the others
             print(f"FAIL {sc.sid}: {e.command + ': ' if isinstance(e, Refused) else ''}{e}")
             built = passed = False
         sys.stdout.flush()
         (failed if built else stopped).update([] if passed else [sc.sid])
         return not passed
-    for sc in [sc for sc in todo if ready(sc)]:      # every script is read before AniCraft starts
-        record.timed(video, f"scene.py build {sc.sid}{' --full' if a.full else ''}", one, sc)
-    bad = [sc.sid for sc in todo if sc.sid in stopped | failed]
-    if len(todo) > 1:
-        print(f"{len(todo) - len(bad)} of {len(todo)} scenes ok" + (f"; FAIL {', '.join(bad)}" if bad else ""))
-    if stale := [s.sid for s in stage.scenes(video, []) if s.sid not in {sc.sid for sc in todo} and s.changed()]:
+    asked = {sc.sid: ready(sc) for sc in todo}      # every script is read before AniCraft starts
+    for sc in stage.scenes(video, []):
+        if sc.sid not in asked and sc.before and sc.before.sid in asked and str(sc.before.end.relative_to(video)) in sc.changed():
+            print(f"{sc.sid} too: it continues {sc.before.sid}, whose end has changed")
+            asked[sc.sid] = True
+        if asked.get(sc.sid):
+            record.timed(video, f"scene.py build {sc.sid}", one, sc)
+    bad = [sid for sid in asked if sid in stopped | failed]
+    if len(asked) > 1:
+        print(f"{len(asked) - len(bad)} of {len(asked)} scenes ok" + (f"; FAIL {', '.join(bad)}" if bad else ""))
+    if stale := [sc.sid for sc in stage.scenes(video, []) if sc.sid not in asked and sc.changed()]:
         print(f"build again, for what they start from has changed: {', '.join(stale)}")
     return 1 if bad else 0
 
@@ -270,7 +273,7 @@ def draw_frames(sc) -> list[Path]:
 
 
 def export(video: Path, a) -> int:
-    from lib import media, stage
+    from lib import media, sheets, stage
     from lib.anicraft import Refused
     if bool(a.scenes) == bool(a.version):
         raise paths.Fail("export takes scenes, or --version for the whole reel")
@@ -294,6 +297,8 @@ def export(video: Path, a) -> int:
         out = video / "renders" / (f"preview-v{a.version}.mp4" if a.version else f"preview-{first.sid}-{last.sid}.mp4") if first is not last else first.dir / "qa" / "preview.mp4"
         length = media.preview([f for _, files in run for f in files], out, sound, first.start)
         print(f"preview: {out} ({length:.2f} s)")
+    if a.version:
+        sheets.together("the reel", [sc.dir / "qa" / "look.png" for sc in asked])
     return 0
 
 
@@ -301,12 +306,15 @@ def export(video: Path, a) -> int:
 
 def brief(video: Path, a) -> int:
     """What each scene is built from, and its script begun from its card."""
-    from lib import stage
+    from lib import sheets, stage
     from lib.script import Scenes, Script
     asked, script = stage.scenes(video, a.scenes), Script(paths.newest(video / "script", "script"))
     table, cards = Scenes(paths.newest(video / "script", "scenes"), script.order), stage.cards_of(video)
+    pictures = []
     for sc in asked:
-        print("\n".join(of_scene(sc, table, script, cards, {x.sid for x in asked})) + "\n")
+        print("\n".join(of_scene(sc, table, script, cards, {x.sid for x in asked}, pictures)) + "\n")
+    if pictures:
+        sheets.together(" ".join(sc.sid for sc in asked), dict.fromkeys(pictures))
     return 0
 
 
@@ -341,8 +349,8 @@ def begun(sc, table, cards: dict) -> list[dict]:
     return out
 
 
-def of_scene(sc, table, script, cards: dict, asked: set[str]) -> list[str]:
-    row, pictures = next((r for r in table.rows if r.id == sc.sid), None), []
+def of_scene(sc, table, script, cards: dict, asked: set[str], pictures: list) -> list[str]:
+    row = next((r for r in table.rows if r.id == sc.sid), None)
     out = [f"# {sc.sid}: {sc.frames} frames, {sc.length:.2f} s, from {sc.start:.2f} s of the reel", table.card(sc.sid), "", f"## {sc.sid}: lines (seconds of the scene)"]
     for lid in sc.lines:
         (b, e), c = sc.voice[lid], cards.get(lid)
@@ -366,8 +374,7 @@ def of_scene(sc, table, script, cards: dict, asked: set[str]) -> list[str]:
     if row and not sc.script.is_file():
         sc.dir.mkdir(parents=True, exist_ok=True)
         sc.script.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in begun(sc, table, cards)), encoding="utf-8")
-    out.append(sc.script.read_text(encoding="utf-8").strip())
-    return out + (["", f"open together, {sc.sid}: " + " ".join(map(str, pictures))] if pictures else [])
+    return [*out, sc.script.read_text(encoding="utf-8").strip()]
 
 
 def of_drawing(sc, name: str, pictures: list) -> list[str]:
@@ -394,8 +401,7 @@ def run() -> int:
         p.add_argument("scenes", nargs="*" if name == "export" else "+", metavar="scene")
         p.set_defaults(fn=fn)
         if name == "build":
-            p.add_argument("--full", action="store_true", help="every moment at full size, in renders/ (the last round)")
-            p.add_argument("--look", help="moments to see at full size: 1.2,3.4")
+            p.add_argument("--look", help="more moments to see at full size: 1.2,3.4")
         if name == "export":
             p.add_argument("--version", type=int, help="the whole reel, as renders/preview-v<version>.mp4")
     a = ap.parse_args()

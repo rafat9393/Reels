@@ -18,7 +18,6 @@ KEYS = {"background": set(), "continue": {"drop"}, "allow": {"why"}, "cmd": {"pa
 PROPS, CAMERA = {"x", "y", "scale", "rotation", "alpha"}, {"x", "y", "zoom", "rotation"}
 REST = {"x": W / 2, "y": H / 2, "zoom": 100.0, "rotation": 0.0}
 TURNS = "a drawing with parts turns by its parent part, or by the camera"
-FULL = "every moment was drawn at full size"      # in the report of a scene's last look
 SWAPPING = "it moves then, and AniCraft holds a tween still when its drawing changes: swap before or after the move"
 
 

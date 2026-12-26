@@ -121,28 +121,28 @@ def shapes(video: Path, a) -> int:
     from lib import guides, sheets
     from lib import shapes as flat
     from lib.frame import H, W, hexc
-    folder = video / "images" / "grid"
+    folder, made = video / "images" / "grid", []
     folder.mkdir(exist_ok=True)
-    for name in a.names:
-        made, found = [], flat.find(guides.fitted(guides.named(video, name)))
-        places, large = [region(x) for x in a.at or []] or flat.crowded(found), set()
+    files = [guides.named(video, name) for name in a.names]
+    for name, file, found in zip(a.names, files, flat.of_all(files)):
+        places, large, near = [region(x) for x in a.at or []] or flat.crowded(found), set(), []
         if places:
             tiles = []
             for at in places:
                 im, numbers = flat.numbered(found, at, 760)
                 large |= {n for n in numbers if all(at[k] <= found.boxes[n - 1][k] and found.boxes[n - 1][k + 2] <= at[k] + at[k + 2] for k in (0, 1))}
                 tiles.append(guides.ruled(im, at))
-            rows = [guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]
-            made.append(folder / f"{name}-shapes-at.png")
-            guides.column(rows).save(made[-1])
+            near = [folder / f"{name}-shapes-at.png"]
+            guides.column([guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]).save(near[0])
         if not a.at:
             whole = (0, 0, W, H)
-            made.insert(len(made) - bool(places), folder / f"{name}-shapes.png")
-            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(guides.named(video, name)), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(folder / f"{name}-shapes.png")
+            made.append(folder / f"{name}-shapes.png")
+            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(made[-1])
             middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
             shade = lambda n: "–".join(found.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in found.fades else hexc(found.colours[n])
             print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle:\n" + "; ".join(f"{n + 1} {shade(n)} {middle(b)}" for n, b in enumerate(found.boxes)))
-        sheets.together(f"the shapes of {name}", made)
+        made += near
+    sheets.together(f"the shapes of {' '.join(a.names)}", made)
     return 0
 
 

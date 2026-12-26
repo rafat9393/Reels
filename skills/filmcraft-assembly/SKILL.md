@@ -12,7 +12,7 @@ python3 tools/reel.py <video> --look 12.4,30      # يبني ويفحص، ويص
 python3 tools/reel.py <video> --version 1         # يبني، ويصدّر renders/reel-v1.mp4، ويفحصه
 ```
 
-الصيغة والأسماء وما يفشله الأمر في `python3 tools/reel.py --help`، وأي أمر آخر ومعطياته: `python3 tools/commands.py filmcraft <كلمة>`. والإصلاح في السكربت، ثم البناء من جديد.
+الصيغة والأسماء وما يفشله الأمر في شرح `tools/reel.py`، وأي أمر آخر ومعطياته: `python3 tools/commands.py filmcraft <كلمة>`. والإصلاح في السكربت، ثم البناء من جديد.
 
 ## 1. الموسيقى والمؤثرات
 
