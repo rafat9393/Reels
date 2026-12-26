@@ -119,7 +119,7 @@ class Script:
         from lib import craft, svg
         out, video = self.file.with_suffix(".svg"), paths.video(self.file)
         try:
-            notes = craft.draw(self.steps, [out.with_suffix(".vectorcraft"), out], self.file.with_name(f"{self.file.stem}-run.jsonl"))
+            craft.draw(self.steps, [out.with_suffix(".vectorcraft"), out], self.file.with_name(f"{self.file.stem}-run.jsonl"))
         except craft.Refused as e:
             if not 0 <= e.number < len(self.steps):
                 raise paths.Fail(f"VectorCraft: {e.message}") from e
@@ -129,9 +129,6 @@ class Script:
                              f"    takes {craft.catalogue('vectorcraft').get(step['command'])}") from e
         out.write_bytes(svg.focused(out.read_bytes()))
         record.passed(video, "VectorCraft", self.file.stem, [(s["command"], s["params"]) for s in self.steps])
-        for n, answer in notes:
-            at = f"line {self.lines[n]}: {self.steps[n]['command']}" if n < len(self.steps) else "its export"
-            print(f"{at}: {json.dumps(answer, ensure_ascii=False)}")
         return out
 
 
@@ -209,8 +206,11 @@ def draw(video: Path, a) -> int:
     asked = list(dict.fromkeys(a.names)) or [name for name, still in scripts.items() if still]
     if gone := [name for name in asked if name not in scripts]:
         raise paths.Fail("no script " + ", ".join(str(whole / name / "edit" / f"{name}.jsonl") for name in gone))
+    if not scripts:
+        raise paths.Fail(f"no script yet: {whole / 'N01' / 'edit' / 'N01.jsonl'} is the first")
     if not asked:
-        raise paths.Fail("no script is newer than its drawing; name the drawings to build again")
+        print("every drawing is as its script makes it")
+        return 0
     import numpy as np
     from PIL import Image
     from lib import guides, sheets

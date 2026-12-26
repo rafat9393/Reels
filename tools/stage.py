@@ -4,16 +4,19 @@
   python3 tools/stage.py new   <video-id> <summary.txt>   # a new video: its folder and its state, and stage 01 opened
   python3 tools/stage.py open  <video>          # the work as it stands: the stage in hand, or the end block that waits for a reply
   python3 tools/stage.py open  <video> 03       # back to a stage: notes on what was handed over, or a change after its approval
-  python3 tools/stage.py close <video>          # its checks, then what to save to Drive (in drive/), and its end block
+  python3 tools/stage.py close <video> 03       # the stage's checks, then what to save to Drive (in drive/), and its end block
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
+  python3 tools/stage.py next  <video> 05       # the same after a change that touched nothing before stage 05
 
 An opening holds, every time, all that a stage goes on from: its card and what the card reads, the state, learned.md in a Craft stage, whether the stage's
 tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far; and before it all what
 WORKFLOW.md says of every stage, or the whole of it with --workflow, as tools/start.sh opens it. It is kept as open.md in the video's folder.
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
+  any      a stage that is not the one in hand: a change to an earlier one starts with open <video> and its number
   04, 05   a scene that is not built as it is written now, or that is not exported; no scenes/model.md; no preview of these frames
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
+next FAILs when a stage that it is to pass over was not approved, or does not pass its checks as it was approved.
 A state whose gates are not those of stages/01-script/state-template.md FAILs too: a stage would be taken for another.
 """
 from __future__ import annotations
@@ -36,10 +39,10 @@ END = "— آخر الفتح —"
 AMMAN = timezone(timedelta(hours=3))
 GIVEN, RESTORED = "سُلّمت", "أُعيد مجلد العمل من Drive"      # in the state's log
 # what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
-MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "text/cards-v*.json", "images/*"), "03": ("vectors/plan.md",),
+MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "text/cards-v*.json", "images/*"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md", "scenes/model.md"), "05": ("scenes/rounds.md",), "06": ("edit/notes.md", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
 # what stays on Drive (WORKFLOW.md §2); the rest is built from it
-KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "text/v*/sheet*.png", "vectors/plan.md", "vectors/board-v*.png",
+KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "text/v*/sheet*.png", "vectors/rounds.md", "vectors/board-v*.png",
         "vectors/N*/edit/N*[0-9].jsonl", "vectors/N*/rig/rig-sheet.png", "scenes/*.md", "scenes/S*/scene.jsonl", "scenes/S*/qa/look*.png", "scenes/S*/qa/preview.mp4", "edit/reel.jsonl", "edit/notes.md", "edit/music/*",
         "edit/sfx/*", "renders/*-v*.mp4", "renders/qa/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
@@ -355,6 +358,8 @@ def block(video: Path, state: State) -> str:
 
 def close(video: Path, a) -> int:
     state, passed = State(video), True
+    if a.stage != state.stage:
+        raise paths.Fail(f"stage {state.stage} is the one in hand, not {a.stage}: python3 tools/stage.py open {video} {a.stage}")
     for run_, *args in checks(video, state.stage, state.version):
         ok, said = heard(run_, *args)
         passed = passed and ok
@@ -391,7 +396,7 @@ def open_(video: Path, a) -> int:
         print("\n\n".join([document("WORKFLOW.md", "" if a.workflow else "§4"), f"stage {state.stage} was handed over, and waits for Rafat's reply", block(video, state)]))
         return 0
     elif status == "approved":
-        return next_(video, a)
+        return next_(video, argparse.Namespace(stage=None, workflow=a.workflow))
     return opening(video, state, a.workflow)
 
 
@@ -399,14 +404,23 @@ def next_(video: Path, a) -> int:
     state = State(video)
     if state["stage_status"] not in ("delivered", "approved"):
         raise paths.Fail(f"stage {state.stage} is {state['stage_status']}: it is handed over by stage.py close, and approved by Rafat's reply")
+    later = STAGES[STAGES.index(state.stage) + 1:]
+    if a.stage and a.stage not in later:
+        raise paths.Fail(f"stage {a.stage} does not come after stage {state.stage}, which waits for its approval")
+    for stage in later[:later.index(a.stage)] if a.stage else ():
+        said = [f"FAIL stage {stage} was not approved yet"] if not state.approved(stage) else \
+            [out for run_, *args in checks(video, stage, state.approved(stage)) for ok, out in [heard(run_, *args)] if not ok]
+        if said:
+            print("\n".join(said))
+            raise paths.Fail(f"stage {stage} is the one to open: python3 tools/stage.py next {video} {stage}")
     if state["stage_status"] == "delivered":
         state.approve()
-    if state.stage == STAGES[-1]:
+    if not later:
         print("the reel is approved; nothing is left to open")
         return 0
-    after = STAGES[STAGES.index(state.stage) + 1]
+    after = a.stage or later[0]
     state.begin(after, state.approved(after) + 1, "in_progress", "فُتحت")
-    return opening(video, state, getattr(a, "workflow", False))
+    return opening(video, state, a.workflow)
 
 
 def new(video_id: str, summary: Path) -> Path:
@@ -441,8 +455,9 @@ def run() -> int:
         p = sub.add_parser(name)
         p.add_argument("video")
         p.set_defaults(fn=fn)
+        p.add_argument("stage", nargs=None if name == "close" else "?", choices=STAGES)
+        p.set_defaults(workflow=False)
         if name == "open":
-            p.add_argument("stage", nargs="?", choices=STAGES)
             p.add_argument("--workflow", action="store_true", help="WORKFLOW.md before it")
     a = ap.parse_args()
     video = new(a.video_id, a.summary.expanduser()) if a.cmd == "new" else paths.video(a.video)

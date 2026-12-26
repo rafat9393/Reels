@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from lib.mcp import flagged, parsed
+from lib.mcp import parsed
 from lib.paths import Fail, program
 
 # what commands take without their description naming it each time: AniCraft's yes, and FilmCraft's ways to give a time and its clips
@@ -106,9 +106,8 @@ class Refused(Exception):
         self.number, self.message = number, message
 
 
-def draw(steps: list[dict], exports: list[Path], log: Path) -> list[tuple[int, object]]:
-    """Runs steps in VectorCraft and exports the document they make. Answers with the steps whose answer needs a look, by number.
-    Every answer is kept in the log."""
+def draw(steps: list[dict], exports: list[Path], log: Path) -> None:
+    """Runs steps in VectorCraft and exports the document they make. Every answer is kept in the log."""
     given = log.with_name(log.stem + "-steps.jsonl")
     given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
     ran = subprocess.run([program("vectorcraft"), "run", "--commands", str(given), *(x for p in exports for x in ("--export", str(p)))], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -118,8 +117,6 @@ def draw(steps: list[dict], exports: list[Path], log: Path) -> list[tuple[int, o
         message = ran.stderr.strip()
         at = re.search(r"step (\d+)", message)
         raise Refused(int(at.group(1)) if at else -1, message)
-    answers = [e for e in map(parsed, ran.stdout.splitlines()) if isinstance(e, dict) and e.get("step") != "open"]      # numbered as "$N" is
-    return [(n, e.get("result")) for n, e in enumerate(answers) if flagged(e.get("result"))]
 
 
 def _document(file: Path) -> dict:

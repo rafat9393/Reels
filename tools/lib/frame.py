@@ -9,9 +9,9 @@ CONTRAST = 4.5
 TYPED_S = 0.8                  # a line is typed in this time at most, one frame at least a step
 # token -> (font family, weight, px at 1080×1920, line height)
 TOKENS = {"t-display": ("Cairo", 900, 96, 1.30), "t-quote": ("Cairo", 700, 72, 1.35), "t-body": ("Readex Pro", 500, 62, 1.40),
-          "t-label": ("Readex Pro", 600, 50, 1.40), "t-min": ("Readex Pro", 500, 42, 1.40)}
+          "t-label": ("Readex Pro", 600, 50, 1.40)}
 EDGE = 6                       # px around the letters that must stand out too
-STROKE_BLUR = 1.5              # px at 1080×1920: the thinnest stroke of the smallest text size is about 4–5 px
+STROKE_BLUR = 1.5              # px at 1080×1920: under the thinnest stroke of the smallest text size
 
 
 def rgb(h: str) -> tuple[int, int, int]:

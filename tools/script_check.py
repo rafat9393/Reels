@@ -20,10 +20,11 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
               a {keyword} in a line with Latin letters or digits, which cannot be coloured (R4)
   total       the whole script outside 180–210 words (R9)
   length      a line over 12 words (R12)
+  width       a line, or what // makes of it, wider in its size than the safe area (R4)
   ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
-  reel        no «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
+  reel        no «جولة الأفكار», «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
   staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing; a time
               outside the scene; or a scene over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or
@@ -35,7 +36,7 @@ import argparse
 import json
 import re
 
-from lib import paths, record
+from lib import cards, paths, record
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
 from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, words
@@ -85,6 +86,9 @@ class Check:
                 self.fail("marks", f"{lid}: {message}")
         if re.search("[\u0600-\u06ff]", text) and re.search("[,;?]", text):
             self.fail("marks", f"{lid}: Latin , ; ? in an Arabic line; use ، ؛ ؟")
+        if line.token in TOKENS:
+            for part, w in cards.wide(line):
+                self.fail("width", f"{lid}: «{part}» is {w} px wide in {line.token}, of {cards.PART_W} at most: break it with // where the phrase ends, or give it another size")
         if (n := count_words(raw)) > LINE_WORDS:
             self.fail("length", f"{lid}: {n} words, a line has {LINE_WORDS} at most: split it into lines that each stand alone")
 

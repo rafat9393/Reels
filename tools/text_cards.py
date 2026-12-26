@@ -12,7 +12,7 @@ The executor writes the file, and adds to it as the work grows:
   "type"        "word" (the default) or "letter": the typing's step. "align": "center" (the default) or "right"
   ink, accent, type and align are given for the scene, or for one line beside its x and y
 
-In the script {word} is the keyword, and // breaks the line; what does not fit the safe width is broken at the most balanced place.
+In the script {word} is the keyword, and // breaks the line: it breaks nowhere else.
 
 Writes <line>.png, <line>.type/01.png, 02.png… (the line as it is typed, the last step equal to the card), cards.json, report.txt, and
 sheet.png (sheet-p2.png…): every scene with its lines in their places, on a frame each where they would cover one another. A scene
@@ -155,7 +155,7 @@ def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown]
     return [f"cards: {len(kept)} of {len(script.order)} in {out}", *(f"FAIL {f}" for f in fails)], fails, shown, out
 
 
-ASKED = "هل يزاحم سطر بؤرة المشهد؟ وهل كسر السطر عند حد العبارة؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
+ASKED = "هل يزاحم سطر بؤرة المشهد؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
 
 
 def make(video: Path, only: list[str]) -> int:

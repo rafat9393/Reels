@@ -16,7 +16,7 @@ from lib.paths import Fail, pins, root
 from lib.script import Line
 
 FILES = {"Cairo": ("Cairo[slnt,wght].ttf", "CAIRO_SHA"), "Readex Pro": ("ReadexPro[HEXP,wght].ttf", "READEX_SHA")}
-SAFE_W = SAFE[2] - SAFE[0]
+PART_W = SAFE[2] - SAFE[0] - EDGE      # the widest that one line of a card may be: a drawn one is up to 5 px wider than its letters measure
 STEPS = round(TYPED_S * FPS)
 SS = 8  # Pillow with raqm draws a line as one mask, yet at 1x it leaves thin semi-transparent seams where Arabic letters join (Cairo
         # 900 at 96 px: 45 seam columns, alpha down to 132; Cairo 700 at 72: 40, down to 59; measured 2026-12-19). Drawing at 4x alone
@@ -58,34 +58,15 @@ def width(f, text: str) -> float:
 
 # ---------- its lines on the card ----------
 
-def broken(f, text: str) -> list[str]:
-    """A line as the lines of its card: broken at every //, and where a part does not fit the safe width, at the fewest and most
-    balanced word boundaries, never leaving one word alone when that can be avoided."""
-    if "//" in text:
-        return [line for part in text.split("//") if part.strip() for line in broken(f, part.strip())]
-    words = text.split()
-    n, wide = len(words), functools.cache(lambda i, j: width(f, bare(" ".join(words[i:j]))))
-    if wide(0, n) <= SAFE_W:
-        return [text]
+def broken(text: str) -> list[str]:
+    """A line as the lines of its card: broken at every //, and nowhere else."""
+    return [part.strip() for part in text.split("//") if part.strip()]
 
-    @functools.cache
-    def best(start: int, lines: int, least: int):
-        """The breaks of the words from `start` on, over this many lines: (the widest line, where each ends)."""
-        if not lines:
-            return (0.0, ()) if start == n else None
-        found = None
-        for end in range(start + least, n + 1):
-            if wide(start, end) > SAFE_W:
-                break
-            rest = best(end, lines - 1, least)
-            if rest and (found is None or max(wide(start, end), rest[0]) < found[0]):
-                found = (max(wide(start, end), rest[0]), (end, *rest[1]))
-        return found
-    for lines in range(2, n + 1):
-        for least in (2, 1):
-            if got := best(0, lines, least):
-                return [" ".join(words[a:b]) for a, b in zip((0, *got[1]), got[1])]
-    return [text]
+
+def wide(line: Line) -> list[tuple[str, int]]:
+    """The parts of a line that its size makes wider than the safe area, each with its width."""
+    f = font(line.token)
+    return [(bare(part), w) for part in broken(line.text) if (w := round(width(f, bare(part)))) > PART_W]
 
 
 def draw_line(f, text: str, ink: str, accent: str | None, box) -> Image.Image:
@@ -167,7 +148,7 @@ class Card:
 def laid(line: Line) -> tuple:
     """A line as it lies on its card: its font, its lines, the box of each at SS times its size, and the step from one to the next."""
     f, (_, _, px, height) = font(line.token), TOKENS[line.token]
-    lines = broken(f, line.text)
+    lines = broken(line.text)
     # one top and one bottom for every line of the card (the highest mark and the deepest tail of any line), so that each keeps its
     # whole height and all sit on baselines one step apart
     boxes = [f.getbbox(bare(x), anchor="ra", direction="rtl", language="ar") for x in lines]

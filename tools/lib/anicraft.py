@@ -90,7 +90,6 @@ class Builder:
         self.top = self.cam = None      # the layer made last, and the camera's
         self.refused: list[tuple[int, Refused]] = []
         self.lost: set[str] = set()      # elements a refused step left half made
-        self.notes: list[str] = []
         self.names: dict[str, dict] = {}
 
     def guard(self, line: int, name: str | None, step, *args) -> None:
@@ -155,8 +154,6 @@ class Builder:
         a = self.a
         e.layer = self.layer(e.name)
         got = a.run("file.import_to_library", path=str(e.file), name=e.name)
-        if got.get("skipped"):
-            self.notes.append(f"{e.name}: AniCraft did not take in from the drawing: " + ", ".join(f"{k} ×{v}" for k, v in got["skipped"].items()))
         if e.start:
             a.run("timeline.insert_blank_keyframe", layer=e.layer, frame=e.start)
         a.run("timeline.goto", frame=e.start)

@@ -154,7 +154,6 @@ def start(a) -> int:
 
 
 def call(a) -> int:
-    from lib.mcp import flagged
     try:
         given = json.loads(a.arguments)
     except json.JSONDecodeError as e:
@@ -162,8 +161,8 @@ def call(a) -> int:
     if not isinstance(given, dict):
         raise paths.Fail('the arguments are one JSON object: {"key": "value"}')
     got = ask(a.program, {"tool": a.tool, "arguments": given})
-    failed, notes = got["isError"] or got["partial"], flagged(got["value"])
-    print(f"{'FAIL' if failed else 'ok'} #{got['n']} {a.tool}" + (f" ({', '.join(notes)})" if notes else "") + "".join(f"\nFAIL partial: {gap}" for gap in got["partial"]))
+    failed = got["isError"] or got["partial"]
+    print(f"{'FAIL' if failed else 'ok'} #{got['n']} {a.tool}" + "".join(f"\nFAIL partial: {gap}" for gap in got["partial"]))
     for line in (*got["images"], json.dumps(got["value"], ensure_ascii=False, separators=(",", ":")) if isinstance(got["value"], (dict, list)) else got["text"]):
         print(line)
     return 1 if failed else 0
