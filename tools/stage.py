@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Opens a stage and hands it over, each in one step, and writes 00-state.md on the way (WORKFLOW.md §3 and §6).
 
-  python3 tools/stage.py new   <video-id> <summary.txt> --topic "..."   # a new video: its folder and its state, and stage 01 opened
+  python3 tools/stage.py new   <video-id> <summary.txt>   # a new video: its folder and its state, and stage 01 opened
   python3 tools/stage.py open  <video>          # the work as it stands: the stage in hand, or the end block that waits for a reply
   python3 tools/stage.py open  <video> 03       # back to a stage: notes on what was handed over, or a change after its approval
-  python3 tools/stage.py close <video>          # its checks, then what to look at, what to save to Drive, and its end block
+  python3 tools/stage.py close <video>          # its checks, then what to look at, what to save to Drive (in drive/), and its end block
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
 
 An opening holds, every time, all that a stage goes on from: its card and what the card reads, the state, learned.md, whether the stage's
-tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far. It is kept as
-open.md in the video's folder.
+tools answer, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so far; and WORKFLOW.md
+before it all with --workflow, as tools/start.sh opens it. It is kept as open.md in the video's folder.
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
   04, 05   a scene that is not built as it is written now, or that is not exported; no scenes/model.md; no renders/preview-v<k>.mp4 of
@@ -255,12 +255,12 @@ def to_assemble(video: Path) -> str:
 STARTS = {"01": the_text, "02": the_voice, "03": to_draw, "04": to_model, "05": to_animate, "06": to_assemble}
 
 
-def opening(video: Path, state: State) -> int:
+def opening(video: Path, state: State, workflow: bool = False) -> int:
     """Prints all that the stage in hand goes on from, and keeps it in open.md."""
     import tools_check
     now_at = state.stage
     ok, tools = heard(tools_check.check, now_at)
-    parts = [(p, document(p)) for p in (str(card(now_at).relative_to(paths.REPO)), *reads(now_at))]
+    parts = [(p, document(p)) for p in (*(["WORKFLOW.md"] if workflow else []), str(card(now_at).relative_to(paths.REPO)), *reads(now_at))]
     parts.append(("00-state.md", state.text.partition("\n## السجل")[0].strip()))
     if now_at in CRAFT:
         kept = (video / "learned.md").read_text(encoding="utf-8").strip() if (video / "learned.md").is_file() else ""
@@ -351,8 +351,12 @@ def close(video: Path, a) -> int:
     if state["stage_status"] != "delivered":
         state["stage_status"] = "delivered"
         state.write(f"{GIVEN} v{state.version}")
-    new = [f for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file() and (not since or f.stat().st_mtime >= since.timestamp())]
-    print(f"to Drive, REELS-videos/{video.name}/: " + "  ".join(str(f.relative_to(video)) for f in new))
+    new = [f.relative_to(video) for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file() and (not since or f.stat().st_mtime >= since.timestamp())]
+    shutil.rmtree(video / "drive", ignore_errors=True)
+    for f in new:
+        (video / "drive" / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(video / f, video / "drive" / f)
+    print(f"to Drive, REELS-videos/{video.name}/, all of it in {video / 'drive'}: " + "  ".join(map(str, new)))
     print(f"\n{block(video, state)}")
     return 0
 
@@ -367,13 +371,12 @@ def open_(video: Path, a) -> int:
     if a.stage and (a.stage != state.stage or status == "delivered"):
         given = state.version if a.stage == state.stage else state.approved(a.stage)      # the last version of it that Rafat saw
         state.begin(a.stage, given + 1, "changes_requested" if given else "in_progress", "أُعيدت" if given else "فُتحت")
-        return opening(video, state)
     elif status == "delivered":
-        print(f"stage {state.stage} was handed over, and waits for Rafat's reply\n\n{block(video, state)}")
+        print("\n\n".join([*([document("WORKFLOW.md")] if a.workflow else []), f"stage {state.stage} was handed over, and waits for Rafat's reply", block(video, state)]))
         return 0
     elif status == "approved":
         return next_(video, a)
-    return opening(video, state)
+    return opening(video, state, a.workflow)
 
 
 def next_(video: Path, a) -> int:
@@ -387,22 +390,24 @@ def next_(video: Path, a) -> int:
         return 0
     after = STAGES[STAGES.index(state.stage) + 1]
     state.begin(after, state.approved(after) + 1, "in_progress", "فُتحت")
-    return opening(video, state)
+    return opening(video, state, getattr(a, "workflow", False))
 
 
-def new(video_id: str, summary: Path, topic: str) -> Path:
-    """A new video's folder, with the text as Rafat sent it and its state."""
+def new(video_id: str, summary: Path) -> Path:
+    """A new video's folder, with the text as Rafat sent it and its state; or the one that this text has already."""
     video = paths.root() / "videos" / video_id
-    if (video / "00-state.md").exists():
-        raise paths.Fail(f"{video} is there already: stage.py open {video}")
     if not summary.is_file():
         raise paths.Fail(f"no {summary}")
+    if (video / "00-state.md").exists():
+        if (video / "source" / "summary.txt").read_bytes() != summary.read_bytes():
+            raise paths.Fail(f"{video} is there already, from another text: a new video takes another name")
+        return video
     for d in ("source", "script", "voice", "images", "text"):
         (video / d).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(summary, video / "source" / "summary.txt")
     (video / "00-state.md").write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
     state = State(video)
-    state["video_id"], state["topic"] = video_id, topic
+    state["video_id"] = video_id
     state["source"] = f"source/summary.txt ({len(summary.read_text(encoding='utf-8-sig').split())} كلمة)"
     state.begin("01", 1, "in_progress", "فُتحت")
     return video
@@ -414,7 +419,7 @@ def run() -> int:
     p = sub.add_parser("new")
     p.add_argument("video_id", metavar="video-id")
     p.add_argument("summary", type=Path)
-    p.add_argument("--topic", required=True, help="what the text is about, in a line")
+    p.add_argument("--workflow", action="store_true", help="WORKFLOW.md before it")
     p.set_defaults(fn=open_, stage=None)
     for name, fn in (("open", open_), ("close", close), ("next", next_)):
         p = sub.add_parser(name)
@@ -422,8 +427,9 @@ def run() -> int:
         p.set_defaults(fn=fn)
         if name == "open":
             p.add_argument("stage", nargs="?", choices=STAGES)
+            p.add_argument("--workflow", action="store_true", help="WORKFLOW.md before it")
     a = ap.parse_args()
-    video = new(a.video_id, a.summary.expanduser(), a.topic) if a.cmd == "new" else paths.video(a.video)
+    video = new(a.video_id, a.summary.expanduser()) if a.cmd == "new" else paths.video(a.video)
     return record.timed(video, f"stage.py {a.cmd}" + (f" {a.stage}" if getattr(a, "stage", None) else ""), a.fn, video, a)
 
 
