@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-CLOSE = 0.55       # px: how far a curve may pass from the edge it follows
+CLOSE = 0.55       # px: how far a curve passes from the edge it follows, at most
 ARM = 7            # px on each side of a point, over which its turn is measured
 CORNER = 38        # degrees: a turn this sharp, taken at one point, is a corner
 
@@ -95,11 +95,11 @@ def bezier(q: np.ndarray, t: np.ndarray) -> np.ndarray:
     return (1 - t) ** 3 * q[0] + 3 * (1 - t) ** 2 * t * q[1] + 3 * (1 - t) * t * t * q[2] + t ** 3 * q[3]
 
 
-def curves(p: np.ndarray, leaves: np.ndarray, comes: np.ndarray) -> list[np.ndarray]:
+def curves(p: np.ndarray, leaves: np.ndarray, comes: np.ndarray, close: float) -> list[np.ndarray]:
     """As few cubic curves as pass by the points: one if it is close enough, or two that meet smoothly where it is farthest."""
     chord = p[-1] - p[0]
     long = np.hypot(*chord)
-    if len(p) < 3 or long and np.abs((p - p[0]) @ np.array([-chord[1], chord[0]]) / long).max() < CLOSE and max(turn(leaves[None], chord[None])[0], turn(-comes[None], chord[None])[0]) < 4:
+    if len(p) < 3 or long and np.abs((p - p[0]) @ np.array([-chord[1], chord[0]]) / long).max() < close and max(turn(leaves[None], chord[None])[0], turn(-comes[None], chord[None])[0]) < 4:
         return [np.array([p[0], p[-1]])]
     u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
     u /= u[-1]
@@ -114,7 +114,7 @@ def curves(p: np.ndarray, leaves: np.ndarray, comes: np.ndarray) -> list[np.ndar
         q = np.array([p[0], p[0] + leaves * length[0], p[-1] + comes * length[1], p[-1]])
         off = bezier(q, u) - p
         away = np.hypot(*off.T)
-        if away.max() < CLOSE:
+        if away.max() < close:
             return [q]
         d1 = 3 * ((1 - u) ** 2)[:, None] * (q[1] - q[0]) + 6 * (u * (1 - u))[:, None] * (q[2] - q[1]) + 3 * (u * u)[:, None] * (q[3] - q[2])
         d2 = 6 * (1 - u)[:, None] * (q[2] - 2 * q[1] + q[0]) + 6 * u[:, None] * (q[3] - 2 * q[2] + q[1])
@@ -123,34 +123,34 @@ def curves(p: np.ndarray, leaves: np.ndarray, comes: np.ndarray) -> list[np.ndar
         u[0], u[-1] = 0, 1
     k = int(np.clip(away.argmax(), 1, len(p) - 2))
     along = unit(p[max(k - 6, 0)] - p[min(k + 6, len(p) - 1)])
-    return curves(p[:k + 1], leaves, along) + curves(p[k:], -along, comes)
+    return curves(p[:k + 1], leaves, along, close) + curves(p[k:], -along, comes, close)
 
 
-def fitted(line: np.ndarray) -> list[np.ndarray]:
+def fitted(line: np.ndarray, close: float) -> list[np.ndarray]:
     """A closed line as straight pieces and curves, broken only at its corners."""
     p = even(line)
     n, at = len(p), corners(p)
     if not at:
         along = unit(p[6 % n] - p[-6])
-        return curves(np.concatenate([p, p[:1]]), along, -along)
+        return curves(np.concatenate([p, p[:1]]), along, -along, close)
     ring = lambda i, j: p[np.arange(i, j + 1) % n]
     true, out = {i: point(p, i, (i - h - 1) % n + 1, (j - i - 1) % n + 1) for h, i, j in zip([at[-1], *at], at, [*at[1:], at[0]])}, []
     for i, j in zip(at, [*at[1:], at[0] + n]):
         middle = ring(i + 2, j - 2) if j - i > 5 else ring(i + 1, j - 1) if j - i > 2 else p[:0]
         q = np.concatenate([[true[i]], middle, [true[j % n]]])
         k = min(5, len(q) - 1)
-        out += curves(q, unit(q[k] - q[0]), unit(q[-1 - k] - q[-1]))
+        out += curves(q, unit(q[k] - q[0]), unit(q[-1 - k] - q[-1]), close)
     return out
 
 
-def path(inside: np.ndarray, reach: np.ndarray, left: float = 0, top: float = 0) -> str:
-    """An area's outline as path data, its first pixel standing at left, top."""
+def path(inside: np.ndarray, reach: np.ndarray, left: float = 0, top: float = 0, close: float = CLOSE) -> str:
+    """An area's outline as path data, its first pixel standing at left, top; close: how far a curve may pass from it."""
     said = lambda v: f"{v[0] + left:.1f} {v[1] + top:.1f}"
     out = []
     for line in loops(inside, reach):
         if len(line) < 12:
             continue
-        pieces = fitted(line)
+        pieces = fitted(line, close)
         out.append("M" + said(pieces[0][0]))
         out += [f"L{said(q[1])}" if len(q) == 2 else "C" + " ".join(map(said, q[1:])) for q in pieces]
         out.append("Z")

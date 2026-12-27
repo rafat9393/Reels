@@ -5,7 +5,8 @@ is made over it (stage 03). The choice is always made by looking.
   python3 tools/images.py sheet <video>                             # the four looks side by side; then every scene as its image, what
         the voice says over it, and its change
   python3 tools/images.py shapes <video> N01 N02                    # an image's flat shapes, each with its number, for the "part" lines of
-        the drawing's script: the image beside its shapes, and the places where small ones crowd, larger
+        the drawing's script: the image beside its shapes, and the places where small ones crowd, larger. The parts that are found in
+        it by the names its scenes' cards give them (tools/lib/named.py) are in their colours there, and begin the script if there is none
   python3 tools/images.py shapes <video> N01 --at 320,900,400,500   # these parts of it larger instead: left, top, width, height
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500    # a part of the image under a numbered grid, beside the same part of the
         drawing once it is built, and its outlines over the image; without --at, the whole image
@@ -104,31 +105,42 @@ def grid(video: Path, a) -> int:
 
 
 def shapes(video: Path, a) -> int:
-    from lib import guides, sheets
+    import vectors
+    from lib import guides, named, sheets
     from lib import shapes as flat
     from lib.frame import H, W
-    folder, made = video / "images" / "grid", []
+    folder, made, said, whole = video / "images" / "grid", [], [], (0, 0, W, H)
     folder.mkdir(exist_ok=True)
-    files = [guides.named(video, name) for name in a.names]
-    for name, file, found in zip(a.names, files, flat.of_all(files)):
-        places, large, near = [region(x) for x in a.at or []] or flat.crowded(found), set(), []
+    images = {name: guides.named(video, name) for name in a.names}
+    seen = dict(zip(images, flat.of_all(list(images.values()))))
+    asked = vectors.parts_asked(video) if named.key() and not a.at else {}
+    begun = named.begin(video, images, seen, asked)
+    for name, file in images.items():
+        found, at, held, large = seen[name], None, set(), set()
+        if name in begun:
+            parts = [flat.part(d) for d in begun[name]]
+            gone = sorted(asked[name] - {p.name for p in parts})
+            at, held = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}
+            said += [f"{name}:\n{''.join(map(named.line, begun[name]))}" + (f"not found: {', '.join(gone)}\n" if gone else "")]
+        places, near = [region(x) for x in a.at or []] or flat.crowded(found, held), []
         if places:
             tiles = []
-            for at in places:
-                im, numbers = flat.numbered(found, at, 760)
-                large |= {n for n in numbers if all(at[k] <= found.boxes[n - 1][k] and found.boxes[n - 1][k + 2] <= at[k] + at[k + 2] for k in (0, 1))}
-                tiles.append(guides.ruled(im, at))
+            for place in places:
+                im, numbers = flat.numbered(found, place, 760, parts=at)
+                large |= {n for n in numbers if all(place[k] <= found.boxes[n - 1][k] and found.boxes[n - 1][k + 2] <= place[k] + place[k + 2] for k in (0, 1))}
+                tiles.append(guides.ruled(im, place))
             near = [folder / f"{name}-shapes-at.png"]
             guides.column([guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]).save(near[0])
         if not a.at:
-            whole = (0, 0, W, H)
             made.append(folder / f"{name}-shapes.png")
-            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(made[-1])
+            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large, at)[0])]).save(made[-1])
             (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
         made += near
-    sheets.together(f"the shapes of {' '.join(a.names)}", made)
+    sheets.together(f"the shapes of {' '.join(images)}", made, vectors.WHOLE if any(begun.values()) else "")
     if not a.at:
         print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")
+    if said:
+        print(f"the parts that were found, in {video / 'vectors' / 'N<nn>' / 'edit' / 'N<nn>.jsonl'} where there was none:\n{''.join(said)}", end="")
     return 0
 
 

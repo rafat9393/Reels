@@ -96,7 +96,7 @@ class Script:
                     parts[n] = shapes.part(d)
                 except paths.Fail as e:
                     bad.append(f"line {n}: {e}")
-        if any(p.shapes for p in parts.values()) and not bad:
+        if any(p.shapes or p.but is not None for p in parts.values()) and not bad:
             try:
                 found = shapes.of(guides.of(paths.video(self.file), self.file.stem, None))
                 made, left = shapes.drawn(found, list(parts.values()))
@@ -211,8 +211,9 @@ def due(whole: Path) -> dict[str, bool]:
     return {p.stem: min(when(p.with_suffix(".svg")), when(whole / p.stem / "drawing.svg")) < when(p) for p in scripts}
 
 
+WHOLE = "هل في كل جزء كل ما هو منه، ولا شيء من غيره؟"
 ASKED = {"look": "أين الرسم أضعف من صورته: شيء ناقص، أو شيئان التصقا، أو خط شارد أو منقطع؟ ومن بعيد: هل تسبق العين إلى ما تسبق إليه في الصورة؟",
-         "parts": "هل في كل جزء كل ما هو منه، ولا شيء من غيره؟ وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته؟"}
+         "parts": f"{WHOLE} وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته؟"}
 
 
 def draw(video: Path, a) -> int:
