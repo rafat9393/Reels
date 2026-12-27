@@ -214,8 +214,7 @@ def look(frames: dict, out: Path) -> list[Path]:
 
 
 def due(whole: Path) -> dict[str, bool]:
-    """Every drawing that has a script, and whether it is still to be built from it as it is now: one whose last build failed, and one
-    brought back from Drive, are too."""
+    """Every drawing that has a script, and whether it is still to be built from it as it is now, as one whose last build failed is."""
     when = lambda p: p.stat().st_mtime if p.is_file() else 0
     scripts = [p for p in sorted(whole.glob("N*/edit/N*.jsonl")) if p.stem == p.parent.parent.name]
     return {p.stem: min(when(p.with_suffix(".svg")), when(whole / p.stem / "drawing.svg")) < when(p) for p in scripts}

@@ -3,8 +3,9 @@
 
   python3 tools/stage.py new   <video-id> <summary.txt>   # a new video: its folder and its state, and stage 01 opened
   python3 tools/stage.py open  <video>          # the work as it stands: the stage in hand, or the end block that waits for a reply
+  python3 tools/stage.py open  <video-id>.zip   # the same from the video's one file, wherever its folder is gone or is older
   python3 tools/stage.py open  <video> 03       # back to a stage: notes on what was handed over, or a change after its approval
-  python3 tools/stage.py close <video> 03       # the stage's checks, then what to save to Drive (in drive/), and its end block
+  python3 tools/stage.py close <video> 03       # the stage's checks, then the video's one file, <video>/<video-id>.zip, and its end block
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
   python3 tools/stage.py next  <video> 05       # the same after a change that touched nothing before stage 05
 
@@ -27,6 +28,7 @@ import io
 import re
 import shutil
 import subprocess
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,14 +39,12 @@ CRAFT = {"03": "VectorCraft", "04": "AniCraft", "05": "AniCraft", "06": "FilmCra
 TEMPLATE = paths.REPO / "stages" / "01-script" / "state-template.md"
 END = "— آخر الفتح —"
 AMMAN = timezone(timedelta(hours=3))
-GIVEN, RESTORED = "سُلّمت", "أُعيد مجلد العمل من Drive"      # in the state's log
 # what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
 MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "text/cards-v*.json", "images/*"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md", "scenes/model.md"), "05": ("scenes/rounds.md",), "06": ("edit/notes.md", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
-# what stays on Drive (WORKFLOW.md §2); the rest is built from it
-KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "text/v*/sheet*.png", "vectors/rounds.md", "vectors/board-v*.png",
-        "vectors/N*/edit/N*[0-9].jsonl", "vectors/N*/rig/rig-sheet.png", "scenes/*.md", "scenes/S*/scene.jsonl", "scenes/S*/qa/look*.png", "scenes/S*/qa/preview.mp4", "edit/reel.jsonl", "edit/notes.md", "edit/music/*",
-        "edit/sfx/*", "renders/*-v*.mp4", "renders/qa/*", "publish/*")
+# what the video's one file holds (WORKFLOW.md §2); the rest is built from it
+KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
+        "scenes/*.md", "scenes/S*/scene.jsonl", "edit/reel.jsonl", "edit/notes.md", "edit/music/*", "edit/sfx/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
          "كل سطر ونهايته)؛ فالمشاهد تُبنى على توقيتك.\n\n")
 
@@ -108,16 +108,45 @@ class State:
         self.text = f"{self.text.rstrip()}\n| {version} | {now():%Y-%m-%d %H:%M} | {self.stage} | {event} |\n"
         self.file.write_text(self.text, encoding="utf-8")
 
-    def saved(self) -> datetime | None:
-        """Since when the video's folder holds what Drive does not: the last stage handed over before this one."""
-        rows = re.findall(r"^\|\s*\d+\s*\|\s*([\d-]+ [\d:]+)\s*\|[^|]*\|\s*(" + f"{GIVEN}|{RESTORED}" + r")", self.text, flags=re.M)
-        if self["stage_status"] == "delivered" and rows and rows[-1][1] == GIVEN:
-            rows.pop()
-        return datetime.strptime(rows[-1][0], "%Y-%m-%d %H:%M").replace(tzinfo=AMMAN) if rows else None
-
 
 def now() -> datetime:
     return datetime.now(AMMAN)
+
+
+def with_folders(video: Path) -> Path:
+    for d in ("source", "script", "voice", "images", "text"):
+        (video / d).mkdir(parents=True, exist_ok=True)
+    return video
+
+
+def packed(video: Path) -> Path:
+    """The video's one file, made again: all that its folder is built from."""
+    out = video / f"{video.name}.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+        for f in (f for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file()):
+            z.write(f, Path(video.name) / f.relative_to(video))
+    return out
+
+
+def unpacked(given: str) -> str | Path:
+    """A video as an opening names it. Its one file is unpacked into videos/, and its text laid on its images again, unless its folder
+    is there and has gone as far; an older folder is kept beside it, under the version of its state."""
+    import text_cards
+    if not zipfile.is_zipfile(file := Path(given).expanduser()):
+        return given
+    version = lambda text: int(re.search(r"^state_version:\s*(\d+)", text, flags=re.M)[1])
+    with zipfile.ZipFile(file) as z:
+        if not (state := next((n for n in z.namelist() if re.fullmatch(r"[\w-]+/00-state\.md", n)), None)):
+            raise paths.Fail(f"{file} is no video's file: a close makes it, <video-id>.zip")
+        video = paths.root() / "videos" / Path(state).parent
+        if (video / "00-state.md").is_file():
+            if (here := version((video / "00-state.md").read_text(encoding="utf-8"))) >= version(z.read(state).decode()):
+                return video
+            video.rename(video.with_name(f"{video.name}-{here}"))
+        z.extractall(video.parent)
+    if [*video.glob("text/cards-v*.json")]:
+        heard(text_cards.lay, video, [])
+    return with_folders(video)
 
 
 def commit() -> str:
@@ -352,7 +381,7 @@ def block(video: Path, state: State) -> str:
     at = state.stage
     after = title(STAGES[STAGES.index(at) + 1]) if at != STAGES[-1] else "اكتمل الريل"
     return (f"{VOICE if at == '01' else ''}— انتهت المرحلة {at}: {title(at)}، الإصدار {state.version}.\n"
-            f"مكانه في Drive: REELS-videos/{video.name}/، ونسخة العمل في: {video}\n"
+            f"يُكمَل الفيديو من أي مكان بملف واحد: {video.name}.zip\n"
             f"هذه بوابة اعتماد: «التالي» يعني اعتماد {gates(state.text)[int(at) - 1]}.\n\n"
             f"ردّ بكلمة واحدة:\n• تعديل — واكتب ملاحظاتك بعدها في الرسالة نفسها\n• التالي — {after}")
 
@@ -369,17 +398,10 @@ def close(video: Path, a) -> int:
     if not passed:
         print(f"stage {state.stage} is not handed over")
         return 1
-    since = state.saved()
     if state["stage_status"] != "delivered":
         state["stage_status"] = "delivered"
-        state.write(f"{GIVEN} v{state.version}")
-    new = [f.relative_to(video) for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file() and (not since or f.stat().st_mtime >= since.timestamp())]
-    shutil.rmtree(video / "drive", ignore_errors=True)
-    for f in new:
-        (video / "drive" / f).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(video / f, video / "drive" / f)
-    print(f"to Drive, REELS-videos/{video.name}/, all of it in {video / 'drive'}: " + "  ".join(map(str, new)))
-    print(f"\n{block(video, state)}")
+        state.write(f"سُلّمت v{state.version}")
+    print(f"the video's one file, to hand over with it: {packed(video)}\n\n{block(video, state)}")
     return 0
 
 
@@ -388,8 +410,6 @@ def close(video: Path, a) -> int:
 def open_(video: Path, a) -> int:
     state = State(video)
     status = state["stage_status"]
-    if not (video / "open.md").is_file() and GIVEN in state.text:
-        state.write(RESTORED)
     if a.stage and (a.stage != state.stage or status == "delivered"):
         given = state.version if a.stage == state.stage else state.approved(a.stage)      # the last version of it that Rafat saw
         state.begin(a.stage, given + 1, "changes_requested" if given else "in_progress", "أُعيدت" if given else "فُتحت")
@@ -433,9 +453,7 @@ def new(video_id: str, summary: Path) -> Path:
         if (video / "source" / "summary.txt").read_bytes() != summary.read_bytes():
             raise paths.Fail(f"{video} is there already, from another text: a new video takes another name")
         return video
-    for d in ("source", "script", "voice", "images", "text"):
-        (video / d).mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(summary, video / "source" / "summary.txt")
+    shutil.copyfile(summary, with_folders(video) / "source" / "summary.txt")
     (video / "00-state.md").write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
     state = State(video)
     state["video_id"] = video_id
@@ -461,7 +479,7 @@ def run() -> int:
         if name == "open":
             p.add_argument("--workflow", action="store_true", help="WORKFLOW.md before it")
     a = ap.parse_args()
-    video = new(a.video_id, a.summary.expanduser()) if a.cmd == "new" else paths.video(a.video)
+    video = new(a.video_id, a.summary.expanduser()) if a.cmd == "new" else paths.video(unpacked(a.video) if a.cmd == "open" else a.video)
     return record.timed(video, f"stage.py {a.cmd}" + (f" {a.stage}" if getattr(a, "stage", None) else ""), a.fn, video, a)
 
 
