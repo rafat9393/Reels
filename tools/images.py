@@ -2,26 +2,20 @@
 """The images the reel is drawn over: the four looks and the image of every drawing (stage 02), and an image as the drawing
 is made over it (stage 03). The choice is always made by looking.
 
-  python3 tools/images.py looks <video>                             # the four looks side by side
-  python3 tools/images.py sheet <video>                             # every scene as its image, what the voice says over it, and its change
-  python3 tools/images.py grid  <video> N01 N02                     # an image under a numbered grid, to read places from
-  python3 tools/images.py grid  <video> N01 --at 320,900,400,500 --at 600,300,300,300
-        parts of it larger (left, top, width, height), each on a picture of its own; once the drawing is built, the same part of
-        it beside the image, and its outlines over the image
-  python3 tools/images.py shapes <video> N01 N02                    # its flat shapes, each with its number, for the "part" lines of the
-        drawing's script (tools/vectors.py): the image beside its shapes, the places where small ones crowd, larger, and the
-        colour and middle of each in images/grid/N01-shapes.txt; --at shows other parts of it larger, as in grid
+  python3 tools/images.py sheet <video>                             # the four looks side by side; then every scene as its image, what
+        the voice says over it, and its change
+  python3 tools/images.py shapes <video> N01 N02                    # an image's flat shapes, each with its number, for the "part" lines of
+        the drawing's script: the image beside its shapes, and the places where small ones crowd, larger
+  python3 tools/images.py shapes <video> N01 --at 320,900,400,500   # these parts of it larger instead: left, top, width, height
+  python3 tools/images.py grid  <video> N01 --at 320,900,400,500    # a part of the image under a numbered grid, beside the same part of the
+        drawing once it is built, and its outlines over the image; without --at, the whole image
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/:
   look-1 … look-4   the same scene in four looks
   N01               a drawing's image: its whole artboard, as its first scene shows it
   N01-S04           the same place from the same camera, for a later scene of that drawing that shows it otherwise
   bare-N01          and any other name but these: a help for the drawing, as the same place with nothing in front of it
-Every one is seen at 1080×1920, filling the frame. grid takes any of these names.
-
-Writes images/looks-v<k>.png and images/sheet-v<k>.png (sheet-v<k>-p2.png…), k being the number of the scenes file, with the safe area
-drawn on each; and images/grid/.
-FAIL (exit 1): not four looks; a drawing of the scenes with no image; an image whose name is no drawing, or no later scene of its drawing.
+Every one is seen at 1080×1920, filling the frame.
 """
 from __future__ import annotations
 
@@ -31,19 +25,20 @@ from pathlib import Path
 from lib import paths, record
 
 
-ASKED = ("الصورة وحدها أولًا: يُكتب في سجل الجولة ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ ما تحتها: هل هي المشهد قبل أن يقع "
+ASKED = ("الصورة وحدها أولًا: يُكتب في «الجولات» ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ ما تحتها: هل هي المشهد قبل أن يقع "
         "تحوله، وفيها كل ما يحتاجه ليقع؟ وما نقص، أو قال معنى آخر، يُولَّد بوصف أوضح أو تُغيَّر فكرته.\n"
         "هل الشخص هو نفسه، وهل يد واحدة رسمتها كلها، بحواف واضحة لكل شيء فيها؟ وهل يختلف كل مشهد عن جاره؟ وهل في كل صورة مكان هادئ لأسطرها، فاتح بوضوح أو داكن بوضوح؟")
 
 
-def looks(video: Path, a) -> int:
+def looks(video: Path, version: int) -> list[str]:
+    """The board of the four looks, and which of them are not there."""
     from lib import guides, sheets
     files = {n: guides.find(video, f"look-{n}") for n in range(1, 5)}
-    if missing := [f"look-{n}" for n, f in files.items() if not f]:
-        raise paths.Fail(f"no {', '.join(missing)} in {video / 'images'}: the board has four looks")
-    out = video / "images" / f"looks-v{paths.version(paths.newest(video / 'script', 'scenes'))}.png"
-    sheets.together("the four looks", sheets.pages([sheets.Tile(sheets.framed(guides.fitted(f), 2), str(n)) for n, f in files.items()], out, cols=4))
-    return 0
+    if missing := [f"look-{n}: no image in {video / 'images'}" for n, f in files.items() if not f]:
+        return missing
+    sheets.together("the four looks", sheets.pages([sheets.Tile(sheets.framed(guides.fitted(f), 2), str(n)) for n, f in files.items()],
+                                                   video / "images" / f"looks-v{version}.png", cols=4))
+    return []
 
 
 def sheet(video: Path, a) -> int:
@@ -51,6 +46,10 @@ def sheet(video: Path, a) -> int:
     from lib.script import Scenes, Script, field, shown
     script = Script(paths.newest(video / "script", "script"))
     scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)
+    fails = looks(video, paths.version(scenes.path))
+    if not [*(video / "images").glob("N*")]:      # the looks come first
+        print("\n".join(f"FAIL {f}" for f in fails))
+        return 1 if fails else 0
     tiles, begun, names, missing = [], set(), set(), []
     for s in scenes.rows:
         said = [*(shown(script.lines[x].text) for x in s.lines or [] if x in script.lines), f"التحول: {field(s.card or '', 'التحول') or ''}"]
@@ -63,9 +62,9 @@ def sheet(video: Path, a) -> int:
                 tiles.append(sheets.Tile(sheets.under(sheets.framed(guides.fitted(file), 3), said), f"{s.id}  {name}"))
             else:
                 missing.append(name)
-    fails = [f"{name}: no image in {video / 'images'}" for name in dict.fromkeys(missing)]
+    fails += [f"{name}: no image in {video / 'images'}" for name in dict.fromkeys(missing)]
     fails += [f"{f.name}: the scenes have no such drawing, or no such later scene of it" for f in sorted((video / "images").glob("N*")) if f.stem not in names]
-    print("\n".join([*(f"FAIL {f}" for f in fails), f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]))
+    print("\n".join(f"FAIL {f}" for f in fails) or "every drawing has its image")
     if tiles:
         sheets.together("the images, the safe area drawn on each", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8), ASKED)
     return 1 if fails else 0
@@ -107,7 +106,7 @@ def grid(video: Path, a) -> int:
 def shapes(video: Path, a) -> int:
     from lib import guides, sheets
     from lib import shapes as flat
-    from lib.frame import H, W, hexc
+    from lib.frame import H, W
     folder, made = video / "images" / "grid", []
     folder.mkdir(exist_ok=True)
     files = [guides.named(video, name) for name in a.names]
@@ -125,20 +124,18 @@ def shapes(video: Path, a) -> int:
             whole = (0, 0, W, H)
             made.append(folder / f"{name}-shapes.png")
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(made[-1])
-            middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
-            shade = lambda n: "–".join(found.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in found.fades else hexc(found.colours[n])
-            listed = folder / f"{name}-shapes.txt"
-            listed.write_text("".join(f"{n + 1} {shade(n)} {middle(b)}\n" for n, b in enumerate(found.boxes)), encoding="utf-8")
-            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle in {listed}")
+            (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
         made += near
     sheets.together(f"the shapes of {' '.join(a.names)}", made)
+    if not a.at:
+        print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")
     return 0
 
 
 def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("looks", looks), ("sheet", sheet), ("grid", grid), ("shapes", shapes)):
+    for name, fn in (("sheet", sheet), ("shapes", shapes), ("grid", grid)):
         p = sub.add_parser(name)
         p.add_argument("video")
         p.set_defaults(fn=fn, names=[])

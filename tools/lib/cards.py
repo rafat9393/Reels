@@ -63,6 +63,11 @@ def broken(text: str) -> list[str]:
     return [part.strip() for part in text.split("//") if part.strip()]
 
 
+def mixed(text: str) -> bool:
+    """Whether a line's {keyword} cannot be coloured: Latin letters or digits stand on its own line of the card."""
+    return any("{" in part and re.search(r"[A-Za-z0-9\u0660-\u0669]", part) for part in broken(text))
+
+
 def wide(line: Line) -> list[tuple[str, int]]:
     """The parts of a line that its size makes wider than the safe area, each with its width."""
     f = font(line.token)
@@ -190,8 +195,8 @@ def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: 
         made.fails.append("letters touch the card's edge, so part of a letter or a mark is cut off")
     if count:
         made.fails.append(f"{count} seams at letter joins, alpha down to {low}")
-    if "{" in line.text and re.search(r"[A-Za-z0-9]", line.text):
-        made.fails.append("a keyword in a line with Latin letters or digits cannot be coloured")
+    if mixed(line.text):
+        made.fails.append("a keyword beside Latin letters or digits cannot be coloured")
     return made
 
 
@@ -207,18 +212,17 @@ def place(frame: Image.Image, card: Image.Image, x: float, y: float) -> None:
     frame.alpha_composite(whole)
 
 
-def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: dict[str, str]) -> tuple[list[str], float, tuple]:
-    """What is wrong with a card at a place on a picture, its lowest contrast there, and the box its letters take."""
+def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: dict[str, str]) -> tuple[list[str], tuple]:
+    """What is wrong with a card at a place on a picture, and the box its letters take."""
     left, top = corner(card, x, y)
     a, b, c, d = card.getchannel("A").getbbox()
-    outside, mask, lowest = unsafe(left + a, top + b, left + c, top + d), letters_mask(card, left, top), 99.0
+    outside, mask = unsafe(left + a, top + b, left + c, top + d), letters_mask(card, left, top)
     fails = [outside] if outside else []
     for name, colour in colours.items():
         ratio, behind = worst(ground, colour, mask)
-        lowest = min(lowest, ratio)
         if ratio < CONTRAST:
             fails.append(f"{name} {colour} at worst {ratio:.2f}:1, on {hexc(behind)} behind it, under {CONTRAST}:1")
-    return fails, lowest, mask.getbbox() or (0, 0, 0, 0)
+    return fails, mask.getbbox() or (0, 0, 0, 0)
 
 
 def nearest(card: Image.Image, x: float, y: float, ground: Image.Image, colours) -> tuple[float, float] | None:

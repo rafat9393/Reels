@@ -72,10 +72,9 @@ def failed(video: Path, program: str, command: str, params, message: str, where:
         _write(video, above, [*rows, new], under)
 
 
-def passed(video: Path, program: str, where: str, steps: list[tuple[str, object]], whole: bool = True) -> None:
+def passed(video: Path, program: str, where: str, steps: list[tuple[str, object]]) -> None:
     """A run that passed at `where`, with the commands it ran: each open row of that place takes the parameters its
-    command passed with, and a row whose command the run no longer holds is closed too, unless the run is not the whole
-    work of that place (one call over MCP)."""
+    command passed with, and a row whose command the run no longer holds is closed too."""
     (above, rows, under), changed = _rows(video), False
     for r in rows:
         if (r[0], r[4], r[5]) != (program, OPEN, where):
@@ -86,7 +85,7 @@ def passed(video: Path, program: str, where: str, steps: list[tuple[str, object]
         if same:
             gone = sorted(missing(same[0]))
             r[4], changed = (f"بلا {'، '.join(gone)}: " if gone else "") + same[0], True
-        elif whole:
+        else:
             r[4], changed = "نجح العمل بلا هذا الأمر", True
     if changed:
         _write(video, above, rows, under)

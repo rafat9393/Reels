@@ -5,17 +5,11 @@ description: Draw the reel's scenes in VectorCraft, each a full 1080×1920 frame
 
 # الرسم في VectorCraft
 
-ما يُرسم في صورته المعتمدة `images/N03`، ولماذا في بطاقة مشهده. وهنا كيف يُصنع منها. سطر لكل خطوة في `vectors/N03/edit/N03.jsonl`، وأمر واحد يبني كل رسم من لوح فارغ:
-
-```bash
-python3 tools/vectors.py draw <video>
-```
-
-وما يفعله الأمر وما يفشله، وأسطر السكربت التي ليست خطوات، في شرح `tools/vectors.py`.
+سطر لكل خطوة في `vectors/N03/edit/N03.jsonl`، وأمر واحد يبني كل رسم من لوح فارغ: `python3 tools/vectors.py draw <video>`.
 
 ## 1. من الصورة إلى أجزاء
 
-فتح المرحلة يرقّم أشكال كل صورة لم تُرسم كما هي الآن، والصورة بجانبها، ومواضعها المزدحمة مكبّرة، ولون كل شكل ووسطه في ملف يُفتح عند الحاجة. ولصورة تبدلت بعده، أو موضع آخر منها:
+الفتح يرقّم أشكال كل صورة لم تُرسم كما هي الآن، بجانبها، ومواضعها المزدحمة مكبّرة. ولصورة تبدلت بعده، أو موضع آخر منها:
 
 ```bash
 python3 tools/images.py shapes <video> N03
@@ -33,12 +27,11 @@ python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار،
 - **`behind`** محيط الشكل حيث يختفي تحت ما أمامه، لما تكشفه الحركة. وبلا `behind` يمتد كل شكل تحت ما أمامه من نفسه، فلا فراغ، ويكفي ذلك حركة صغيرة. وما يصعب تخيّله خلف جزء كبير يُولَّد: الصورة نفسها
   بلا ذلك الجزء، `images/bare-N03`.
 - **`fill`** لون غير لون الصورة، أو تدرج، كما في `paint.setFill`.
-- شكل لا يُذكر في جزء يذوب فيما حوله: به يزول ما زاد في الصورة.
+- كل شكل يُذكر في جزء، والخلفية جزء. وما لا يُذكر يذوب فيما حوله: به يزول ما زاد في الصورة.
 - **ما ليس شكلًا في الصورة يُرسم** بأوامر §3 على طبقة الجزء، واسمها في الخطوات بعده `"@outer"`: خط انقطع، أو ما نقص أو أخطأ فيه المولّد، وما يُفهم به المشهد ويضيع على هاتف. وصورة حقيقية لشخص أو مكان تُرسم كلها بها، فوق
   شبكتها (`images.py grid`)، بأسلوب «الهوية» وألوانها.
 
-وبعد كل بناء يسمّي الأمر صور كل رسم مما تغيّر، ويطبع ما يُنظر فيه؛ وما في كل صورة في شرح `tools/vectors.py`. وموضع آخر يُكبَّر، والصورة بجانبه، بـ`python3 tools/images.py grid <video> N03 --at …`. والنظرة الأخيرة
-إلى `drawing.png` بحجمه الكامل.
+وموضع من الرسم يُكبَّر، والصورة بجانبه، بـ`python3 tools/images.py grid <video> N03 --at …`.
 
 ## 2. الأجزاء التي تتحرك
 
@@ -65,31 +58,8 @@ python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار،
 |---|---|
 | شكل | `path.create {d}`، و`shape.rectangle` و`shape.ellipse {x, y, width, height}`، و`shape.polygon {cx, cy, radius, sides}`، و`shape.star {cx, cy, radius1, radius2, points}`، وكلها تأخذ `onLayer` |
 | خط | `paint.setStroke {"color"}` ثم `stroke.set {"weight": 6, "cap": "round", "join": "round"}`؛ ثم سطر `defaultsOnly` نفسه ليقف لما بعده |
-| خط بعرض متغير | `stroke.widthProfile.set {"ids": ["@line"], "points": [[0, 0.1, 0.1], [0.5, 1, 1], [1, 0.1, 0.1]]}` (الموضع من 0 إلى 1، ثم جانباه نسبةً إلى سُمكه) |
 | تدرج | `paint.setFill {"gradient": {"kind": "linear", "start": [x, y], "end": [x, y], "stops": [{"offset": 0, "color": "#rrggbb", "opacity": 100}, …]}}`؛ و`radial` من مركزه إلى حافته |
 | اسم وشفافية | `object.setProps {"name", "opacity": 60}` |
 | قص شكل بمحيط آخر | القاص أعلى ما يُحدد ويفقد لونه، فيُرسم المحيط ثانية فوق `light` باسم `mask`، ثم `object.clippingMask.make {"ids": ["@light", "@mask"]}` |
-| توحيد أو طرح | `object.pathfinder.unite {ids}`، و`object.pathfinder.minusFront {ids}` |
-| تكرار | `object.group {ids}`، ثم `edit.duplicate {"ids", "dx", "dy"}`، ثم `object.transformEach {"scaleH": 80, "scaleV": 80, "rotate": 15}` |
-| نقل | `object.move {"ids", "dx", "dy"}` |
-| حافة خشنة | `effect.apply {"effect": "distort.roughen", "params": {"size": 8, "detail": 8}}` |
 
-`edit.duplicate` وأوامر `pathfinder` تجيب بقائمة، فيسمّيها `"as": ["a", "b"]`.
-
-**ما لا يصل إلى AniCraft** كما رُسم، فيوقف الأمر رسمه، ويُري الفرق في `arrived.png`:
-
-| لا يصل | مكانه |
-|---|---|
-| نمط المزج (Multiply وغيره)، والظل، والتوهج، والتمويه | أشكال وتدرجات؛ أو `blend` و`filters` للجزء في سكربت المشهد |
-| تدرج على خط، ونقش، وقناع شفافية | شكل ممتلئ، بلون أو بتدرج تتلاشى وقفته الأخيرة |
-| شفافية مجموعة تتداخل أشكالها | شفافية لكل شكل وحده |
-
-## 4. تجربة قيمة
-
-```bash
-python3 tools/mcp_call.py start <video> vectorcraft N03
-python3 tools/mcp_call.py call vectorcraft run_command '{"command": "object.move", "params": {"ids": [12], "dx": 40, "dy": 0}}'
-python3 tools/mcp_call.py call vectorcraft render_preview '{}'
-```
-
-والمعرّفات من `inspect_document '{"depth": 1}'`. وما يثبت يُكتب في السكربت، والجلسة تُفتح من جديد بعد كل بناء.
+مزج، أو ظل، أو توهج، أو تمويه، أو قناع شفافية، أو تدرج على خط، لا يصل إلى AniCraft كما رُسم فيوقف الأمر رسمه: مكانه شكل ممتلئ بلون أو تدرج، أو `blend` و`filters` للجزء في سكربت المشهد. والشفافية لكل شكل وحده، لا لمجموعة تتداخل أشكالها.

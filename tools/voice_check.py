@@ -28,7 +28,8 @@ import shlex
 from collections import Counter
 from pathlib import Path
 
-from lib import paths, record
+from lib import paths, record      # paths goes on in the tools' own Python, so it comes before what needs its packages
+from lib import cards
 from lib.frame import SECONDS
 from lib.media import duration
 from lib.script import LINE, Script, cells, shown, words
@@ -165,7 +166,7 @@ def check(video: Path, a) -> int:
     report = [f"{audio.name}: {length:.2f} s; {len(cues)} timed cues for {len(script.order)} lines, the last ends at {end:.2f} s", ""]
     data = {"audio": {"file": str(audio.relative_to(video)) if audio.is_relative_to(video) else str(audio), "length": round(length, 3)},
             "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in timed.items()}}
-    report += [f"{lid} {c['start']:.2f}–{c['end']:.2f}: {shown(script.lines[lid].text)}" for lid, c in timed.items()]
+    report += [f"{lid} {c['start']:.2f}–{c['end']:.2f}: {script.lines[lid].text} [{'×'.join(map(str, cards.room(script.lines[lid])))}]" for lid, c in timed.items()]
     out = folder / "timings.json"
     out.unlink(missing_ok=True)      # times that do not pass never serve a later stage
     if not fails:
