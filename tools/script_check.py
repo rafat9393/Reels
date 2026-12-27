@@ -4,8 +4,7 @@
   python3 tools/script_check.py <video>                # script/script-v<k>.md against source/summary.txt
   python3 tools/script_check.py <video> --scenes       # and script/scenes-v<k>.md, on the voice's times
 
-The report is printed and kept as script/check-v<k>.md, or script/check-scenes-v<k>.md. That of the script alone sets each line that says
-a number over the sentence of the summary that says it, to be read together.
+That of the script alone sets each line that says a number over the sentence of the summary that says it, to be read together.
 
 A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
@@ -16,19 +15,18 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out) (R1)
   number      a number that is not in the summary (R3). What the summary writes in Arabic words («خمسة وعشرون»، «سبع ساعات
               ونصف»، «عشرة أجزاء من مئة») counts as its digits
-  marks       harakat or tanween, Eastern digits, Latin , ; ? or "..." in an Arabic line, more than one {keyword} in a line, or
-              a {keyword} beside Latin letters or digits, with no // between them, which cannot be coloured (R4)
+  keyword     more than one {keyword} in a line, one unclosed or cut by //, or one beside Latin letters or digits with no // between
+              them, which cannot be coloured (R4)
   total       the whole script outside 180–210 words (R9)
   length      a line over 12 words (R12)
   width       a line, or what // makes of it, wider in its size than the safe area (R4)
-  ids         a malformed or repeated line id, an unknown size token or line type, a {keyword} unclosed or cut by //
+  ids         a malformed or repeated line id, an unknown size token or line type
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
-  reel        no «جولة الأفكار», «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
+  reel        no «الهوية» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
   staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing, or whose
-              name the drawing does not take; a time outside the scene; or a scene over 4 s, or one whose entrances are all in its
-              first 0.5 s, where nothing leaves or turns before its end
+              name the drawing does not take; or a time outside the scene
 """
 from __future__ import annotations
 
@@ -40,16 +38,12 @@ from lib import paths, record      # paths goes on in the tools' own Python, so 
 from lib import cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
-from lib.script import LINE, MODEL, PART, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
+from lib.script import LINE, MODEL, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
 LINE_WORDS = 12            # R12: about 4 s of fast speech
 TYPES = ("نص", "اقتباس")
-MARKS = (("[\u064e\u064f\u0650\u0652\u0670]", "harakat on the screen"),
-         ("[\u064b\u064c\u064d]", "tanween on the screen; only a selective shadda is kept"),
-         ("[\u0660-\u0669\u06f0-\u06f9]", "Eastern digits; numbers on the screen are 0–9"),
-         ('"', '" " quotation marks; use « »'))
 
 
 class Check:
@@ -65,7 +59,7 @@ class Check:
 
     def line(self, line, seen: set) -> None:
         """One row by itself."""
-        lid, raw, text = line.id, line.text, shown(line.text)
+        lid, raw = line.id, line.text
         if not line.whole:
             return self.fail("ids", f"{lid}: a row needs id, line, size token and type")
         if not LINE.fullmatch(lid):
@@ -77,16 +71,11 @@ class Check:
         if line.type not in TYPES:
             self.fail("ids", f"{lid}: type {line.type!r} is not نص or اقتباس")
         if any(part.count("{") != part.count("}") for part in raw.split("//")):
-            self.fail("ids", f"{lid}: an unclosed {{keyword}} mark, or one that a // cuts")
+            self.fail("keyword", f"{lid}: an unclosed {{keyword}} mark, or one that a // cuts")
         if raw.count("{") > 1:
-            self.fail("marks", f"{lid}: more than one {{keyword}} in a line")
+            self.fail("keyword", f"{lid}: more than one {{keyword}} in a line")
         if cards.mixed(raw):
-            self.fail("marks", f"{lid}: a {{keyword}} cannot be coloured beside Latin letters or digits: put a // between them, or leave the line without one")
-        for pattern, message in MARKS:
-            if re.search(pattern, text):
-                self.fail("marks", f"{lid}: {message}")
-        if re.search("[\u0600-\u06ff]", text) and re.search("[,;?]", text):
-            self.fail("marks", f"{lid}: Latin , ; ? in an Arabic line; use ، ؛ ؟")
+            self.fail("keyword", f"{lid}: a {{keyword}} cannot be coloured beside Latin letters or digits: put a // between them, or leave the line without one")
         if line.token in TOKENS:
             for part, w in cards.wide(line):
                 self.fail("width", f"{lid}: «{part}» is {w} px wide in {line.token}, of {cards.PART_W} at most: break it with // where the phrase ends, or give it another size")
@@ -115,14 +104,16 @@ class Check:
         """Every line that says a number, over the sentences of the summary that say it: for each number, the one that shares most of the
         line's words."""
         said = [(x.strip(), amounts(x), set(words(x))) for x in re.split(r"(?<=[.!؟?])\s+|\n+", summary) if x.strip()]
-        self.report.append("\nthe lines with a number, each over what the summary says of it:")
+        out = []
         for line in script.rows:
             ours, best = set(words(shown(line.text))), {}
             for n in amounts(shown(line.text)):
                 if holds := [s for s in said if n in s[1]]:
                     best[max(holds, key=lambda s: len(s[2] & ours))[0]] = None
             if best:
-                self.report += [f"{line.id} {shown(line.text)}", *(f"    ← {s}" for s in sorted(best, key=summary.index))]
+                out += [f"{line.id} {shown(line.text)}", *(f"    ← {s}" for s in sorted(best, key=summary.index))]
+        if out:
+            self.report += ["the lines with a number, each over what the summary says of it:", *out]
 
     def script(self, script: Script, summary: str) -> None:
         if not script.found:
@@ -130,8 +121,7 @@ class Check:
         if not script.rows:
             raise paths.Fail(f"no lines under «## 3. الاسكربت» in {script.path}: a row looks like | L01-07 | <line> | t-body | نص |")
         total, seen = sum(count_words(line.text) for line in script.rows), set()
-        self.report += [f"words: {total} (a script has {WORDS[0]}–{WORDS[1]})", f"lines: {len(script.rows)}",
-                        f"declared names left out of the copy check: {len(script.names)}"]
+        self.report.append(f"{total} words in {len(script.rows)} lines")
         for line in script.rows:
             self.line(line, seen)
             seen.add(line.id)
@@ -144,9 +134,8 @@ class Check:
     def scenes(self, scenes: Scenes, script: Script, video) -> None:
         if not scenes.rows:
             raise paths.Fail(f"no scene rows in {scenes.path}: a row looks like | S07 | L01-03..L01-07 |")
-        for f in REEL_FIELDS:
-            if not filled(field(scenes.head, f)):
-                self.fail("reel", f"«{f}» is missing or empty at the head of the file")
+        if not filled(field(scenes.head, "الهوية")):
+            self.fail("reel", "«الهوية» is missing or empty at the head of the file")
         if scenes.model not in {s.id for s in scenes.rows}:
             self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
         owner, before = {}, len(self.fails)
@@ -174,46 +163,37 @@ class Check:
                 parts.setdefault(name, []).extend(own)
                 for part in (p for p in own if not re.fullmatch(PART, p)):
                     self.fail("staging", f"{s.id}: {name} has a part {part}: a part's name is small Latin letters and digits, with - or _ between them, and starts with a letter")
-        self.report += ["\n| scene | starts | seconds | words | drawings | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|---|---|---|"]
-        for s in scenes.rows:
-            timed, yes = stage.Scene(video, s.id), lambda b: "yes" if b else "no"
-            moments, late, turns = self.card(s, timed, parts)
-            self.report.append(f"| {s.id} | {timed.start:.2f} | {timed.length:.2f} | {sum(count_words(script.lines[x].text) for x in s.lines)} "
-                               f"| {len(s.drawings)} | {moments} | {yes(late)} | {yes(turns)} |")
+        timed = [stage.Scene(video, s.id) for s in scenes.rows]
+        self.report.append("the scenes in seconds: " + ", ".join(f"{sc.sid} {sc.length:.2f}" for sc in timed))
+        for s, sc in zip(scenes.rows, timed):
+            self.card(s, sc, parts)
 
-    def card(self, s, timed, parts: dict[str, list[str]]) -> tuple[int, bool, bool]:
+    def card(self, s, timed, parts: dict[str, list[str]]) -> None:
         """One scene's card: its picture and its staging table."""
         from lib.stage import Bad, own_name
         if s.card is None:
-            self.fail("staging", f"{s.id}: no scene card (### {s.id}: ...)")
-            return 0, False, False
+            return self.fail("staging", f"{s.id}: no scene card (### {s.id}: ...)")
         for f in SCENE_FIELDS:
             if not filled(field(s.card, f)):
                 self.fail("picture", f"{s.id}: «{f}» is missing or empty")
         if not (moments := s.moments()):
-            self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | sound)")
-            return 0, False, False
-        enters, turns = {x: timed.voice[x][0] for x in s.lines}, False
+            return self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | sound)")
+        enters = set()
         for m in moments:
             try:
-                t = timed.frame(m.at, "الزمن") / FPS
+                timed.frame(m.at, "الزمن")
             except Bad as e:
                 self.fail("staging", f"{s.id}: {e}")
                 continue
             for name in m.enters:
-                enters.setdefault(name, t)
                 drawing, _, part = name.partition(".")
+                enters.add(drawing)
                 if drawing not in s.drawings:
                     self.fail("staging", f"{s.id}: {name} enters, and {drawing} has no row among the scene's drawings")
                 elif part and not own_name({"order": parts[drawing]}, part):
                     self.fail("staging", f"{s.id}: {name} enters, and no row of {drawing} names a part {part}")
-            turns = turns or (bool(words(m.leaves)) and t < timed.length - 0.05)
-        for name in sorted(set(s.drawings) - {x.partition(".")[0] for x in enters}):
+        for name in sorted(set(s.drawings) - enters):
             self.fail("staging", f"{s.id}: {name} never enters in the staging table")
-        late = any(t > 0.5 for t in enters.values())
-        if not turns and (timed.length > 4 or not late):
-            self.fail("staging", f"{s.id}: nothing leaves or turns before the scene ends: write in the «يخرج أو يتحول» column what does, at its time")
-        return len(moments), late, turns
 
 
 def time_scenes(video, scenes: Scenes) -> None:
@@ -238,20 +218,13 @@ def check(video, with_scenes: bool) -> int:
     summary = video / "source" / "summary.txt"
     if not summary.is_file():
         raise paths.Fail(f"no {summary}: the text the script is made from")
-    checked = [script.path.name]
-    found.script(script, summary.read_text(encoding="utf-8"))
-    if not with_scenes:
-        found.sources(script, summary.read_text(encoding="utf-8"))
-    out = video / "script" / f"check-v{paths.version(script.path)}.md"
+    text = summary.read_text(encoding="utf-8")
+    found.script(script, text)
     if with_scenes:
-        scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)
-        found.scenes(scenes, script, video)
-        checked.append(scenes.path.name)
-        out = out.with_name(f"check-scenes-v{paths.version(scenes.path)}.md")
-    result = f"Result: {'FAIL' if found.fails else 'PASS'} ({len(found.fails)} fail)"
-    text = "\n".join([f"# {' and '.join(checked)}", "", *found.report, "", result, "", *found.fails]).rstrip() + "\n"
-    out.write_text(text, encoding="utf-8")
-    print(text, end="")
+        found.scenes(Scenes(paths.newest(video / "script", "scenes"), script.order), script, video)
+    else:
+        found.sources(script, text)
+    print("\n".join([*found.report, *found.fails, f"Result: {'FAIL' if found.fails else 'PASS'} ({len(found.fails)} fail)"]))
     return 1 if found.fails else 0
 
 

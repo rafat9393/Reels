@@ -106,13 +106,12 @@ class Refused(Exception):
         self.number, self.message = number, message
 
 
-def draw(steps: list[dict], exports: list[Path], log: Path) -> None:
-    """Runs steps in VectorCraft and exports the document they make. Every answer is kept in the log."""
-    given = log.with_name(log.stem + "-steps.jsonl")
+def draw(steps: list[dict], exports: list[Path]) -> None:
+    """Runs steps in VectorCraft and exports the document they make."""
+    given = exports[0].with_name(exports[0].stem + "-steps.jsonl")
     given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
     ran = subprocess.run([program("vectorcraft"), "run", "--commands", str(given), *(x for p in exports for x in ("--export", str(p)))], capture_output=True, text=True, encoding="utf-8", errors="replace")
     given.unlink()
-    log.write_text(ran.stdout, encoding="utf-8")
     if ran.returncode:
         message = ran.stderr.strip()
         at = re.search(r"step (\d+)", message)

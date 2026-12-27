@@ -1,27 +1,18 @@
 #!/usr/bin/env python3
 """The reel in FilmCraft, from its scenes, the voice and the executor's script to the checked file (stage 06).
 
-  python3 tools/reel.py <video> [--look 12.4,30]         # builds edit/reel.fcproj, checks and saves it
+  python3 tools/reel.py <video> [--look 12.4,30]         # builds edit/reel.fcproj, checks it, and draws the frames at these seconds
   python3 tools/reel.py <video> --version 1              # the same, then exports renders/reel-v1.mp4 and checks the file
 
-It lays what voice/timings.json already settles: a 1080×1920 sequence at 30 fps with every scene's frames on V1 at its own time, and
-the voice on A1 from 0, whole; and from A3 on every sound of edit/sfx, whose name is its scene and its second in it: S02-1.6.wav.
-Then it runs edit/reel.jsonl, the executor's: music on A2, levels, transitions, and any sound that has no such name. One
-FilmCraft command a line, as in skills/filmcraft-assembly/SKILL.md §2 (python3 tools/commands.py filmcraft <word>; # starts a comment).
-"as" names what a line makes (a list of names for an import of several files), and "@name" is its id in any later line. "@S01" is the
-clip of a scene, "@scenes" all of them, "@voice" the voice's, "@S02-1.6" a sound's and "@sounds" all of theirs; a line whose "clip" is
-several runs once for each. A file's path is absolute, or starts from the video's folder.
+It lays by itself every scene on V1 at its own time, the voice on A1 from 0, whole, and from A3 on every sound of edit/sfx, whose name
+is its scene and its second in it: S02-1.6.wav. Then it runs edit/reel.jsonl, the executor's: music on A2, levels, transitions, and any
+sound that has no such name. One FilmCraft command a line, as in §2 of the skill (python3 tools/commands.py filmcraft <word>; # starts a
+comment). "as" names what a line makes (a list of names for an import of several files), and "@name" is its id in any later line.
+"@S01" is the clip of a scene, "@scenes" all of them, "@voice" the voice's, "@S02-1.6" a sound's and "@sounds" all of theirs; a line
+whose "clip" is several runs once for each. A file's path is absolute, or starts from the video's folder.
 
-It prints every line to correct before it starts FilmCraft, and stops at the first command FilmCraft refuses, with its message and the
-command's own parameters. Before anything is exported it FAILs (exit 1):
-- a scene that changed since its frames were exported (scene.py export);
-- scenes that do not stand on V1 in the voice's order, each at its own frame and length; a voice that is moved, cut or changed in
-  speed; anything that runs past the last scene;
-- a file FilmCraft could not import, or a clip whose media is missing;
-- with --version, a moment whose card gives it a sound, and no sound of its own that begins, or is loudest, within half a second of it.
-The exported file FAILs on its size, rate, length, codecs, colour tag, −14 LUFS ±1 and a true peak over −1 dBTP; its numbers are in
-renders/qa/video-check.txt, and a frame every 5 s with the safe area over it in renders/qa/contact.png.
---look draws the frames at these seconds into edit/renders. Every step and its answer is in edit/reel-run.jsonl.
+With --version it FAILs a moment whose card gives it a sound, and no sound of its own that begins, or is loudest, within half a second
+of it. The exported file is checked by its numbers, and renders/qa/contact.png shows a frame of it every 5 s, the safe area over it.
 """
 from __future__ import annotations
 
@@ -29,7 +20,6 @@ import argparse
 import json
 import math
 import re
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,11 +43,10 @@ class Refused(Exception):
 class FilmCraft:
     """One FilmCraft session, its steps, and what their names stand for."""
 
-    def __init__(self, log: Path):
+    def __init__(self):
         from lib.mcp import Session
-        self.log, self.names, self.items, self.steps = log, {}, {}, []
-        log.write_text("", encoding="utf-8")
-        self.session = Session([paths.program("filmcraft"), "mcp"], LONGEST, log.with_suffix(".err"))
+        self.names, self.items, self.steps = {}, {}, []
+        self.session = Session([paths.program("filmcraft"), "mcp"], LONGEST)
 
     def __enter__(self) -> FilmCraft:
         return self
@@ -69,8 +58,6 @@ class FilmCraft:
         from lib.mcp import flagged
         got = self.session.call("command_run", {"id": command, "params": params})
         result = got["value"] if got["value"] is not None else got["text"]
-        with self.log.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"line": line, "id": command, "params": params, "ok": not got["isError"], "result": result}, ensure_ascii=False) + "\n")
         wrong = [got["text"]] if got["isError"] else [*(map(str, result.get("errors") or []) if isinstance(result, dict) else []), *got["partial"]]
         if wrong:
             raise Refused(line, command, params, "; ".join(wrong))
@@ -255,14 +242,14 @@ def standing(fc: FilmCraft, timings: dict) -> list[str]:
 def make(video: Path, version: int | None, looks: list[float]) -> int:
     from lib import craft, media, sheets, stage
     from lib.frame import H
-    edit, script, laps = video / "edit", video / "edit" / "reel.jsonl", [time.time()]
+    edit, script = video / "edit", video / "edit" / "reel.jsonl"
     timings, scenes = stage.timings(video), stage.scenes(video, [])
     heard = sounds(video, timings, script)
     firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
     if version and (none := silent(stage.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
         raise paths.Fail(f"moments whose card gives them a sound, with none of their own in {edit / 'sfx'}\n" + "\n".join(none))
     out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
-    with FilmCraft(edit / "reel-run.jsonl") as fc:
+    with FilmCraft() as fc:
         try:
             lay(fc, video, timings, firsts, media.voice(video, timings), heard)
             perform(fc, lines)
@@ -272,16 +259,14 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
                 seen += got["images"]
                 if not got["images"]:
                     print(f"{t:g} s: {got['text']}")
-            laps.append(time.time())
             if bad := standing(fc, timings):
                 raise paths.Fail("the sequence is not the reel yet; nothing was exported\n" + "\n".join(bad))
-            print(f"ok {edit / 'reel.fcproj'}: {len(scenes)} scenes in the voice's order, the voice whole, {len(heard)} sounds, {len(lines)} lines of {script.name}", flush=True)
+            print(f"built: {len(scenes)} scenes, the voice, {len(heard)} sounds, {len(lines)} lines of {script.name}", flush=True)
             if out:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 got = fc.run("file.exportMedia", {"path": str(out), "preset": PRESET, "range": "entire", "wait": True, "settings": SETTINGS})
                 if not out.is_file():
                     raise paths.Fail(f"FilmCraft wrote no {out}: {json.dumps(got, ensure_ascii=False)}")
-                laps.append(time.time())
         except Refused as e:
             record.failed(video, "FilmCraft", e.command, e.params, e.message, "reel")
             raise paths.Fail(f"{f'line {e.line} of {script.name}: ' if e.line else ''}{e.command} {json.dumps(e.params, ensure_ascii=False)}\n    {e.message}\n"
@@ -290,7 +275,6 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
     fails = media.check_reel(out, timings, out.parent / "qa") if out else []
     if out or seen:
         sheets.together("the reel", [*seen, *([out.parent / "qa" / "contact.png"] if out else [])])
-    print("took: " + ", ".join(f"{name} {b - a:.0f} s" for name, a, b in zip(("build", "export"), laps, laps[1:])))
     return 1 if fails else 0
 
 

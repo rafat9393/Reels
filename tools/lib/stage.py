@@ -388,6 +388,8 @@ class Plan:
         if isinstance(d.get("for"), bool) or not isinstance(d.get("for"), (int, float)) or d["for"] <= 0:
             raise Bad('"for" is the move\'s length in seconds')
         f1 = min(f0 + max(1, round(d["for"] * FPS)), self.scene.frames - 1)
+        if busy - 2 <= f0 < busy < f1:      # seconds that round to a frame or two before the move before it ends
+            f0 = busy
         if f1 <= f0:
             raise Bad("it starts on the scene's last frame")
         if f0 < busy:

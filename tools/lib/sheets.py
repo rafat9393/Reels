@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 import functools
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from lib.frame import SAFE, H, W
 from lib.paths import root
 
 BACK, NAME, PLAIN, BAD = "#1A1225", "#F6C927", "#FFFDF9", "#FF7A7A"
+AS_BEFORE: set[Path] = set()      # the pictures of this run that came out as they were
 
 
 @functools.cache
@@ -77,19 +79,43 @@ def under(picture: Image.Image, lines: list[str], size: int = 20) -> Image.Image
     return out
 
 
-def together(what: str, files, look: str = "") -> None:
-    """What a tool that draws pictures ends with: the ones that are looked at side by side, and what is looked for in them
-    (WORKFLOW.md §3)."""
-    print(f"open together, {what}: " + " ".join(map(str, files)) + (f"\n{look}" if look else ""), flush=True)
+def alike(im: Image.Image, file: Path) -> bool:
+    """Whether a picture is the one in this file."""
+    if not file.is_file():
+        return False
+    with Image.open(file) as was:
+        return was.size == im.size and not ImageChops.difference(was.convert("RGB"), im.convert("RGB")).getbbox()
+
+
+def saved(im: Image.Image, out: Path) -> Path:
+    """Writes a picture to be looked at, and marks the one that is as it was."""
+    (AS_BEFORE.add if alike(im, out) else AS_BEFORE.discard)(out)
+    im.save(out)
+    return out
+
+
+def together(what: str, files, look: str = "") -> list[Path]:
+    """What a tool that draws pictures ends with: the new ones, which are looked at side by side, and what is looked for in them; then
+    those that are as they were, which are not opened again (WORKFLOW.md §3). Answers with the new."""
+    new, same = [f for f in files if f not in AS_BEFORE], [f for f in files if f in AS_BEFORE]
+    if new:
+        print(f"open together, {what}{listed(new)}" + (f"\n{look}" if look else ""), flush=True)
+    if same:
+        print(f"as before, {what}{listed(same)}", flush=True)
+    return new
+
+
+def listed(files: list[Path]) -> str:
+    """Where files are, their folder said once."""
+    folder = Path(os.path.commonpath([f.parent for f in files]))
+    return f": {files[0]}" if len(files) == 1 else f", in {folder}: " + " ".join(str(f.relative_to(folder)) for f in files)
 
 
 def pages(tiles: list[Tile], out: Path, cols: int, per: int = 0) -> list[Path]:
-    """The tiles on sheets of `per` each: sheet.png, then sheet-p2.png… Older pages go first."""
-    for old in out.parent.glob(f"{out.stem}*.png"):
-        if old.stem == out.stem or old.stem.startswith(out.stem + "-p"):
+    """The tiles on sheets of `per` each: sheet.png, then sheet-p2.png…"""
+    per = per or len(tiles) or 1
+    written = [saved(grid(tiles[at:at + per], cols), out if not at else out.with_name(f"{out.stem}-p{at // per + 1}.png")) for at in range(0, len(tiles), per)]
+    for old in out.parent.glob(f"{out.stem}-p[0-9]*.png"):
+        if old not in written:
             old.unlink()
-    per, written = per or len(tiles) or 1, []
-    for k, at in enumerate(range(0, len(tiles), per), 1):
-        written.append(out if k == 1 else out.with_name(f"{out.stem}-p{k}.png"))
-        grid(tiles[at:at + per], cols).save(written[-1])
     return written

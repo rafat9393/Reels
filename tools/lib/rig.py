@@ -62,7 +62,6 @@ class Rig:
     size: tuple           # the artboard's x, y, width and height
     parts: list[Part] = field(default_factory=list)
     fails: list[str] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)
 
 
 def style_of(el) -> dict:
@@ -192,18 +191,14 @@ def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
     drawn = [p for p in rig.parts if p.drawn]
     for i, a in enumerate(drawn):
         for b in drawn[i + 1:]:
-            if math.dist(a.pivot, b.pivot) >= 0.015 * side:      # closer is the same point
-                continue
-            if any({a.name, b.name} <= group for group in shared):
-                rig.notes.append(f"part-{a.name} and part-{b.name} share one pivot on purpose")
-            else:
+            if math.dist(a.pivot, b.pivot) < 0.015 * side and not any({a.name, b.name} <= group for group in shared):      # closer is the same point
                 fail(f"pivot-{a.name} and pivot-{b.name} stand at one point ({a.pivot[0]:g},{a.pivot[1]:g}): each at its own joint; parts that truly "
                      'turn about one take {"shared-pivot": "<their names>"} in the drawing\'s script')
     for p in rig.parts:
         at = f"pivot-{p.name} at {p.pivot[0]:g},{p.pivot[1]:g}"
         if p.name in outside:
-            rig.notes.append(f"pivot-{p.name} may stand off its part")
-        elif p.parent in by:
+            continue
+        if p.parent in by:
             if not (inside(p.pivot, p.own) and inside(p.pivot, by[p.parent].own)):
                 fail(f"{at} is not inside both part-{p.name} and its parent part-{p.parent}: a turn opens a gap there. Put it at the joint, on a "
                      "round overlap of the two, or take the part out of a parent it does not hang from")
@@ -313,18 +308,12 @@ def split(rig: Rig, folder: Path) -> None:
 
 def check(file: Path, out: Path, shared: list[set[str]], outside: set[str]) -> tuple[list[str], list[sheets.Tile]]:
     """Checks a drawing, and one with parts it also draws part by part and, when nothing fails, splits. Answers what fails, and the
-    pictures of its parts; the whole report is kept in report.txt beside the split."""
+    pictures of its parts."""
     shutil.rmtree(out, ignore_errors=True)      # an earlier split never outlives a failed check
     rig = read(file, shared, outside)
     if not rig.parts:
         return rig.fails, []
-    out.mkdir(parents=True)
     tiles = poses(rig)
-    sheets.pages(tiles, out / "rig-sheet.png", cols=6, per=18)
     if not rig.fails:
         split(rig, out / "anicraft")
-    report = "\n".join([f"{file.stem}: artboard {rig.size[2]:g}×{rig.size[3]:g}, {len(rig.parts)} parts",
-                        *(f"  {p.name:<16} follows {p.parent or '-':<12} pivot {p.pivot[0]:g},{p.pivot[1]:g}" + ("" if p.drawn else "  (its centre)") for p in rig.parts),
-                        *rig.notes, *(f"FAIL {f}" for f in rig.fails), f"Result: {'FAIL' if rig.fails else 'PASS'} ({len(rig.fails)} fail)"])
-    (out / "report.txt").write_text(report + "\n", encoding="utf-8")
     return rig.fails, tiles

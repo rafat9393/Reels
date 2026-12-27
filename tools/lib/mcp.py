@@ -18,12 +18,11 @@ FLAGS = ("warning", "warnings", "note", "skipped", "missing", "unpainted")   # k
 class Session:
     """One MCP server process and its JSON-RPC exchange."""
 
-    def __init__(self, argv: list[str], timeout: float, errors: Path | None = None):
+    def __init__(self, argv: list[str], timeout: float):
         self.timeout, self.next_id = timeout, 0
         self.lines: queue.Queue[str | None] = queue.Queue()
-        err = errors.open("ab") if errors else subprocess.DEVNULL
         try:
-            self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
+            self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError as e:
             raise Fail(f"{argv[0]} did not start: {e}") from e
         threading.Thread(target=self._reader, daemon=True).start()

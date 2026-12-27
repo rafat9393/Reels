@@ -212,18 +212,17 @@ def place(frame: Image.Image, card: Image.Image, x: float, y: float) -> None:
     frame.alpha_composite(whole)
 
 
-def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: dict[str, str]) -> tuple[list[str], float, tuple]:
-    """What is wrong with a card at a place on a picture, its lowest contrast there, and the box its letters take."""
+def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: dict[str, str]) -> tuple[list[str], tuple]:
+    """What is wrong with a card at a place on a picture, and the box its letters take."""
     left, top = corner(card, x, y)
     a, b, c, d = card.getchannel("A").getbbox()
-    outside, mask, lowest = unsafe(left + a, top + b, left + c, top + d), letters_mask(card, left, top), 99.0
+    outside, mask = unsafe(left + a, top + b, left + c, top + d), letters_mask(card, left, top)
     fails = [outside] if outside else []
     for name, colour in colours.items():
         ratio, behind = worst(ground, colour, mask)
-        lowest = min(lowest, ratio)
         if ratio < CONTRAST:
             fails.append(f"{name} {colour} at worst {ratio:.2f}:1, on {hexc(behind)} behind it, under {CONTRAST}:1")
-    return fails, lowest, mask.getbbox() or (0, 0, 0, 0)
+    return fails, mask.getbbox() or (0, 0, 0, 0)
 
 
 def nearest(card: Image.Image, x: float, y: float, ground: Image.Image, colours) -> tuple[float, float] | None:

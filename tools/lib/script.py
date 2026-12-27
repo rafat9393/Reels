@@ -13,7 +13,6 @@ PLACED = re.compile(rf"\b{DRAWING.pattern}(?:\.[\w-]+)?")      # a drawing or a 
 PART = r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"      # a part's name, as the drawing takes it
 TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
-REEL_FIELDS = ("جولة الأفكار", "الهوية", "النمط المختار")
 MODEL = "المشهد النموذج"
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
 
@@ -37,6 +36,14 @@ def norm_word(w: str) -> str:
 
 def words(text: str) -> list[str]:
     return [w for w in map(norm_word, text.split()) if w]
+
+
+def written(text: str) -> str:
+    """A line as the screen writes it, whatever the script has: no harakat or tanween, digits 0–9, and in Arabic its own punctuation."""
+    text = western(re.sub("[\u064b-\u0650\u0652\u0670]", "", text))
+    if re.search("[\u0600-\u06ff]", text):
+        text = re.sub(r'"([^"]*)"', r"«\1»", re.sub(r"(?<!\d),|,(?!\d)", "،", text)).replace(";", "؛").replace("?", "؟")
+    return text
 
 
 def shown(text: str) -> str:
@@ -90,7 +97,7 @@ class Script:
             if self.found:
                 after.append(raw)
             self.found = self.found or bool(SCRIPT_HEAD.match(raw.strip()))
-        self.rows = [Line(c[0], c[1] if len(c) > 1 else "", c[2].strip("` ") if len(c) > 2 else "", c[3] if len(c) > 3 else "", len(c) > 3)
+        self.rows = [Line(c[0], written(c[1]) if len(c) > 1 else "", c[2].strip("` ") if len(c) > 2 else "", c[3] if len(c) > 3 else "", len(c) > 3)
                      for c in table("\n".join(after)) if re.fullmatch(r"L[\d-]+", c[0])]
         self.lines = {r.id: r for r in self.rows if LINE.fullmatch(r.id) and r.whole}
         said = re.findall(r"^[-*]\s*أسماء وعناوين\s*:(.*)$", self.text, flags=re.M)
@@ -167,6 +174,6 @@ class Scenes:
         self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
 
     def card(self, sid: str) -> str:
-        """A scene's card with its heading."""
+        """A scene's card with its heading, without what the template says beside each of its fields."""
         m = re.search(rf"^###\s+{sid}\b.*?(?=^#{{1,3}}\s|\Z)", self.text, flags=re.M | re.S)
-        return m.group(0).strip() if m else ""
+        return re.sub(r"^(\s*-\s*\*\*[^*\n]+\*\*)\s*\([^)\n]*\):", r"\1:", m.group(0).strip(), flags=re.M) if m else ""

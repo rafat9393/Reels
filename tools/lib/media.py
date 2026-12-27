@@ -139,7 +139,7 @@ def check_reel(reel: Path, timings: dict, qa: Path) -> list[str]:
         sheets.pages(tiles, qa / "contact.png", cols=9)
     said = [f"{reel.name}: {v.get('width')}×{v.get('height')}, {length:.2f} s, {v.get('codec_name')} {v.get('pix_fmt')}, "
             f"{au.get('codec_name') if au else 'no audio'}, {lufs} LUFS, peak {peak} dBTP", *(f"FAIL {f}" for f in fails),
-            f"a frame every 5 s: {qa / 'contact.png'}", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
+            f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
     (qa / "video-check.txt").write_text("\n".join(said) + "\n", encoding="utf-8")
     print("\n".join(said))
     return fails

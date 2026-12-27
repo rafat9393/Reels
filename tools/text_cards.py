@@ -2,25 +2,18 @@
 """Every on-screen line of the script as a transparent PNG card, in its colours and its place on its scene: on the scene's image
 (stage 02), then on the drawing made over it (stage 03). The cards go into AniCraft as pictures (stages 04 and 05).
 
-  python3 tools/text_cards.py <video>                      # the newest text/cards-v<k>.json, into text/v<k>/
+  python3 tools/text_cards.py <video>                      # the newest text/cards-v<k>.json
   python3 tools/text_cards.py <video> --scenes S04,S07     # these scenes alone; the cards made before stay
 
 The executor writes the file, and adds to it as the work grows:
   {"S01": {"drawing": "N01", "ink": "#...", "accent": "#...", "lines": {"L01-01": {"x": 540, "y": 430}, "L01-02": {...}}}, "S02": ...}
-  x, y          the centre of the line's card on the frame; tools/scene.py puts it there unless the scene's script moves it
+  x, y          the centre of the line's card on the frame
   ink, accent   the text's colour, and the keyword's where a line has one
   "type"        "word" (the default) or "letter": the typing's step. "align": "center" (the default) or "right"
   ink, accent, type and align are given for the scene, or for one line beside its x and y
 
-In the script {word} is the keyword, and // breaks the line: it breaks nowhere else.
-
-Writes <line>.png, <line>.type/01.png, 02.png… (the line as it is typed, the last step equal to the card), cards.json, report.txt, and
-sheet.png (sheet-p2.png…): every scene with its lines in their places, on a frame each where they would cover one another. A scene
-stands as its drawing shows it, and as its image does until the image is drawn. vectors.py board makes them all again on the drawings.
-
-FAIL (exit 1): ink or accent under 4.5:1 on what is right behind the letters, or letters outside the safe area, each with the nearest
-place where the line stands in its colours, or that the picture has none; a line in two scenes, in none, or not in the script; over 24
-typing steps; a seam at a letter join; letters cut at the card's edge; a font that is not the pinned one.
+It draws text/v<k>/sheet.png (sheet-p2.png…): every scene with its lines in their places, on a frame each where they would cover one
+another. It FAILs a line under 4.5:1 on what is right behind its letters, or outside the safe area, with the nearest place where it stands.
 """
 from __future__ import annotations
 
@@ -105,7 +98,7 @@ def scene_cards(video: Path, sid: str, scene: dict, script, out: Path, fails: li
             fails += [f"{lid}: {w}" for w in wrong]
             continue
         card = cards.make(line, say["ink"], say.get("accent"), say.get("align", "center"), say.get("type", "word"))
-        more, lowest, box = cards.stands(card.image, say["x"], say["y"], plain, {k: say[k] for k in used})
+        more, box = cards.stands(card.image, say["x"], say["y"], plain, {k: say[k] for k in used})
         if more:
             more[-1] += f"; {place_for(card.image, say, plain, [say[k] for k in used])}"
         fails += [f"{lid} on {on}: {w}" for w in card.fails + more]
@@ -123,13 +116,13 @@ def scene_cards(video: Path, sid: str, scene: dict, script, out: Path, fails: li
             shown.append(at)
         cards.place(at.frame, card.image, say["x"], say["y"])
         at.boxes.append(box)
-        at.labels.append(f"{lid} {lowest:.1f}:1")
+        at.labels.append(lid)
         at.ok = at.ok and not card.fails + more
     return kept, shown
 
 
-def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown], Path]:
-    """Makes the cards of these scenes, or of all. Its report, what fails, every scene's frames with its lines, and the cards' folder."""
+def lay(video: Path, only: list[str]) -> tuple[list[str], list[Shown], Path]:
+    """Makes the cards of these scenes, or of all. What fails, every scene's frames with its lines, and the cards' folder."""
     from lib.script import Script
     file, script = paths.newest(video / "text", "cards", ".json"), Script(paths.newest(video / "script", "script"))
     spec, out = read(file), video / "text" / f"v{paths.version(file)}"
@@ -152,18 +145,16 @@ def lay(video: Path, only: list[str]) -> tuple[list[str], list[str], list[Shown]
     book.write_text(json.dumps({"script": script.path.name, "cards": kept}, ensure_ascii=False, indent=2), encoding="utf-8")
     if not only and (waiting := [lid for lid in script.order if not any(lid in scene["lines"] for scene in spec.values())]):
         fails.append(f"{', '.join(waiting)}: in no scene of {file.name}")
-    return [f"cards: {len(kept)} of {len(script.order)} in {out}", *(f"FAIL {f}" for f in fails)], fails, shown, out
+    return fails, shown, out
 
 
-ASKED = "هل يزاحم سطر بؤرة المشهد؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
+ASKED = "هل يزاحم سطر بؤرة المشهد، أو يمر تحته خط قوي؟ وهل الرقم وعلامة `%` في موضعهما من السطر العربي؟"
 
 
 def make(video: Path, only: list[str]) -> int:
     from lib import sheets
-    report, fails, shown, out = lay(video, only)
-    report.append(f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)")
-    (out / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
-    print("\n".join(report))
+    fails, shown, out = lay(video, only)
+    print("\n".join(f"FAIL {f}" for f in fails) or "every line stands on its picture")
     if shown:
         sheets.together("the scenes with their lines", sheets.pages(
             [sheets.Tile(sheets.framed(s.frame, 3), f"{s.scene} on {s.on}", ", ".join(s.labels), s.ok) for s in shown], out / "sheet.png", cols=4, per=8), ASKED)
