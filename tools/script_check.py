@@ -177,7 +177,7 @@ class Check:
             for said in [x for x in p.things if x and not re.fullmatch(NAME, x)] + [x for x in p.inner if not re.fullmatch(PART, x)]:
                 self.fail("images", f"{name}: {said}: a name is small Latin letters and digits, with - or _ between them, and starts with a letter")
             for thing, how in p.said.items():
-                if not words(how):
+                if not words(re.sub(r"<[^>]*>", "", how)):
                     self.fail("images", f"{name}{'.' if thing else ''}{thing}: its row does not say how it is seen")
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
         self.report.append(f"{len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
