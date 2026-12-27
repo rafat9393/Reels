@@ -36,7 +36,8 @@ import argparse
 import json
 import re
 
-from lib import cards, paths, record
+from lib import paths, record      # paths goes on in the tools' own Python, so it comes before what needs its packages
+from lib import cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
 from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, words

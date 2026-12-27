@@ -4,7 +4,7 @@ a part for AniCraft. tools/vectors.py runs it with every build, and tools/scene.
   part-<name>   a layer or group that moves as one piece; a part nested in a part is its child
   pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point. A part with no parent may
                 go without one: it turns at no joint, so its pivot is its centre
-  names: lower-case a-z, digits and hyphens, starting with a letter"""
+  names: lower-case a-z and digits, with - or _ between them, starting with a letter"""
 from __future__ import annotations
 
 import copy
@@ -19,7 +19,7 @@ from pathlib import Path
 from lib import sheets, svg
 from lib.geometry import IDENT, SHAPES, apply, box, mul, nums, parse_transform, shape_points
 
-NAME = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
+NAME = r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"
 PART = re.compile(rf"part-({NAME})")
 DRAWN = SHAPES | {"use"}      # VectorCraft writes a symbol instance as <use>: it belongs to its part like a shape
 HELD = {"defs", "symbol", "clipPath", "mask", "linearGradient", "radialGradient"}      # what they hold is not drawn where it stands
@@ -148,14 +148,14 @@ def parts_of(nodes: list[Node], fail) -> list[Part]:
     for n in nodes:
         name, said = id_of(n.el), n.el.get("data-name") or ""
         if name.startswith("part-") and not PART.fullmatch(name):
-            fail(f"bad part name {name!r}: lower-case a-z, digits and hyphens, starting with a letter")
+            fail(f"bad part name {name!r}: lower-case a-z and digits, with - or _ between them, starting with a letter")
         elif name.startswith("part-"):
             found[name[5:]] = n
         elif name.startswith("pivot-"):
             pivots[name[6:]] = n
         elif re.match(r"(?i)\s*(part|pivot)(?![a-z])", said or name):
             fail(f"{said or name!r} looks like a part or a pivot, but is exported as {name!r}: VectorCraft turns spaces and other characters "
-                 "into '_' and keeps capitals. Name it in lower case with hyphens")
+                 "into '_' and keeps capitals. Name it part-<name> or pivot-<name>, in lower case")
     for name, n in pivots.items():
         if name not in found:
             fail(f"pivot-{name} has no part-{name}")

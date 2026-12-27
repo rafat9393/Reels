@@ -13,7 +13,7 @@ from lib import craft, paths
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.script import TIME, Scenes, Script
 
-KEYS = {"background": set(), "continue": {"drop", "keep"}, "allow": {"why"}, "cmd": {"params", "as"},
+KEYS = {"background": set(), "continue": {"drop", "keep"}, "cmd": {"params", "as"},
         "add": {"svg", "x", "y", "scale", "size", "at", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
         "move": {"at", "for", "from", "to", "ease"}, "swap": {"to", "at"}, "remove": {"at"}, "text": {"x", "y", "at", "until"}}
 PROPS, CAMERA = {"x", "y", "scale", "rotation", "alpha"}, {"x", "y", "zoom", "rotation"}
@@ -137,6 +137,11 @@ def rig_of(folder: Path) -> dict | None:
     return {"size": (w, h), "folder": f.parent, "order": [p["part"] for p in parts], "parts": {p["part"]: p for p in parts}}
 
 
+def own_name(rig: dict | None, part: str) -> str | None:
+    """A part of a drawing as the drawing calls it, whether a card writes it with - or _ ; None when the drawing has none such."""
+    return next((p for p in (rig or {"order": []})["order"] if p.replace("_", "-") == part.replace("_", "-")), None)
+
+
 # ---------- what stands on the stage ----------
 
 class Element:
@@ -187,14 +192,14 @@ class Plan:
         self.ends = ends or {}      # how scenes that are not built yet will end
         self.elements: dict[str, Element] = {}
         self.groups: dict[str, dict] = {}          # a drawing with parts: where the whole of it stands
-        self.texts, self.commands, self.allow, self.names = [], [], {}, {}
+        self.texts, self.commands, self.names = [], [], {}
         self.background, self.continued = None, None
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
         self.cards = cards_of(scene.video)
         lines = self.read()
         first_move = min((n for n, kind, _ in lines if kind in ("move", "swap")), default=0)
-        for kinds in (("background", "allow", "continue"), ("add",), ("text",), ("move", "swap", "remove")):
+        for kinds in (("background", "continue"), ("add",), ("text",), ("move", "swap", "remove")):
             for n, kind, d in lines:
                 if kind in kinds:
                     self.attempt(n, kind, d)
@@ -245,11 +250,6 @@ class Plan:
 
     def on_background(self, n, d):
         self.background = d["background"]
-
-    def on_allow(self, n, d):
-        if d["allow"] not in ("static", "no-change") or len(str(d.get("why", "")).split()) < 3:
-            raise Bad('allow is "static" or "no-change", with the scene card\'s reason in "why"')
-        self.allow[d["allow"]] = d["why"]
 
     def on_continue(self, n, d):
         end = self.scene.video / "scenes" / str(d["continue"]) / "end.json"

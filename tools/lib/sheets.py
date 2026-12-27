@@ -61,6 +61,22 @@ def grid(tiles: list[Tile], cols: int, gap: int = 16) -> Image.Image:
     return sheet
 
 
+def under(picture: Image.Image, lines: list[str], size: int = 20) -> Image.Image:
+    """A picture with these lines written below it, each from a row of its own."""
+    rows, high = [], round(1.4 * size)
+    for line in lines:
+        rows.append("")
+        for word in line.split():
+            longer = f"{rows[-1]} {word}".strip()
+            rows = [*rows[:-1], longer] if font(size).getlength(longer) <= picture.width - 8 else [*rows, word]
+    out = Image.new("RGB", (picture.width, picture.height + high * len(rows) + 8), BACK)
+    out.paste(picture, (0, 0))
+    draw = ImageDraw.Draw(out)
+    for i, said in enumerate(rows):
+        draw.text((picture.width / 2, picture.height + size + high * i), said, fill=PLAIN, font=font(size), anchor="mm")
+    return out
+
+
 def together(what: str, files, look: str = "") -> None:
     """What a tool that draws pictures ends with: the ones that are looked at side by side, and what is looked for in them
     (WORKFLOW.md §3)."""
