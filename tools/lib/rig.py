@@ -1,8 +1,8 @@
-"""A drawing whose parts move inside it (an SVG exported from VectorCraft): its check, its pose sheet, and its split into one file
-a part for AniCraft. tools/vectors.py runs it with every build, and tools/scene.py builds the scene from what it splits.
+"""A drawing (an SVG exported from VectorCraft): its check, the pictures of what moves in it, and its split into one file a piece for
+AniCraft. tools/vectors.py runs it with every build, and the scenes are built from what it splits (lib/things.py).
 
-  part-<name>   a layer or group that moves as one piece; a part nested in a part is its child
-  pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point. A part with no parent may
+  part-<name>   a layer or group that moves as one piece; part-man.head lies in part-man, and follows it
+  pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point. A part in no other may
                 go without one: it turns at no joint, so its pivot is its centre
   names: lower-case a-z and digits, with - or _ between them, starting with a letter"""
 from __future__ import annotations
@@ -52,6 +52,7 @@ class Part:
     pivot: tuple
     drawn: bool           # its pivot is a circle in the drawing, not its centre
     own: list             # the box of its own shapes, its children's left out
+    whole: list           # the box of all that it holds
     order: int
     first: int            # its place among the drawing's shapes, bottom to top
 
@@ -92,7 +93,7 @@ def walk(root) -> list[Node]:
 def foreign(nodes: list[Node], fail) -> None:
     kinds = {tag(n.el) for n in nodes}
     if kinds & {"text", "tspan", "textPath"}:
-        fail("text in the drawing: the reel's text is the cards of tools/text_cards.py")
+        fail("text in the drawing: the reel's text stands in its scenes' scripts")
     if "image" in kinds:
         fail("a raster image in the drawing: its image is a guide, never part of the reel")
     if kinds & {"script", "foreignObject"}:
@@ -102,7 +103,7 @@ def foreign(nodes: list[Node], fail) -> None:
     if link := next((h for n in nodes if (h := n.el.get("href") or n.el.get(f"{{{svg.XLINK}}}href") or "") and not h.startswith("#")), None):
         fail(f"a link to {link[:60]}: a drawing is one self-contained file")
     if any(n.style.get("filter") not in (None, "none") for n in nodes):
-        fail("a filter (glow, blur, shadow): AniCraft does not import it. It is given in the scene's script (filters, in scene.py --help)")
+        fail("a filter (glow, blur, shadow): AniCraft does not import it. It is given in the scene's script (filters, in board.py --help)")
     ids = [id_of(n.el) for n in nodes if id_of(n.el)]
     if twice := sorted({i for i in ids if ids.count(i) > 1}):
         fail("ids that stand twice: " + ", ".join(twice[:8]))
@@ -164,6 +165,8 @@ def parts_of(nodes: list[Node], fail) -> list[Part]:
     shapes = [n for n in nodes if tag(n.el) in SHAPES and not id_of(n.el).startswith("pivot-")]
     for name, n in found.items():
         parent = next((m.group(1) for x in reversed(n.above) if (m := PART.fullmatch(id_of(x)))), None)
+        if name.rpartition(".")[0] != (parent or ""):
+            fail(f"part-{name} lies in {f'part-{parent}' if parent else 'no part'}: its name says which part it is in, as man.head is in man")
         mine = [(s.part == name, reach(s)) for s in shapes if n.el in s.above]
         whole = box([p for _, points in mine for p in points])
         if name not in pivots and parent:
@@ -174,7 +177,7 @@ def parts_of(nodes: list[Node], fail) -> list[Part]:
             fail(f"part-{name} draws nothing")
         else:
             x, y = middle(at if name in pivots else whole)
-            out.append(Part(name, parent, (round(x, 3), round(y, 3)), name in pivots, box([p for own, points in mine if own for p in points]) or whole,
+            out.append(Part(name, parent, (round(x, 3), round(y, 3)), name in pivots, box([p for own, points in mine if own for p in points]) or whole, whole,
                             order.index(n.el), min((order.index(s.el) for s in shapes if s.part == name), default=order.index(n.el))))
     return sorted(out, key=lambda p: p.order)
 
@@ -233,9 +236,9 @@ def unmarked(root: ET.Element) -> ET.Element:
     return out
 
 
-def poses(rig: Rig) -> list[sheets.Tile]:
-    """The drawing without each part, and the part turned each way about its drawn pivot, or, where it turns about none, what it holds
-    in its colours on the drawing in grey. Each as near as shows the whole part. Where nothing is drawn, the ground shows."""
+def poses(rig: Rig, parts: list[Part]) -> list[sheets.Tile]:
+    """The drawing without each of these parts, and the part turned each way about its drawn pivot, or, where it turns about none, what
+    it holds in its colours on the drawing in grey. Each as near as shows the whole part. Where nothing is drawn, the ground shows."""
     from PIL import Image, ImageDraw
     cell, (x0, y0, w, h), tiles, mark, whole = 320, rig.size, [], "#E84A7F", unmarked(rig.root)
 
@@ -248,7 +251,7 @@ def poses(rig: Rig) -> list[sheets.Tile]:
             ImageDraw.Draw(im).line([x - 8, y, x + 8, y], fill=mark, width=2)
             ImageDraw.Draw(im).line([x, y - 8, x, y + 8], fill=mark, width=2)
         tiles.append(sheets.Tile(im, name))
-    for part in rig.parts:
+    for part in parts:
         held = only(whole, part.name)
         alone = svg.draw(ET.tostring(held), 2 * cell)
         box = [v / alone.width for v in alone.getchannel("A").getbbox() or (0, 0, *alone.size)]      # in widths of the drawing
@@ -289,31 +292,45 @@ def only(root: ET.Element, wanted: str | None) -> ET.Element:
     return out
 
 
-def split(rig: Rig, folder: Path) -> None:
-    """One file a part, bottom to top as drawn, and split.json for tools/scene.py."""
+def split(rig: Rig, folder: Path, things: dict[str, tuple] | None) -> None:
+    """One file a piece, bottom to top as drawn, each on an artboard about its own middle, and split.json (lib/things.py)."""
     folder.mkdir(parents=True)
     x0, y0, w, h = rig.size
-    save = lambda root, name: ET.ElementTree(root).write(folder / name, encoding="utf-8", xml_declaration=True)
-    layers = []
+    frame, pieces = (x0 + w / 2, y0 + h / 2), []
+
+    def save(root: ET.Element, part: str, b, pivot=None, parent: str | None = None) -> None:
+        cx, cy = middle(b) if b else frame
+        root.set("viewBox", f"{cx - w / 2:g} {cy - h / 2:g} {w:g} {h:g}")
+        ET.ElementTree(root).write(folder / f"{part or 'place'}.svg", encoding="utf-8", xml_declaration=True)
+        pieces.append({"part": part, "file": f"{part or 'place'}.svg", "centre": [round(cx, 2), round(cy, 2)], "size": [round(b[2] - b[0], 2), round(b[3] - b[1], 2)] if b else [w, h],
+                       "pivot": [round(v, 2) for v in pivot or (cx, cy)], "parent": parent})
+    ground = "" if things is None else None      # what stands in a place and in no other part of it follows the place
+    if things is None and loose(rig):
+        save(only(rig.root, None), "", None)
     for p in sorted(rig.parts, key=lambda p: p.first):
-        save(only(rig.root, p.name), f"{p.name}.svg")
-        layers.append({"part": p.name, "file": f"{p.name}.svg", "parent": p.parent, "pivot": [round(p.pivot[0] - x0, 2), round(p.pivot[1] - y0, 2)]})
-    rest = only(rig.root, None)
-    static = any(tag(n.el) in DRAWN and not any(tag(x) in HELD for x in n.above) for n in walk(rest))
-    if static:
-        save(rest, "static.svg")
-    (folder / "split.json").write_text(json.dumps({"artboard": {"width": w, "height": h}, "layers_bottom_to_top": layers,
-                                                   "static": "static.svg" if static else None}, ensure_ascii=False, indent=2), encoding="utf-8")
+        if things is None and not pieces:
+            save(only(rig.root, p.name), "", None)
+        else:
+            b = (things or {}).get(p.name, p.whole)
+            save(only(rig.root, p.name), p.name, b, p.pivot if p.drawn else None, p.parent or ground)
+    (folder / "split.json").write_text(json.dumps({"place": things is None, "pieces": pieces}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def check(file: Path, out: Path, shared: list[set[str]], outside: set[str]) -> tuple[list[str], list[sheets.Tile]]:
-    """Checks a drawing, and one with parts it also draws part by part and, when nothing fails, splits. Answers what fails, and the
-    pictures of its parts."""
+def loose(rig: Rig) -> bool:
+    """Whether something is drawn in no part."""
+    return any(tag(n.el) in DRAWN and not any(tag(x) in HELD for x in n.above) for n in walk(only(rig.root, None)))
+
+
+def check(file: Path, out: Path, shared: list[set[str]], outside: set[str], things: dict[str, tuple] | None) -> tuple[list[str], list[sheets.Tile]]:
+    """Checks a drawing, draws what moves in it, and when nothing fails splits it. things: the box of each thing of an image that holds
+    things apart; None for a place. Answers what fails, and the pictures."""
     shutil.rmtree(out, ignore_errors=True)      # an earlier split never outlives a failed check
     rig = read(file, shared, outside)
-    if not rig.parts:
-        return rig.fails, []
-    tiles = poses(rig)
+    if things is not None and loose(rig):
+        rig.fails.append("something is drawn in no part, and its image holds things apart: each shape is in the thing it is of")
+    lowest = min(rig.parts, key=lambda p: p.first, default=None)
+    moving = [p for p in rig.parts if p.parent or things is None and (p is not lowest or loose(rig))]
+    tiles = poses(rig, moving)
     if not rig.fails:
-        split(rig, out / "anicraft")
+        split(rig, out, things)
     return rig.fails, tiles

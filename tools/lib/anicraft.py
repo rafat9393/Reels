@@ -10,6 +10,7 @@ from pathlib import Path
 from lib.frame import FPS, H, W
 from lib.paths import Fail, program
 from lib.stage import REST, Element, Plan
+from lib.things import Piece
 
 
 class Refused(Exception):
@@ -67,17 +68,18 @@ class AniCraft:
         return self.docs.get(command, "no such command")
 
 
-def shown(drawings: list[Path], out: Path) -> dict[str, int]:
-    """Drawings the size of the frame, one over another, as AniCraft draws them. Answers with what it did not take in."""
+def shown(pieces: list[Piece], out: Path) -> dict[str, int]:
+    """The pieces of a drawing, each where it lies in it, as AniCraft draws them. Answers with what it did not take in."""
     left: dict[str, int] = {}
     with AniCraft() as a:
         a.run("file.new", width=W, height=H, fps=FPS)
-        for n, file in enumerate(drawings):
+        a.run("doc.set_stage", background="#FFFFFF")
+        for n, p in enumerate(pieces):
             if n:
-                a.run("layer.new", name=file.stem)
-            got = a.run("file.import_to_library", path=str(file), name=file.stem)
+                a.run("layer.new", name=p.name)
+            got = a.run("file.import_to_library", path=str(p.file), name=p.name)
             left.update({k: left.get(k, 0) + v for k, v in (got.get("skipped") or {}).items()})
-            a.run("library.place", symbol=got["symbol"], x=W / 2, y=H / 2)
+            a.run("library.place", symbol=got["symbol"], x=p.centre[0], y=p.centre[1])
         a.run("file.export_png", path=str(out), frame=0, confirm=True)
     return left
 
@@ -91,6 +93,7 @@ class Builder:
         self.refused: list[tuple[int, Refused]] = []
         self.lost: set[str] = set()      # elements a refused step left half made
         self.names: dict[str, dict] = {}
+        self.library: dict[Path, int] = {}
 
     def guard(self, line: int, name: str | None, step, *args) -> None:
         if name in self.lost:
@@ -123,7 +126,7 @@ class Builder:
         for n, early, d in p.commands:
             if early:
                 self.guard(n, None, self.command, d)
-        for e in sorted(els, key=self.under, reverse=True):      # a part before the part it follows, which has not moved yet
+        for e in sorted(els, key=self.under, reverse=True):      # a part before what it is in, which has not moved yet
             self.guard(0, e.name, self.settle, e)
             self.animate(e)
         for n, *shot in p.camera_moves:
@@ -133,8 +136,8 @@ class Builder:
                 self.guard(n, None, self.command, d)
 
     def under(self, e: Element) -> int:
-        """How many parts it follows, one through another."""
-        return 1 + self.under(self.p.elements[e.parent]) if e.parent else 0
+        """How many it is in, one through another."""
+        return 1 + self.under(e.parent) if e.parent else 0
 
     # ---------- elements ----------
 
@@ -149,23 +152,24 @@ class Builder:
         self.a.run("timeline.insert_keyframe", layer=layer, frame=frame)
         self.a.run("layer.select", layer=layer, select=True)
 
+    def symbol(self, piece: Piece) -> int:
+        """What a piece shows, in AniCraft's library, once for all its copies."""
+        if piece.file not in self.library:
+            self.library[piece.file] = self.a.run("file.import_to_library", path=str(piece.file), name=piece.name)["symbol"]
+        return self.library[piece.file]
+
     def put(self, e: Element) -> None:
-        """The element on a layer of its own, from the frame it enters, as it was drawn."""
-        a = self.a
-        e.layer = self.layer(e.name)
-        got = a.run("file.import_to_library", path=str(e.file), name=e.name)
+        """The element on a layer of its own, from the frame it enters, where it was placed."""
+        a, at = self.a, e.place(e.rest, e.first_piece)
+        e.layer, e.symbol = self.layer(e.name), self.symbol(e.first_piece)
         if e.start:
             a.run("timeline.insert_blank_keyframe", layer=e.layer, frame=e.start)
         a.run("timeline.goto", frame=e.start)
         a.run("layer.select", layer=e.layer)
-        if e.size:
-            e.scale = e.size / max(got["width"], got["height"])
-        e.symbol = got["symbol"]
-        a.run("library.place", symbol=e.symbol, x=e.home[0], y=e.home[1])
-        if e.scale != 1:
-            a.run("element.set_transform", sx=e.scale, sy=e.scale)
-        if any(e.offset):
-            a.run("modify.transformation_point", x=e.home[0] + e.offset[0] * e.scale, y=e.home[1] + e.offset[1] * e.scale)
+        a.run("library.place", symbol=e.symbol, x=at["x"], y=at["y"])
+        if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
+            a.run("element.set_transform", **at)
+        self.pivot(e, e.rest, e.first_piece)
         if "filters" in e.extra or "blend" in e.extra:
             a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes neither
             if "filters" in e.extra:
@@ -175,46 +179,57 @@ class Builder:
         if "depth" in e.extra:
             a.run("layer.set_depth", layer=e.layer, depth=e.extra["depth"])
 
+    def pivot(self, e: Element, s: dict, piece: Piece, always: bool = False) -> None:
+        """The point it turns and grows about, where that stands in this state."""
+        x, y = e.offset(piece)
+        if always or x or y:
+            self.a.run("modify.transformation_point", x=round(s["x"] + x, 3), y=round(s["y"] + y, 3))
+
     def follow(self, e: Element) -> None:
         self.a.run("timeline.goto", frame=e.start)      # its parent shows and has not moved yet, so its keys stay its own
-        self.a.run("layer.set_parent", parent=self.p.elements[e.parent].layer, layer=e.layer)
+        self.a.run("layer.set_parent", parent=e.parent.layer, layer=e.layer)
 
     def settle(self, e: Element) -> None:
-        """Where it stands until its first move, and the frame it leaves."""
+        """How it stands until its first move, and the frame it leaves."""
         if e.first != e.rest:
             self.a.run("timeline.goto", frame=e.start)
             self.a.run("layer.select", layer=e.layer, select=True)
-            self.set(e, e.first, e.rest)
+            self.set(e, e.first_piece, e.first, e.rest)
         if e.end is not None and e.end < self.s.frames:
             self.a.run("timeline.insert_blank_keyframe", layer=e.layer, frame=e.end)
 
-    def set(self, e: Element, state: dict, was: dict) -> None:
+    def set(self, e: Element, piece: Piece, state: dict, was: dict) -> None:
         if any(state[k] != was[k] for k in ("x", "y", "scale", "rotation")):
-            self.a.run("element.set_transform", **e.place(state))
+            self.a.run("element.set_transform", **e.place(state, piece))
         if state["alpha"] != was["alpha"]:
             self.a.run("element.set_alpha", alpha=state["alpha"])
 
     def animate(self, e: Element) -> None:
-        """Its moves and swaps in the order of their time; of the two on one frame, the swap first."""
-        was = e.first
-        for _, _, (n, *step) in sorted([(m[1], 1, m) for m in e.moves] + [(w[1], 0, w) for w in e.swaps], key=lambda x: x[:2]):
-            if len(step) == 2:
-                self.guard(n, e.name, self.swap, e, *step)
+        """Its moves and swaps in the order of their time."""
+        was, piece = e.first, e.first_piece
+        for _, _, (n, *step) in e.steps():
+            if len(step) == 3:
+                self.guard(n, e.name, self.swap, e, *step, was, piece)
+                piece, was = step[1:]
             else:
-                self.guard(n, e.name, self.move, e, *step, was)
+                self.guard(n, e.name, self.move, e, piece, *step, was)
                 was = step[3]
 
-    def move(self, e: Element, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
+    def move(self, e: Element, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
         self.key(e.layer, f0)
-        self.set(e, start, was)
+        self.set(e, piece, start, was)
         self.key(e.layer, f1)
-        self.set(e, end, start)
+        self.set(e, piece, end, start)
         self.a.run("timeline.create_tween", layer=e.layer, frame=f0, **({"easing": ease} if ease else {}))
 
-    def swap(self, e: Element, frame: int, file: Path) -> None:
-        symbol = self.a.run("file.import_to_library", path=str(file), name=file.parent.name)["symbol"]
+    def swap(self, e: Element, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
+        symbol = self.symbol(piece)
         self.key(e.layer, frame)
         self.a.run("element.swap_symbol", symbol=symbol)
+        if e.place(state, piece) != e.place(was, before):
+            self.a.run("element.set_transform", **e.place(state, piece))
+        if e.offset(piece) != e.offset(before):
+            self.pivot(e, state, piece, True)
 
     # ---------- texts and the camera ----------
 

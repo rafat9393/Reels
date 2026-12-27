@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import math
 import re
+import shutil
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
-from lib.frame import CONTRAST, EDGE, FPS, SAFE, TOKENS, TYPED_S, contrasts, hexc, letters_mask, unsafe, worst
+from lib.frame import EDGE, FPS, SAFE, TOKENS, TYPED_S, letters_mask
 from lib.paths import Fail, pins, root
 from lib.script import Line
 
@@ -143,10 +145,9 @@ def seams(alpha) -> tuple[int, int]:
 
 @dataclass
 class Card:
-    """A line's card, its typing steps, what cards.json keeps of it, and what is wrong with it."""
+    """A line's card, its typing steps, and what is wrong with it."""
     image: Image.Image
     steps: list[Image.Image]
-    kept: dict
     fails: list[str] = field(default_factory=list)
 
 
@@ -182,10 +183,7 @@ def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: 
     typed = [canvas([im if n == len(bare(x)) else draw_line(f, first(x, n), ink, accent, b) if n else None for im, x, b, n in zip(drawn, lines, boxes, cut)])
              for cut in typing(lines, unit)]
     count, low = seams(card.getchannel("A"))
-    kept = {"id": line.id, "text": line.text, "token": line.token,
-            "size": [w, h], "file": f"{line.id}.png",
-            "type": {"unit": unit, "steps": len(typed), "dir": f"{line.id}.type", "max_frames_per_step": max(1, STEPS // max(1, len(typed)))}}
-    made = Card(card, typed, kept)
+    made = Card(card, typed)
     alpha = card.getchannel("A")
     if typed and typed[-1].tobytes() != card.tobytes():
         made.fails.append("the last typing step differs from the card")
@@ -205,36 +203,36 @@ def corner(card: Image.Image, x: float, y: float) -> tuple[int, int]:
     return round(x - card.width / 2), round(y - card.height / 2)
 
 
-def place(frame: Image.Image, card: Image.Image, x: float, y: float) -> None:
-    left, top = corner(card, x, y)
-    whole = Image.new("RGBA", frame.size)
-    whole.paste(card, (left, top))
-    frame.alpha_composite(whole)
+def kept(folder: Path, line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> dict:
+    """A line's card as the scenes take it, drawn once and kept until its words or its look are others."""
+    if line.token not in TOKENS:
+        raise Fail(f"unknown size {line.token!r}")
+    here, look = folder / line.id, {"text": line.text, "token": line.token, "ink": ink, "accent": accent, "align": align, "type": unit}
+    book = here / "card.json"
+    if book.is_file() and (said := json.loads(book.read_text(encoding="utf-8")))["look"] == look:
+        return {**said, "dir": here}
+    card = make(line, ink, accent, align, unit)
+    if card.fails:
+        raise Fail("; ".join(card.fails))
+    shutil.rmtree(here, ignore_errors=True)
+    (here / "type").mkdir(parents=True)
+    card.image.save(here / "card.png")
+    for i, im in enumerate(card.steps, 1):
+        im.save(here / "type" / f"{i:02d}.png")
+    said = {"look": look, "size": card.image.size, "letters": card.image.getchannel("A").getbbox(), "each": max(1, STEPS // max(1, len(card.steps)))}
+    book.write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
+    return {**said, "dir": here}
 
 
-def stands(card: Image.Image, x: float, y: float, ground: Image.Image, colours: dict[str, str]) -> tuple[list[str], tuple]:
-    """What is wrong with a card at a place on a picture, and the box its letters take."""
-    left, top = corner(card, x, y)
-    a, b, c, d = card.getchannel("A").getbbox()
-    outside, mask = unsafe(left + a, top + b, left + c, top + d), letters_mask(card, left, top)
-    fails = [outside] if outside else []
-    for name, colour in colours.items():
-        ratio, behind = worst(ground, colour, mask)
-        if ratio < CONTRAST:
-            fails.append(f"{name} {colour} at worst {ratio:.2f}:1, on {hexc(behind)} behind it, under {CONTRAST}:1")
-    return fails, mask.getbbox() or (0, 0, 0, 0)
-
-
-def nearest(card: Image.Image, x: float, y: float, ground: Image.Image, colours) -> tuple[float, float] | None:
-    """The place nearest to x, y where a card stands on a picture in these colours, or None: how many pixels that a colour does not
-    stand out from lie under its letters, at every place of the safe area at once."""
+def nearest(card: Image.Image, x: float, y: float, dull) -> tuple[float, float] | None:
+    """The place nearest to x, y where a card stands, or None. dull: the pixels of the frame that a colour of it does not stand out from,
+    which none of its letters may lie on, counted at every place of the safe area at once."""
     import numpy as np
-    size, (w, h) = (ground.height, ground.width), (card.width, card.height)
+    size, (w, h) = dull.shape, (card.width, card.height)
     a, b, c, d = card.getchannel("A").getbbox()
     left, top = np.arange(SAFE[0] - a, SAFE[2] - c + 1), np.arange(SAFE[1] - b, SAFE[3] - d + 1)      # the card's corner
     if not len(left) or not len(top):
         return None
-    dull = np.logical_or.reduce([contrasts(ground, colour)[0] < CONTRAST for colour in colours])
     mask = np.asarray(letters_mask(card, 0, 0))[:h, :w] > 0
     under = np.fft.irfft2(np.fft.rfft2(dull, size) * np.conj(np.fft.rfft2(mask, size)), size)
     clear = under[top[:, None], left] < 0.5
