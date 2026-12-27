@@ -57,6 +57,11 @@ class Shapes:
             raise Fail(f"part {part}: the rest is what is left of a thing of the image: {', '.join(self.things)}")
         return {int(n) + 1 for n in np.nonzero(self.whose == self.things.index(part) + 1)[0]}
 
+    def within(self, outline: str) -> set[int]:
+        """The numbers of the shapes that lie in an outline by more than half."""
+        held = np.bincount(self.own.ravel(), covered(outline)[PAST:-PAST, PAST:-PAST].ravel(), len(self.sizes))
+        return {int(n) + 1 for n in np.nonzero(2 * held > self.sizes)[0]}
+
     def fill(self, n: int) -> dict:
         return {"gradient": self.fades[n]} if n in self.fades else {"color": hexc(self.colours[n])}
 
@@ -87,7 +92,8 @@ class Part:
     inside: dict[int, str]
     behind: dict[int, str]
     fill: dict[int, dict]
-    but: set[int] | None = None      # it takes the rest: every shape that no other part has whole, but these
+    but: set[int] | None = None      # it takes what no other part has whole, but these: the rest, or what lies in an outline
+    outline: str | None = None       # drawn around them
 
     @property
     def parent(self) -> str | None:
@@ -98,18 +104,18 @@ def part(d: dict) -> Part:
     """A part line as it was written."""
     if more := set(d) - {"part", "shapes", "but", "pivot", "inside", "behind", "fill"}:
         raise Fail(f"a part line takes no {', '.join(sorted(more))}")
-    rest = d.get("shapes") == "rest"
-    if "but" in d and not rest:
-        raise Fail('"but" goes with "shapes": "rest"')
+    taken = d.get("shapes") if isinstance(d.get("shapes"), str) else None
+    if "but" in d and not taken:
+        raise Fail('"but" goes with shapes that are not said by number: "rest", or an outline')
     try:
         said = {k: {int(n): v for n, v in d.get(k, {}).items()} for k in ("inside", "behind", "fill")}
-        p = Part(str(d["part"]), [] if rest else [int(n) for n in d.get("shapes", [])], tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
-                 but={int(n) for n in d.get("but", [])} if rest else None)
+        p = Part(str(d["part"]), [] if taken else [int(n) for n in d.get("shapes", [])], tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
+                 but={int(n) for n in d.get("but", [])} if taken else None, outline=taken if taken != "rest" else None)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise Fail(f"not a part line: {type(e).__name__} {e}") from e
     if p.pivot and len(p.pivot) != 2:
         raise Fail(f"part {p.name}: a pivot is [x, y]")
-    return p if rest else own_only(p)
+    return p if taken else own_only(p)
 
 
 def own_only(p: Part) -> Part:
@@ -119,9 +125,15 @@ def own_only(p: Part) -> Part:
 
 
 def shared_out(found: Shapes, parts: list[Part]) -> list[Part]:
-    """The parts, the one that takes the rest with its shapes by number."""
-    whole = {n for p in parts for n in p.shapes if n not in p.inside}
-    return [p if p.but is None else own_only(replace(p, shapes=sorted(found.rest(p.name) - whole - p.but))) for p in parts]
+    """The parts, each with its shapes by number: those said so, then those in an outline, from the front to the back, then the rest."""
+    whole, taken = {n for p in parts for n in p.shapes if n not in p.inside}, {}
+    for p in [*(p for p in reversed(stood(parts)) if p.outline), *(p for p in parts if p.but is not None and not p.outline)]:
+        mine = found.rest(p.name.partition(".")[0] if p.outline else p.name) - whole - p.but
+        if p.outline and not (mine := mine & found.within(p.outline)):
+            raise Fail(f"part {p.name}: no shape lies in its outline, by more than half, that is of {p.name.partition('.')[0]} and that no part in front of it has")
+        taken[p.name] = own_only(replace(p, shapes=sorted(mine | {*p.inside})))
+        whole |= mine - {*p.inside}
+    return [taken.get(p.name, p) for p in parts]
 
 
 # ---------- finding them ----------

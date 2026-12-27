@@ -23,7 +23,7 @@ from pathlib import Path
 from lib import paths, record
 
 
-ASKED = ("هل كل شيء كامل وعليه اسمه الصحيح، وفي وضعيته التي يطلبها المشهد، ومن الجهة التي ننظر منها فيه؟ وهل المكان فارغ يصلح أن يقف فيه ما سيقف؟\n"
+ASKED = ("هل كل شيء كامل وعليه اسمه الصحيح، وفي وضعيته التي يطلبها المشهد، ومن الجهة التي ننظر منها فيه، وما سيتحرك منه بارز عن بقيته؟ وهل المكان فارغ يصلح أن يقف فيه ما سيقف؟\n"
          "هل الشخص هو نفسه في كل صوره، وهل يد واحدة رسمتها كلها، بالألوان والضوء أنفسهما وحواف واضحة؟ وما خرج أصعب من أن يُرسم نظيفًا يُولَّد أبسط.")
 
 
@@ -146,7 +146,7 @@ def shapes(video: Path, a, opening: bool = False) -> int:
         parts = [flat.part(d) for d in lines]
         at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
         if gone := sorted({*pictures[name].inner} - {p.name for p in parts}) if begun else []:
-            said.append(f"{name}: no shapes yet for {', '.join(gone)}\n")
+            said.append(f"{name}: no line yet for {', '.join(gone)}: each takes an outline drawn around it on the picture, and its joint\n")
         if opening and not pictures[name].place:      # of things apart, those alone in which something moves
             boxes = [around(video, name, thing) for thing, inner in pictures[name].things.items() if inner]
             made.append(folder / f"{name}-shapes.png")

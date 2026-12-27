@@ -9,18 +9,20 @@ The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment
 AniCraft.
 
   {"add": "N01"}
-  {"add": "N02.man", "x": 560, "y": 1180, "size": 1300}
+  {"add": "N02.man", "x": 560, "y": 1380, "size": 900}
+  {"add": "N02.head-calm", "x": 575, "y": 850, "size": 420, "in": "N02.man"}
   {"add": "N03.bird", "x": [120, 540, 900], "y": [300, 220, 410], "size": [90, 130, 80], "at": 0.4, "each": 0.1}
   {"text": "L01-01", "x": 540, "y": 420, "ink": "#rrggbb", "accent": "#rrggbb"}
   {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}}
-  {"swap": "N02.man", "to": "N02.man-bent", "at": "L01-02"}
   {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}}
+  {"swap": "N02.head-calm", "to": "N02.head-tense", "at": "L01-02"}
   {"sound": "<what is heard>", "at": 2.1}
   {"remove": "N03.bird", "at": 3.4}
   {"continue": "S02", "drop": ["N07.cup"]}
 
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
-add     a place, N01, which fills the frame, or a thing of an image, N02.man. x, y: where its middle stands. "size": the px of its longer
+add     a place, N01, which fills the frame, or a thing of an image, N02.man, with the parts that its row names once it is drawn: until then
+        the lines that move them wait. x, y: where its middle stands. "size": the px of its longer
         side on the frame, or "scale" (1 = as on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns
         it to face the other way. "behind": what it goes under; the first added is at the back. "in": what carries it from then on: it
         moves, turns and grows with that. "as": a name of its own, for one more of the same thing.
@@ -30,7 +32,8 @@ move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees)
         from where it is (scale and alpha times so much). "from" is where it starts, and where an element added in this scene stands until
         its first move. What ends at scale 0 or alpha 0 has left the stage. The numbers of what is in another are said as that one was
         placed, wherever it has gone since.
-swap    it shows another thing from then on, in its place, at its scale and as it is turned, or at "x", "y", "size"; it keeps its name.
+swap    it shows another thing from then on, in its place, joint on joint where both are drawn with one, at its scale and as it is turned, or
+        at "x", "y", "size"; it keeps its name.
 remove  it leaves the stage, with what is in it.
 "each"  of an add, a move, a swap or a remove of several: how many seconds each comes after the one before it. A list in a move gives each
         its own value.

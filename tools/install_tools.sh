@@ -24,7 +24,7 @@ T="$REELS_ROOT/tools"
 case "$(uname -m)" in arm64) ARCH=aarch64 ;; amd64) ARCH=x86_64 ;; *) ARCH="$(uname -m)" ;; esac
 mkdir -p "$T/bin" "$T/fonts"
 
-fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+fetch() { curl -fsSL --retry 3 --retry-all-errors -o "$2" "$1"; }      # a connection that drops is tried again too
 
 craft() {  # app version
   local app="$1" ver="$2" file="$1-$2-linux-$ARCH.tar.gz" dest="$T/$1/$2" dl

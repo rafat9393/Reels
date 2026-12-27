@@ -39,6 +39,7 @@ STAGES = ("01", "02", "03", "04", "05", "06")
 CRAFT = {"03": "VectorCraft", "04": "AniCraft", "05": "AniCraft", "06": "FilmCraft"}
 TEMPLATE = paths.REPO / "stages" / "01-script" / "state-template.md"
 END = "— آخر الفتح —"
+GOES_ON = "الأمر التالي:"
 AMMAN = timezone(timedelta(hours=3))
 # what each job of a stage reads, in the order of its jobs: a skill without its description, a rule in these sections alone, a tool as its
 # --help, and START, what of the video the stage starts from
@@ -114,8 +115,11 @@ class State:
         self.write()
 
     def write(self) -> None:
-        """The state with its next version."""
+        """The state with its next version, and the command that the work goes on with from it."""
         self["state_version"] = int(re.sub(r"\D", "", self["state_version"]) or 0) + 1
+        run_ = lambda what, then="": f"`python3 ~/reels/tools/repo/tools/stage.py {what} {self.file.parent.name}{then}`"
+        on = (f"بعد رد رافت، «التالي» {run_('next')}، أو ملاحظة {run_('open', f' {self.stage}')}" if self["stage_status"] == "delivered" else run_("next" if self["stage_status"] == "approved" else "open"))
+        self.text = re.sub(rf"\n*^{GOES_ON}.*", "", self.text, flags=re.M | re.S).rstrip() + f"\n\n{GOES_ON} {on}\n"
         self.file.write_text(self.text, encoding="utf-8")
 
 
