@@ -92,7 +92,7 @@ R=~/reels/tools/repo; git clone -q --depth 1 https://github.com/rafat9393/Reels 
 
 ## 6. ملف الحالة
 
-`00-state.md` يكتبه `stage.py` وحده: المرحلة الجارية وإصدارها، وما اعتُمد ومتى.
+`00-state.md` يكتبه `stage.py` وحده: المرحلة الجارية وإصدارها، وما اعتُمد ومتى، والأمر الذي يُكمَل به العمل.
 
 ## 7. في برامج Craft
 

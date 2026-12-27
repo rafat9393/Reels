@@ -8,13 +8,18 @@
 
 The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (tools/board.py --help) and with what moves it:
 
-  {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}, "ease": "BackOut"}
-  {"move": "camera", "at": 2, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
-  {"move": "N02.man.arm", "at": 2.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
+  {"move": "N02.man.arm", "at": 0.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
+  {"move": "camera", "at": 0, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
+  {"move": "N02.head-calm", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
+  {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
   {"cmd": "layer.set_opacity", "params": {"layer": "@N02.man", "opacity": 60}}
 
 move    also of what moves by itself in a thing or a place, by its name and about its pivot; and of the camera: x, y, zoom (percent: 100 is
         the whole frame) and rotation. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
+        A run of moves is one line: "by" or "to" is a list of states, taken one after another, with one "for" and one "ease" for all or a
+        list of them; and one "at", from which each starts as the one before it ends, or a list. In a run "by" counts from where the line
+        found the element, so {} is back there. A swap may stand where one of its moves ends and the next starts, in a line after it.
+        An act of several is one line too: each by its name, with its own run of "by", on the times and easings of the line.
 add     also "depth": px behind the stage, so that it moves less under the camera, and is drawn behind what has less; "filters", "blend": as
         AniCraft takes them; "svg": the path of another SVG of the video, in place of a thing; "without": ["hat"], what moves by itself in
         it and does not come with it: {"add": "N02.man.hat", "at": 2} brings it in later, where it lies.
@@ -26,7 +31,9 @@ cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its fr
 With the scenes named, one that was built before and continues one of them is built again when its end has changed.
 
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
-its card says; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene;
+its card says; then its other moments, never more than a second apart. And qa/motion.png, on one line of time: the scene's frames, what
+the voice says, how much of the picture changes, and what each element does: its moves, with how far each goes, and its swaps. And in
+renders/, at full size: every moment of the model scene;
 of any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before
 are named apart.
 It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
@@ -65,18 +72,11 @@ def unread(plan, ani, folder: Path) -> list[str]:
 
 def change(plan, small: list[Path]) -> list[int]:
     """The moment between a scene's start and its end that shows what neither of them does: the one least like both, the text aside."""
-    from PIL import Image, ImageChops, ImageDraw, ImageStat
-
-    def seen(f: int) -> Image.Image:
-        with Image.open(small[f]) as file:
-            im = file.convert("RGB")
-        for t in plan.texts:
-            w, h = t["card"]["size"]
-            ImageDraw.Draw(im).rectangle([SMALL * v for v in (t["x"] - w / 2, t["y"] - h / 2, t["x"] + w / 2, t["y"] + h / 2)], fill="black")
-        return im
+    from PIL import ImageChops, ImageStat
+    from lib.motion import bare
     first, *between, last = plan.moments()
-    ends = [seen(first), seen(last)]
-    return [max(between, key=lambda f: min(sum(ImageStat.Stat(ImageChops.difference(seen(f), end)).mean) for end in ends))] if between else []
+    ends = [bare(plan, small[f]) for f in (first, last)]
+    return [max(between, key=lambda f: min(sum(ImageStat.Stat(ImageChops.difference(bare(plan, small[f]), end)).mean) for end in ends))] if between else []
 
 
 def each_second(moments: list[int]) -> list[int]:
@@ -122,7 +122,7 @@ def refusals(sc, ani, refused: list) -> None:
 def build_one(sc, plan, looks: list[int]) -> bool:
     """One scene in AniCraft, and whether its checks passed."""
     from PIL import Image
-    from lib import sheets
+    from lib import motion, sheets
     from lib.anicraft import AniCraft, Builder
     from lib.frame import H, W
     from lib.media import frames_in
@@ -151,6 +151,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
         with Image.open(full[sc.frames - 1]) as im:
             im.convert("RGB").resize((W // 2, H // 2), Image.LANCZOS).save(qa / "last.png")
         look_sheet(sc, plan.moments(), frames, full[0])
+        sheets.saved(motion.picture(plan, frames), qa / "motion.png")
         sc.built.write_text(json.dumps(plan.sources(), ensure_ascii=False, indent=1), encoding="utf-8")
     else:
         fails.append(f"count: {len(frames)} frames, the voice gives {sc.frames}: a command made a layer longer")
@@ -158,7 +159,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
     report = [f"{'FAIL' if fails else 'ok'} {sc.sid}", *(f"FAIL {f}" for f in fails)]
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
-    sheets.together(sc.sid, [qa / "look.png", *(full[f] for f in looks)])
+    sheets.together(sc.sid, [f for f in (qa / "look.png", qa / "motion.png", *(full[f] for f in looks)) if f.is_file()])
     named = [full[f] for f in moments]
     print(f"at full size, {'every moment' if model else 'its start, its change and its end'}, in <video>/{renders.relative_to(sc.video)}: " + " ".join(f.name for f in named) + (
         "" if new.issuperset(named) else f"; not as before: {' '.join(f.name for f in named if f in new) or 'none'}"))
@@ -193,7 +194,8 @@ def moments_asked(sc, text: str | None) -> list[int]:
 
 
 ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
-         "ثم لحظاته، بلا الكاميرا ولا النص: هل يتغير ما يُرى من كل لحظة إلى التي بعدها، وكل معنى لحظة نطقه، والإطار ممتلئ؟")
+         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم الحركة على زمن الكلام: ماذا يفعل من يعيش المشهد مع كل سطر، وبأي أجزائه، وهل يُرى ذلك على هاتف؟ "
+         "وأي كلام يمر ولا يحدث فيه شيء؟")
 
 
 def build(video: Path, a) -> int:

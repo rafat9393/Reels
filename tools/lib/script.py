@@ -118,6 +118,7 @@ class Picture:
     name: str
     things: dict[str, list[str]] = made(default_factory=dict)      # each with the parts that move by themselves in it, man: [man.head]; a place is ""
     said: dict[str, str] = made(default_factory=dict)              # how each is seen
+    moves: dict[str, str] = made(default_factory=dict)             # what its row says of what moves in it, its parts or that nothing does
     place: bool = False
     twice: list[str] = made(default_factory=list)
 
@@ -179,7 +180,7 @@ class Scenes:
         p, thing = self.images.setdefault(name, Picture(name)), "".join(latin(thing)[:1])
         p.place = p.place or not thing
         p.twice += [thing or name] if thing in p.things else []
-        p.things[thing], p.said[thing] = [f"{thing}.{x}" if thing else x for x in latin(moves)], said
+        p.things[thing], p.said[thing], p.moves[thing] = [f"{thing}.{x}" if thing else x for x in latin(moves)], said, moves
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""

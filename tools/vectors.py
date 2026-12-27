@@ -6,7 +6,7 @@
 
 Each is built from an empty sheet of the frame's size by its script, vectors/N01/edit/N01.jsonl, one JSON object a line (# starts a
 comment). What stops one drawing does not stop the others. Its lines:
-  {"part": "man.arm", "shapes": [6, 9]}   one for each thing and part, from back to front: §1 of the skill
+  {"part": "man.arm", "shapes": "M… Z"}   one for each thing and part, from back to front: §1 of the skill
   {"command": ..., "params": {...}}       a step in VectorCraft. "as": "shape" names what it makes ("as": ["a", "b"] for several), and
                                           "@shape" is its id in any later step
   {"shared-pivot": "one,two"}     parts that truly turn about one joint

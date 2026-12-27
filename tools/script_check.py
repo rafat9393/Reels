@@ -25,8 +25,8 @@ With --scenes:
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
 and once «الصور» is written:
   reel        no scene in the «المشهد النموذج» line at the head of the file
-  images      a row that does not say how its place or thing is seen; a name that is not small Latin letters and digits, with - or _ between
-              them, or stands twice in its image; an image that is a place and holds things too
+  images      a row that does not say how its place or thing is seen, or what moves by itself in it; a name that is not small Latin letters
+              and digits, with - or _ between them, or stands twice in its image; an image that is a place and holds things too
 """
 from __future__ import annotations
 
@@ -178,9 +178,10 @@ class Check:
                 self.fail("images", f"{name}: {thing} has two rows")
             for said in [x for x in p.things if x and not re.fullmatch(NAME, x)] + [x for x in p.inner if not re.fullmatch(PART, x)]:
                 self.fail("images", f"{name}: {said}: a name is small Latin letters and digits, with - or _ between them, and starts with a letter")
-            for thing, how in p.said.items():
-                if not words(re.sub(r"<[^>]*>", "", how)):
-                    self.fail("images", f"{name}{'.' if thing else ''}{thing}: its row does not say how it is seen")
+            for cells, what in ((p.said, "how it is seen"), (p.moves, "what moves by itself in it: its parts by their names, or «لا شيء»")):
+                for thing, cell in cells.items():
+                    if not words(re.sub(r"<[^>]*>", "", cell)):
+                        self.fail("images", f"{name}{'.' if thing else ''}{thing}: its row does not say {what}")
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
         self.report.append(f"{len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
 
