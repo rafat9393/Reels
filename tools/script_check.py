@@ -17,18 +17,18 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   number      a number that is not in the summary (R3). What the summary writes in Arabic words («خمسة وعشرون»، «سبع ساعات
               ونصف»، «عشرة أجزاء من مئة») counts as its digits
   marks       harakat or tanween, Eastern digits, Latin , ; ? or "..." in an Arabic line, more than one {keyword} in a line, or
-              a {keyword} in a line with Latin letters or digits, which cannot be coloured (R4)
+              a {keyword} beside Latin letters or digits, with no // between them, which cannot be coloured (R4)
   total       the whole script outside 180–210 words (R9)
   length      a line over 12 words (R12)
   width       a line, or what // makes of it, wider in its size than the safe area (R4)
-  ids         a malformed or repeated line id, an unknown size token or line type, an unclosed {keyword}
+  ids         a malformed or repeated line id, an unknown size token or line type, a {keyword} unclosed or cut by //
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
   reel        no «جولة الأفكار», «الهوية» or «النمط المختار» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
-  staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing; a time
-              outside the scene; or a scene over 4 s, or one whose entrances are all in its first 0.5 s, where nothing leaves or
-              turns before its end
+  staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing, or whose
+              name the drawing does not take; a time outside the scene; or a scene over 4 s, or one whose entrances are all in its
+              first 0.5 s, where nothing leaves or turns before its end
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from lib import paths, record      # paths goes on in the tools' own Python, so 
 from lib import cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
-from lib.script import DRAWING, LINE, MODEL, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, table, words
+from lib.script import LINE, MODEL, PART, REEL_FIELDS, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -76,12 +76,12 @@ class Check:
             self.fail("ids", f"{lid}: size token {line.token!r} is not one of {', '.join(TOKENS)}")
         if line.type not in TYPES:
             self.fail("ids", f"{lid}: type {line.type!r} is not نص or اقتباس")
-        if raw.count("{") != raw.count("}"):
-            self.fail("ids", f"{lid}: an unclosed {{keyword}} mark")
+        if any(part.count("{") != part.count("}") for part in raw.split("//")):
+            self.fail("ids", f"{lid}: an unclosed {{keyword}} mark, or one that a // cuts")
         if raw.count("{") > 1:
             self.fail("marks", f"{lid}: more than one {{keyword}} in a line")
-        if "{" in raw and re.search(r"[A-Za-z0-9\u0660-\u0669]", raw):
-            self.fail("marks", f"{lid}: a {{keyword}} in a line with Latin letters or digits cannot be coloured: leave this line without one")
+        if cards.mixed(raw):
+            self.fail("marks", f"{lid}: a {{keyword}} cannot be coloured beside Latin letters or digits: put a // between them, or leave the line without one")
         for pattern, message in MARKS:
             if re.search(pattern, text):
                 self.fail("marks", f"{lid}: {message}")
@@ -169,8 +169,11 @@ class Check:
         from lib import stage
         time_scenes(video, scenes)
         parts = {}      # what the cards say of each drawing's parts
-        for row in (c for s in scenes.rows for c in table(s.card or "") if DRAWING.fullmatch(c[0])):
-            parts[row[0]] = " ".join([parts.get(row[0], ""), *row[1:]])
+        for s in scenes.rows:
+            for name, own in s.parts().items():
+                parts.setdefault(name, []).extend(own)
+                for part in (p for p in own if not re.fullmatch(PART, p)):
+                    self.fail("staging", f"{s.id}: {name} has a part {part}: a part's name is small Latin letters and digits, with - or _ between them, and starts with a letter")
         self.report += ["\n| scene | starts | seconds | words | drawings | moments | an entrance after 0.5 s | leaves or turns before the end |\n|---|---|---|---|---|---|---|---|"]
         for s in scenes.rows:
             timed, yes = stage.Scene(video, s.id), lambda b: "yes" if b else "no"
@@ -178,9 +181,9 @@ class Check:
             self.report.append(f"| {s.id} | {timed.start:.2f} | {timed.length:.2f} | {sum(count_words(script.lines[x].text) for x in s.lines)} "
                                f"| {len(s.drawings)} | {moments} | {yes(late)} | {yes(turns)} |")
 
-    def card(self, s, timed, parts: dict[str, str]) -> tuple[int, bool, bool]:
+    def card(self, s, timed, parts: dict[str, list[str]]) -> tuple[int, bool, bool]:
         """One scene's card: its picture and its staging table."""
-        from lib.stage import Bad
+        from lib.stage import Bad, own_name
         if s.card is None:
             self.fail("staging", f"{s.id}: no scene card (### {s.id}: ...)")
             return 0, False, False
@@ -202,7 +205,7 @@ class Check:
                 drawing, _, part = name.partition(".")
                 if drawing not in s.drawings:
                     self.fail("staging", f"{s.id}: {name} enters, and {drawing} has no row among the scene's drawings")
-                elif part and not re.search(rf"\b{re.escape(part)}\b", parts[drawing]):
+                elif part and not own_name({"order": parts[drawing]}, part):
                     self.fail("staging", f"{s.id}: {name} enters, and no row of {drawing} names a part {part}")
             turns = turns or (bool(words(m.leaves)) and t < timed.length - 0.05)
         for name in sorted(set(s.drawings) - {x.partition(".")[0] for x in enters}):

@@ -10,7 +10,7 @@ is made over it (stage 03). The choice is always made by looking.
         it beside the image, and its outlines over the image
   python3 tools/images.py shapes <video> N01 N02                    # its flat shapes, each with its number, for the "part" lines of the
         drawing's script (tools/vectors.py): the image beside its shapes, the places where small ones crowd, larger, and the
-        colour and middle of each in images/grid/N01-shapes.txt; --at shows other parts of it larger, as in grid
+        colour, size and middle of each in images/grid/N01-shapes.txt; --at shows other parts of it larger, as in grid
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/:
   look-1 … look-4   the same scene in four looks
@@ -107,7 +107,7 @@ def grid(video: Path, a) -> int:
 def shapes(video: Path, a) -> int:
     from lib import guides, sheets
     from lib import shapes as flat
-    from lib.frame import H, W, hexc
+    from lib.frame import H, W
     folder, made = video / "images" / "grid", []
     folder.mkdir(exist_ok=True)
     files = [guides.named(video, name) for name in a.names]
@@ -125,11 +125,9 @@ def shapes(video: Path, a) -> int:
             whole = (0, 0, W, H)
             made.append(folder / f"{name}-shapes.png")
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(made[-1])
-            middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
-            shade = lambda n: "–".join(found.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in found.fades else hexc(found.colours[n])
             listed = folder / f"{name}-shapes.txt"
-            listed.write_text("".join(f"{n + 1} {shade(n)} {middle(b)}\n" for n, b in enumerate(found.boxes)), encoding="utf-8")
-            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle in {listed}")
+            listed.write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
+            print(f"{name}, {len(found.sizes)} shapes, each with its colour, its size and its middle in {listed}")
         made += near
     sheets.together(f"the shapes of {' '.join(a.names)}", made)
     return 0

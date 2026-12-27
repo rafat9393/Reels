@@ -18,8 +18,8 @@ from pathlib import Path
 
 from lib import sheets, svg
 from lib.geometry import IDENT, SHAPES, apply, box, mul, nums, parse_transform, shape_points
+from lib.script import PART as NAME
 
-NAME = r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"
 PART = re.compile(rf"part-({NAME})")
 DRAWN = SHAPES | {"use"}      # VectorCraft writes a symbol instance as <use>: it belongs to its part like a shape
 HELD = {"defs", "symbol", "clipPath", "mask", "linearGradient", "radialGradient"}      # what they hold is not drawn where it stands

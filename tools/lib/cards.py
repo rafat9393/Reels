@@ -63,6 +63,11 @@ def broken(text: str) -> list[str]:
     return [part.strip() for part in text.split("//") if part.strip()]
 
 
+def mixed(text: str) -> bool:
+    """Whether a line's {keyword} cannot be coloured: Latin letters or digits stand on its own line of the card."""
+    return any("{" in part and re.search(r"[A-Za-z0-9\u0660-\u0669]", part) for part in broken(text))
+
+
 def wide(line: Line) -> list[tuple[str, int]]:
     """The parts of a line that its size makes wider than the safe area, each with its width."""
     f = font(line.token)
@@ -190,8 +195,8 @@ def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: 
         made.fails.append("letters touch the card's edge, so part of a letter or a mark is cut off")
     if count:
         made.fails.append(f"{count} seams at letter joins, alpha down to {low}")
-    if "{" in line.text and re.search(r"[A-Za-z0-9]", line.text):
-        made.fails.append("a keyword in a line with Latin letters or digits cannot be coloured")
+    if mixed(line.text):
+        made.fails.append("a keyword beside Latin letters or digits cannot be coloured")
     return made
 
 

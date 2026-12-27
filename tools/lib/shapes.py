@@ -49,6 +49,15 @@ class Shapes:
     def fill(self, n: int) -> dict:
         return {"gradient": self.fades[n]} if n in self.fades else {"color": hexc(self.colours[n])}
 
+    def shade(self, n: int) -> str:
+        """The colour of a shape, or the two that it fades between."""
+        return "–".join(self.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in self.fades else hexc(self.colours[n])
+
+    def said(self, number: int) -> str:
+        """A shape as a line names it, by its number: its colour, its size and its middle."""
+        n, (a, b, c, d) = number - 1, self.boxes[number - 1]
+        return f"{number} {self.shade(n)} {self.sizes[n]} px at {(a + c) // 2},{(b + d) // 2}"
+
     def painted(self) -> np.ndarray:
         """The frame in the shapes' own colours."""
         out = self.colours.astype(np.float32)[self.own]

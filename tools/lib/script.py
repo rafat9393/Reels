@@ -10,6 +10,7 @@ LINE = re.compile(r"L\d{2}-\d{2}")
 SCENE = re.compile(r"S\d{2,3}")
 DRAWING = re.compile(r"N\d{2,3}")
 PLACED = re.compile(rf"\b{DRAWING.pattern}(?:\.[\w-]+)?")      # a drawing or a part of one: N03, N03.arm
+PART = r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"      # a part's name, as the drawing takes it
 TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 REEL_FIELDS = ("جولة الأفكار", "الهوية", "النمط المختار")
@@ -119,6 +120,14 @@ class SceneRow:
     said: str
     card: str | None = None
     drawings: list[str] = made(default_factory=list)      # N01, N02…
+
+    def parts(self) -> dict[str, list[str]]:
+        """The names that a drawing's rows give its parts, as they are written."""
+        out = {name: [] for name in self.drawings}
+        for row in table(self.card or ""):
+            if row[0] in out:
+                out[row[0]] += [x for x in re.findall(r"[\w-]*[A-Za-z][\w-]*", " ".join(row[1:])) if not re.fullmatch(r"[NSL]\d[\d-]*", x)]
+        return out
 
     def moments(self) -> list[Moment]:
         rows = [(number(c[0]), c) for c in table(self.card or "") if len(c) > 2]

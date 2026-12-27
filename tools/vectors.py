@@ -106,12 +106,13 @@ class Script:
                     bad.append(f"line {n}: {e}")
         if any(p.shapes for p in parts.values()) and not bad:
             try:
-                made, left = shapes.drawn(shapes.of(guides.of(paths.video(self.file), self.file.stem, None)), list(parts.values()))
+                found = shapes.of(guides.of(paths.video(self.file), self.file.stem, None))
+                made, left = shapes.drawn(found, list(parts.values()))
             except paths.Fail as e:
                 bad.append(str(e))
             else:
                 if left:
-                    print(f"{self.file.stem}: shapes in no part: {', '.join(map(str, left))}", flush=True)
+                    print(f"{self.file.stem}: shapes in no part: {'; '.join(map(found.said, left))}", flush=True)
         return [(n, one) for n, d in read if "part" not in d or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
 
     def refuse(self, command: str, params, message: str) -> None:
@@ -157,13 +158,11 @@ def as_animated(folder: Path) -> str:
 
 def parts_asked(video: Path) -> dict[str, set[str]]:
     """The parts that the scenes' cards name of each drawing, in its row and where they enter."""
-    from lib.rig import NAME
-    from lib.script import DRAWING, Scenes, Script as Words, table
+    from lib.script import PART, Scenes, Script as Words
     out: dict[str, set[str]] = {}
     for s in Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order).rows:
-        for row in table(s.card or ""):
-            if DRAWING.fullmatch(row[0]):
-                out.setdefault(row[0], set()).update(re.findall(rf"(?<![\w.-]){NAME}(?![\w-])", " ".join(row[1:])))
+        for name, parts in s.parts().items():
+            out.setdefault(name, set()).update(p for p in parts if re.fullmatch(PART, p))
         for name in (n for m in s.moments() for n in m.enters if "." in n):
             out.setdefault(name.partition(".")[0], set()).add(name.partition(".")[2])
     return out
