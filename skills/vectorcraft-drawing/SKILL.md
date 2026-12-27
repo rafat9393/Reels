@@ -83,13 +83,3 @@ python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار،
 | نمط المزج (Multiply وغيره)، والظل، والتوهج، والتمويه | أشكال وتدرجات؛ أو `blend` و`filters` للجزء في سكربت المشهد |
 | تدرج على خط، ونقش، وقناع شفافية | شكل ممتلئ، بلون أو بتدرج تتلاشى وقفته الأخيرة |
 | شفافية مجموعة تتداخل أشكالها | شفافية لكل شكل وحده |
-
-## 4. تجربة قيمة
-
-```bash
-python3 tools/mcp_call.py start <video> vectorcraft N03
-python3 tools/mcp_call.py call vectorcraft run_command '{"command": "object.move", "params": {"ids": [12], "dx": 40, "dy": 0}}'
-python3 tools/mcp_call.py call vectorcraft render_preview '{}'
-```
-
-والمعرّفات من `inspect_document '{"depth": 1}'`. وما يثبت يُكتب في السكربت، والجلسة تُفتح من جديد بعد كل بناء.

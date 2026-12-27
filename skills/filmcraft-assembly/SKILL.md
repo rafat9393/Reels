@@ -33,14 +33,6 @@ description: Make the reel's music and sound effects, write one short script for
 
 القطع بين المشاهد هو الأصل، إلا وصلًا كُتب في البطاقة. والذوبان يأخذ من آخر السابق وأول التالي أنفسهما فيظهر نصاهما معًا، فلا يمر فوق سطر لم ينته نطقه، ويُنظر إلى منتصفه بـ`--look`.
 
-وتجربة قيمة على ما بُني، قبل كتابتها:
-
-```bash
-python3 tools/mcp_call.py start <video> filmcraft
-python3 tools/mcp_call.py call filmcraft command_run '{"id": "clip.audioGain", "params": {"clips": [12], "mode": "set", "db": -14}}'
-python3 tools/mcp_call.py call filmcraft render_frame '{"seconds": 12.4, "max_side": 1920}'
-```
-
 ## 3. حزمة النشر
 
 `publish/package-v<k>.md`: ثلاثة عناوين والموصى به، كل منها 100 حرف على الأكثر؛ ووصف 5000 حرف على الأكثر؛ وثلاث لحظات للغلاف بأزمنتها.
