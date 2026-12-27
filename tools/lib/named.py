@@ -1,8 +1,9 @@
-"""The parts of a drawing's image by the names that its scenes' cards give them (tools/images.py shapes): SAM 3 finds where each is,
-and the image's own shapes (lib/shapes.py) that lie there are its part. Its outline serves only through a shape that two parts share.
+"""How a drawing's script begins (tools/images.py shapes): a line for the place or for each thing of its image, which takes all its
+shapes, and one for each part that its row says moves by itself in it. Where such a part is SAM 3 finds by its name, and the image's own
+shapes (lib/shapes.py) that lie there are its part; its outline serves only through a shape that two parts share.
 
 It is asked at Roboflow, which the images are sent to, with the key in ROBOFLOW_API_KEY. The key is read when it is asked and is in no
-file and no message. Without it, or with no answer, there is nothing here, and the shapes are gathered by their numbers."""
+file and no message. Without it, or with no answer, the shapes of these parts are gathered by their numbers."""
 from __future__ import annotations
 
 import base64
@@ -52,8 +53,8 @@ def key() -> str:
 
 
 def word(name: str) -> str:
-    """A part's name as the thing it is, without its number."""
-    return re.sub(NUMBER, "", name).replace("-", " ").replace("_", " ")
+    """A part's name as the thing it is: man.arm-2 is an arm."""
+    return re.sub(NUMBER, "", name.rpartition(".")[2]).replace("-", " ").replace("_", " ")
 
 
 def asked(name: str, image: Path, words: list[str]) -> list[tuple[str, float, list]]:
@@ -72,7 +73,7 @@ def asked(name: str, image: Path, words: list[str]) -> list[tuple[str, float, li
     return out
 
 
-def ask(video: Path, images: dict[str, Path], names: dict[str, set[str]]) -> dict[str, list[tuple]]:
+def ask(video: Path, images: dict[str, Path], names: dict[str, list[str]]) -> dict[str, list[tuple]]:
     """The answers for these drawings, all asked at once; none for one that got no answer, and a line that says why."""
     if not key() or not images:
         return {}
@@ -128,7 +129,7 @@ def parts(things: list[Thing], names: list[str]) -> dict[str, np.ndarray]:
             if found:
                 out[n] = np.logical_or.reduce([t.at for t in found])
         for i, t in enumerate(found if numbered else [], 1):
-            out[numbered.get(i) or f"{w.replace(' ', '-')}-{i}"] = t.at
+            out[numbered.get(i) or f"{re.sub(NUMBER, '', mine[0])}-{i}"] = t.at
     return dict(sorted(out.items(), key=lambda kv: -kv[1].sum()))
 
 
@@ -157,9 +158,12 @@ def taken(shape: np.ndarray, part: np.ndarray, least: float) -> np.ndarray | Non
     return shape & (soft(mine, by) > 0.5 * soft(shape, by))
 
 
-def gather(found: shapes.Shapes, things: list[Thing], names: list[str]) -> list[dict]:
-    """The part lines, from back to front: what no name takes, then the named, the largest first."""
-    where, sizes = parts(things, names), found.sizes
+def gather(found: shapes.Shapes, things: list[Thing], names: list[str], thing: str) -> list[dict]:
+    """The lines of the parts that move by themselves in a thing, or in a place, which has no name; the largest first."""
+    ours = found.whose == found.things.index(thing) + 1 if thing else np.ones(len(found.sizes), bool)
+    mine = ours[found.own]
+    inner = [Thing(t.word, t.sure, t.at & mine) for t in things if (t.at & mine).sum() > 0.5 * t.at.sum()]
+    where, sizes = parts(inner, names), found.sizes
     area = {p: int(m.sum()) for p, m in where.items()}
     has: dict[int, dict[str, np.ndarray]] = {}      # of every shape, which part has what
     lines = {p: {"part": p, "shapes": []} for p in where}
@@ -170,7 +174,7 @@ def gather(found: shapes.Shapes, things: list[Thing], names: list[str]) -> list[
         return slice(max(y0 - 9, 0), y1 + 9), slice(max(x0 - 9, 0), x1 + 9)
     for p, m in where.items():      # what a smaller part takes, it takes from the larger that it is on
         share = np.bincount(found.own.ravel(), m.ravel(), len(sizes))
-        for n in np.nonzero(share > 0.01 * np.minimum(sizes, area[p]))[0].tolist():
+        for n in np.nonzero((share > 0.01 * np.minimum(sizes, area[p])) & ours)[0].tolist():
             if (got := taken(found.own[around(n)] == n, m[around(n)], least(n, p))) is not None:
                 left = {q: of_q & ~got for q, of_q in has.get(n, {}).items()}
                 has[n] = {q: of_q for q, of_q in left.items() if solid(of_q) > least(n, q)} | {p: got}
@@ -185,11 +189,10 @@ def gather(found: shapes.Shapes, things: list[Thing], names: list[str]) -> list[
                 y, x = (s.start for s in around(n))
                 lines[p].setdefault("inside", {})[str(n + 1)] = re.sub(r"[\d.]+", lambda v: str(round(float(v[0]))),
                                                                        contour.path(got, np.full((4, *got.shape), 0.5), x, y, SMOOTH))
-    made = [p for p in where if lines[p]["shapes"]]
-    for i, p in enumerate(made):
-        if on := next((q for q in reversed(made[:i]) if (where[p] & where[q]).sum() > 0.8 * area[p]), None):
-            lines[p] |= {"in": on, "pivot": joint(where[p], where[on])}
-    return [{"part": "bg", "shapes": "rest"}, *(lines[p] for p in made)] if made else []
+    for p in where:
+        if on := p.rpartition(".")[0]:
+            lines[p]["pivot"] = joint(where[p], where.get(on, mine))
+    return sorted((lines[p] for p in where if lines[p]["shapes"]), key=lambda d: d["part"].count("."))      # what a part is in stands before it
 
 
 def joint(m: np.ndarray, on: np.ndarray) -> list[int]:
@@ -206,13 +209,14 @@ def line(d: dict) -> str:
     return json.dumps(d, separators=(",", ": ")) + "\n"
 
 
-def begin(video: Path, images: dict[str, Path], found: dict[str, shapes.Shapes], names: dict[str, set[str]]) -> dict[str, list[dict]]:
-    """The part lines of each of these drawings that got an answer. Its script begins with them, unless it has one."""
-    out = {}
-    for n, answer in ask(video, {n: f for n, f in images.items() if names.get(n)}, names).items():
-        things = [Thing(w, sure, at) for w, sure, outlines in answer if (at := filled(outlines)).any()]
-        out[n], script = gather(found[n], things, sorted(names[n])), video / "vectors" / n / "edit" / f"{n}.jsonl"
-        if out[n] and not script.is_file():
+def begin(video: Path, images: dict[str, Path], found: dict[str, shapes.Shapes], pictures: dict) -> dict[str, list[dict]]:
+    """The part lines of each of these images. A drawing's script begins with them, unless it has one. found: the shapes of those in which
+    something moves by itself."""
+    out, answers = {}, ask(video, {n: f for n, f in images.items() if pictures[n].inner}, {n: p.inner for n, p in pictures.items()})
+    for n in images:
+        things = [Thing(w, sure, at) for w, sure, outlines in answers.get(n, []) if (at := filled(outlines)).any()]
+        out[n] = [d for thing, inner in pictures[n].things.items() for d in ({"part": thing or "bg", "shapes": "rest"}, *(gather(found[n], things, inner, thing) if things and inner else ()))]
+        if not (script := video / "vectors" / n / "edit" / f"{n}.jsonl").is_file():
             script.parent.mkdir(parents=True, exist_ok=True)
             script.write_text("".join(map(line, (*BEGIN, *out[n]))), encoding="utf-8")
     return out

@@ -1,7 +1,8 @@
-"""The image each drawing is made over: images/N03.png, and images/N03-S05.png for a scene that shows the drawing otherwise.
-It is a guide: read for its places, set beside the drawing, and never part of the reel."""
+"""The image each drawing is made over: images/N03.png. It is a guide: read for its places, set beside the drawing, and never part of
+the reel."""
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -30,13 +31,10 @@ def named(video: Path, name: str) -> Path:
     return file
 
 
-def of(video: Path, drawing: str, scene: str | None) -> Path:
-    """The image a drawing is made over, as this scene shows it when it has one of its own."""
-    return (scene and find(video, f"{drawing}-{scene}")) or named(video, drawing)
-
-
 def digest(image: Path) -> str:
-    return hashlib.sha256(image.read_bytes()).hexdigest()[:16]
+    """What an image says, short, and what its rows name in it."""
+    held = pictures(image.parents[1]).get(image.stem)
+    return hashlib.sha256(image.read_bytes() + json.dumps(list(held.things) if held else []).encode()).hexdigest()[:16]
 
 
 def made_over(drawing: Path, image: Path) -> bool:
@@ -45,19 +43,32 @@ def made_over(drawing: Path, image: Path) -> bool:
     return not kept.is_file() or json.loads(kept.read_text(encoding="utf-8")).get(image.stem) == digest(image)
 
 
+def ground(im: Image.Image) -> tuple[tuple[int, int, int], float]:
+    """The colour that most of a picture's edge has, and how much of the edge has it."""
+    import numpy as np
+    px = np.asarray(im.convert("RGB").resize((270, 480), Image.BOX)).astype(int)
+    edge = np.concatenate([px[:3].reshape(-1, 3), px[-3:].reshape(-1, 3), px[:, :3].reshape(-1, 3), px[:, -3:].reshape(-1, 3)])
+    kinds, at, n = np.unique(edge // 12, axis=0, return_inverse=True, return_counts=True)
+    colour = np.median(edge[at.ravel() == n.argmax()], 0)
+    return tuple(int(v) for v in colour), float((np.abs(edge - colour).max(1) <= 12).mean())
+
+
 def fitted(file: Path) -> Image.Image:
-    """The image at the frame's size, filling it."""
+    """The image at the frame's size, filling it; one of things apart whole, its ground going on around it."""
     with Image.open(file) as im:
-        return ImageOps.fit(im.convert("RGB"), (W, H), Image.LANCZOS)
+        im = im.convert("RGB")
+        held = pictures(file.parents[1]).get(file.stem)
+        return ImageOps.fit(im, (W, H), Image.LANCZOS) if not held or held.place else ImageOps.pad(im, (W, H), Image.LANCZOS, ground(im)[0])
 
 
-def seen(im: Image.Image, view: dict | None) -> Image.Image:
-    """The part of it a scene's camera shows, as lib/svg.py shows the drawing."""
-    if not view:
-        return im
-    k = 100 / view.get("zoom", 100)
-    x, y, w, h = view.get("x", W / 2), view.get("y", H / 2), W * k, H * k
-    return im.transform((W, H), Image.EXTENT, (x - w / 2, y - h / 2, x + w / 2, y + h / 2), Image.BICUBIC, fillcolor=sheets.BACK)
+@functools.cache
+def pictures(video: Path) -> dict:
+    """The images that the scene descriptions name, or none while there are none."""
+    from lib.script import scenes_of
+    try:
+        return scenes_of(video).images
+    except Fail:
+        return {}
 
 
 def outlined(drawing: Image.Image, image: Image.Image) -> Image.Image:

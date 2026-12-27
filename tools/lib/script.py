@@ -6,11 +6,13 @@ import re
 from dataclasses import dataclass, field as made
 from pathlib import Path
 
+from lib.paths import newest
+
 LINE = re.compile(r"L\d{2}-\d{2}")
 SCENE = re.compile(r"S\d{2,3}")
 DRAWING = re.compile(r"N\d{2,3}")
-PLACED = re.compile(rf"\b{DRAWING.pattern}(?:\.[\w-]+)?")      # a drawing or a part of one: N03, N03.arm
-PART = r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"      # a part's name, as the drawing takes it
+NAME = r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"      # a thing's name, or a part's
+PART = rf"{NAME}(?:\.{NAME})*"      # what an image holds, as its drawing calls it: man, and man.head that moves by itself in it
 TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 MODEL = "المشهد النموذج"
@@ -111,12 +113,18 @@ class Script:
 # ---------- the scenes ----------
 
 @dataclass
-class Moment:
-    """A row of a card's «تسلسل الظهور»."""
-    at: float | str          # seconds of the scene, or a line of the voice
-    enters: list[str]        # drawings and parts: N03, N03.arm
-    leaves: str
-    sound: str
+class Picture:
+    """An image of the reel, from its rows under «الصور»: a place, or things apart on one ground in the order they are asked for."""
+    name: str
+    things: dict[str, list[str]] = made(default_factory=dict)      # each with the parts that move by themselves in it, man: [man.head]; a place is ""
+    said: dict[str, str] = made(default_factory=dict)              # how each is seen
+    place: bool = False
+    twice: list[str] = made(default_factory=list)
+
+    @property
+    def inner(self) -> list[str]:
+        """What moves by itself in what it holds."""
+        return [p for parts in self.things.values() for p in parts]
 
 
 @dataclass
@@ -126,20 +134,11 @@ class SceneRow:
     lines: list[str] | None      # None: a range that does not run forward through the script
     said: str
     card: str | None = None
-    drawings: list[str] = made(default_factory=list)      # N01, N02…
 
-    def parts(self) -> dict[str, list[str]]:
-        """The names that a drawing's rows give its parts, as they are written."""
-        out = {name: [] for name in self.drawings}
-        for row in table(self.card or ""):
-            if row[0] in out:
-                out[row[0]] += [x for x in re.findall(r"[\w-]*[A-Za-z][\w-]*", " ".join(row[1:])) if not re.fullmatch(r"[NSL]\d[\d-]*", x)]
-        return out
 
-    def moments(self) -> list[Moment]:
-        rows = [(number(c[0]), c) for c in table(self.card or "") if len(c) > 2]
-        return [Moment(c[0] if t is None else t, PLACED.findall(c[1]), c[2], c[-1] if len(c) > 3 and words(c[-1]) else "")
-                for t, c in rows if t is not None or TIME.fullmatch(c[0])]
+def latin(cell: str) -> list[str]:
+    """The names in a cell, as they are written."""
+    return [x.strip(".") for x in re.findall(r"[\w.-]*[A-Za-z][\w.-]*", cell)]
 
 
 def expand(spec: str, order: list[str]) -> list[str] | None:
@@ -157,7 +156,7 @@ def expand(spec: str, order: list[str]) -> list[str] | None:
 
 
 class Scenes:
-    """scenes-v<k>.md: what the reel's scenes share, the scene table, and a card for each scene."""
+    """scenes-v<k>.md: what the reel's scenes share, the scene table with a card for each scene, and the reel's images."""
 
     def __init__(self, path: Path, order: list[str]):
         self.path, self.text = path, path.read_text(encoding="utf-8")
@@ -166,14 +165,28 @@ class Scenes:
         # a card ends at the next scene card or section heading
         cards = {sid: re.split(r"^#{1,2}\s", body, maxsplit=1, flags=re.M)[0] for sid, body in zip(parts[1::2], parts[2::2])}
         self.rows: list[SceneRow] = []
+        self.images: dict[str, Picture] = {}
         for c in table(self.text):
             if SCENE.fullmatch(c[0]):
-                card, said = cards.get(c[0]), next((x for x in c[1:] if LINE.match(x)), "")
-                drawings = list(dict.fromkeys(r[0] for r in table(card or "") if DRAWING.fullmatch(r[0])))
-                self.rows.append(SceneRow(c[0], expand(said, order), said, card, drawings))
+                said = next((x for x in c[1:] if LINE.match(x)), "")
+                self.rows.append(SceneRow(c[0], expand(said, order), said, cards.get(c[0])))
+            elif DRAWING.fullmatch(c[0]):
+                self.picture(*(c + ["", "", ""])[:4])
         self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
+
+    def picture(self, name: str, thing: str, said: str, moves: str) -> None:
+        """A row of «الصور»."""
+        p, thing = self.images.setdefault(name, Picture(name)), "".join(latin(thing)[:1])
+        p.place = p.place or not thing
+        p.twice += [thing or name] if thing in p.things else []
+        p.things[thing], p.said[thing] = [f"{thing}.{x}" if thing else x for x in latin(moves)], said
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""
         m = re.search(rf"^###\s+{sid}\b.*?(?=^#{{1,3}}\s|\Z)", self.text, flags=re.M | re.S)
         return re.sub(r"^(\s*-\s*\*\*[^*\n]+\*\*)\s*\([^)\n]*\):", r"\1:", m.group(0).strip(), flags=re.M) if m else ""
+
+
+def scenes_of(video: Path) -> Scenes:
+    """The newest scene descriptions, over the newest script."""
+    return Scenes(newest(video / "script", "scenes"), Script(newest(video / "script", "script")).order)

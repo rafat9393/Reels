@@ -37,7 +37,8 @@ SIDES = ((-1, 0), (0, 1), (1, 0), (0, -1))      # above, right of, below, left o
 @dataclass
 class Shapes:
     """An image's shapes: whose every pixel is (0 is the largest), and of each its colour, its size, its box, which area of one
-    colour it is a piece of, and its gradient (as paint.setFill takes it) where it fades from one colour into another."""
+    colour it is a piece of, and its gradient (as paint.setFill takes it) where it fades from one colour into another. Of an image that
+    holds things apart, also the things' names, and which of them each shape is of, from 1, or 0 where it is their ground."""
     image: np.ndarray
     own: np.ndarray
     colours: np.ndarray
@@ -45,6 +46,16 @@ class Shapes:
     boxes: list[tuple]
     of: np.ndarray
     fades: dict[int, dict]
+    things: list[str] | None = None
+    whose: np.ndarray | None = None
+
+    def rest(self, part: str) -> set[int]:
+        """The numbers of the shapes that a part which takes the rest takes them from: all, or those of its thing."""
+        if self.things is None:
+            return set(range(1, len(self.sizes) + 1))
+        if part not in self.things:
+            raise Fail(f"part {part}: the rest is what is left of a thing of the image: {', '.join(self.things)}")
+        return {int(n) + 1 for n in np.nonzero(self.whose == self.things.index(part) + 1)[0]}
 
     def fill(self, n: int) -> dict:
         return {"gradient": self.fades[n]} if n in self.fades else {"color": hexc(self.colours[n])}
@@ -72,24 +83,27 @@ class Part:
     """A line {"part": ...} of a drawing's script (tools/vectors.py --help)."""
     name: str
     shapes: list[int]
-    parent: str | None
     pivot: tuple[float, float] | None
     inside: dict[int, str]
     behind: dict[int, str]
     fill: dict[int, dict]
     but: set[int] | None = None      # it takes the rest: every shape that no other part has whole, but these
 
+    @property
+    def parent(self) -> str | None:
+        return self.name.rpartition(".")[0] or None
+
 
 def part(d: dict) -> Part:
     """A part line as it was written."""
-    if more := set(d) - {"part", "shapes", "but", "in", "pivot", "inside", "behind", "fill"}:
+    if more := set(d) - {"part", "shapes", "but", "pivot", "inside", "behind", "fill"}:
         raise Fail(f"a part line takes no {', '.join(sorted(more))}")
     rest = d.get("shapes") == "rest"
     if "but" in d and not rest:
         raise Fail('"but" goes with "shapes": "rest"')
     try:
         said = {k: {int(n): v for n, v in d.get(k, {}).items()} for k in ("inside", "behind", "fill")}
-        p = Part(str(d["part"]), [] if rest else [int(n) for n in d.get("shapes", [])], d.get("in"), tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
+        p = Part(str(d["part"]), [] if rest else [int(n) for n in d.get("shapes", [])], tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
                  but={int(n) for n in d.get("but", [])} if rest else None)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise Fail(f"not a part line: {type(e).__name__} {e}") from e
@@ -107,7 +121,7 @@ def own_only(p: Part) -> Part:
 def shared_out(found: Shapes, parts: list[Part]) -> list[Part]:
     """The parts, the one that takes the rest with its shapes by number."""
     whole = {n for p in parts for n in p.shapes if n not in p.inside}
-    return [p if p.but is None else own_only(replace(p, shapes=[n for n in range(1, len(found.sizes) + 1) if n not in whole | p.but])) for p in parts]
+    return [p if p.but is None else own_only(replace(p, shapes=sorted(found.rest(p.name) - whole - p.but))) for p in parts]
 
 
 # ---------- finding them ----------
@@ -547,9 +561,21 @@ def find(im: Image.Image) -> Shapes:
 
 
 def of(file: Path) -> Shapes:
-    """The shapes of an image file, found once and kept in images/grid/ until the image is another."""
+    """The shapes of an image file, and of which thing each is where the image holds things apart."""
+    from lib import things
+    found, held = flat(file), things.whose(file.parents[1], file.stem)
+    if held:
+        names, whose = held
+        n = len(found.sizes)
+        votes = np.stack([np.bincount(found.own.ravel(), (whose == i).ravel(), n) for i in range(len(names) + 1)], 1)
+        found.things, found.whose = names, votes.argmax(1)
+    return found
+
+
+def flat(file: Path) -> Shapes:
+    """An image's shapes, found once and kept in images/grid/ until the image is another."""
     from lib import guides
-    kept, said = file.parent / "grid" / f"{file.stem}.npz", hashlib.sha256(file.read_bytes() + Path(__file__).read_bytes()).hexdigest()
+    kept, said = file.parent / "grid" / f"{file.stem}.npz", hashlib.sha256(guides.digest(file).encode() + Path(__file__).read_bytes()).hexdigest()
     if kept.is_file():
         with np.load(kept) as k:
             if str(k["said"]) == said:
@@ -724,7 +750,9 @@ def let_go(whose: np.ndarray, colours: np.ndarray, free: np.ndarray) -> np.ndarr
 def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, dict]]], list[int]]:
     """Of every part its shapes as the script takes them, each as path data and its fill; and the shapes that no part takes."""
     parts = shared_out(found, parts)
-    pieces = [(p, n) for p in stood(parts) for n in p.shapes]
+    ground = [int(n) + 1 for n in np.nonzero(found.whose == 0)[0]] if found.things else []      # behind everything, and never drawn
+    ground = sorted({*ground} - {n for p in parts for n in p.shapes})
+    pieces = [(p, n) for p in [Part("", ground, None, {}, {}, {}), *stood(parts)] for n in p.shapes]
     for p, n in pieces:
         if not 1 <= n <= len(found.sizes):
             raise Fail(f"part {p.name}: there is no shape {n}; the image has {len(found.sizes)}")
@@ -739,6 +767,10 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
     edge = lambda a: np.pad(a, ((PAST, PAST), (PAST, PAST), *((0, 0) for _ in a.shape[2:])), mode="edge")
     own, image, count = edge(whole[found.own]), edge(found.image).astype(np.float32), len(pieces)
     colour = edge(found.painted())
+    if ground:      # around things apart is their ground, on every side: a thing that touches the frame's edge ends there
+        past, widest = np.ones(own.shape, bool), max(ground, key=lambda n: found.sizes[n - 1]) - 1
+        past[PAST:-PAST, PAST:-PAST] = False
+        own[past], image[past], colour[past] = whole[widest], found.colours[widest], found.colours[widest]
     # whose piece every pixel is, as the image shows it; what is in no piece keeps its shape's number, after theirs
     top = count + own
     for i, (p, n) in enumerate(pieces):
@@ -763,7 +795,7 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
     seen = top.copy()
     behind = {i: covered(p.behind[n]) for i, (p, n) in enumerate(pieces) if n in p.behind}
     out: dict[str, list] = {p.name: [] for p in parts}
-    for i in range(len(pieces) - 1, -1, -1):      # from the front: each is taken away, and those behind it go on where it stood
+    for i in range(len(pieces) - 1, sum(not p.name for p, _ in pieces) - 1, -1):      # from the front: each is taken away, and those behind it go on where it stood
         p, n = pieces[i]
         mine = top == i
         if not mine.any():
@@ -771,7 +803,7 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
         if d := outline(mine, seen == i, colour, image):
             out[p.name].append((d, p.fill.get(n) or found.fill(n - 1)))
         if not i:
-            break
+            break      # nothing is behind the last
         to, off = nearest(top, mine)
         held, unlike = off <= RIM ** 2, ((shade - shade[i]) ** 2).sum(1)
         for k in np.unique(to):      # where a line goes on in another shape, that one goes on under its end, and the line stays whole

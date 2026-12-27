@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import json
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -42,45 +41,32 @@ def draw(data: bytes, width: int) -> Image.Image:
     return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=data, output_width=width))).convert("RGBA")
 
 
-# ---------- a whole frame ----------
-
-def as_seen(data: bytes, view: dict) -> bytes:
-    """A drawing as one of its scenes shows it: the parts not on the stage left out, and the camera's part of it on the frame."""
-    top = ET.fromstring(data)
-    gone = {f"part-{name}" for name in view.get("without", [])}
-    if missing := gone - {el.get("id") for el in top.iter()}:
-        raise Fail(f"{view['scene']}: without names no part {', '.join(sorted(x[5:] for x in missing))}")
-    for parent in list(top.iter()):
-        for el in [x for x in parent if x.get("id") in gone]:
-            parent.remove(el)
-    k = 100 / view.get("zoom", 100)
-    w, h = W * k, H * k
-    top.set("viewBox", f"{view.get('x', W / 2) - w / 2:g} {view.get('y', H / 2) - h / 2:g} {w:g} {h:g}")
-    top.set("width", str(W))
-    top.set("height", str(H))
-    return ET.tostring(top)
+def box(file: Path) -> tuple[float, float, float, float]:
+    """Where an SVG's artboard lies in its own units: x, y, width and height."""
+    top = ET.fromstring(file.read_bytes())
+    said = [float(x) for x in re.findall(r"-?[\d.]+", top.get("viewBox") or "")]
+    if len(said) != 4:
+        side = [re.match(r"\s*([\d.]+)", top.get(k) or "") for k in ("width", "height")]
+        if not all(side):
+            raise Fail(f"{file}: an SVG with no viewBox and no size")
+        said = [0.0, 0.0, *(float(m[1]) for m in side)]
+    return tuple(said)
 
 
-def frame(file: Path, view: dict | None = None) -> Image.Image:
-    """A whole-frame drawing as it stands on its artboard, or as one of its scenes shows it."""
-    data = file.read_bytes()
-    im = draw(as_seen(data, view) if view else data, W)
+def region(file: Path, at: tuple[float, float, float, float], k: float) -> Image.Image:
+    """A part of an SVG (left, top, width, height in its own units), k pixels to a unit."""
+    top = ET.fromstring(file.read_bytes())
+    wide, high = max(round(at[2] * k), 1), max(round(at[3] * k), 1)
+    top.set("viewBox", f"{at[0]:g} {at[1]:g} {at[2]:g} {at[3]:g}")
+    top.set("width", str(wide))
+    top.set("height", str(high))
+    top.set("preserveAspectRatio", "none")
+    return draw(ET.tostring(top), wide)
+
+
+def frame(file: Path, ground: tuple[int, int, int] | None = None) -> Image.Image:
+    """A whole-frame drawing as it stands on its artboard; one of things apart, on the ground of its image."""
+    im = draw(file.read_bytes(), W)
     if im.size != (W, H):
         raise Fail(f"{file} is {im.width}×{im.height} at {W} wide, not a {W}×{H} frame")
-    return im
-
-
-def views(folder: Path) -> list[dict]:
-    """What each scene that a drawing carries shows of it, or nothing when it carries one."""
-    return json.loads((folder / "views.json").read_text(encoding="utf-8"))
-
-
-def scene_frame(folder: Path, scene: str) -> Image.Image:
-    """A drawing (its folder vectors/N03) as one of the scenes it carries shows it."""
-    file = folder / "drawing.svg"
-    if not file.is_file():
-        raise Fail(f"{folder.name} is not drawn yet: no {file}")
-    seen = {v["scene"]: v for v in views(folder)}
-    if seen and scene not in seen:
-        raise Fail(f"{folder.name} carries no {scene}; it carries {', '.join(seen)}")
-    return frame(file, seen.get(scene))
+    return Image.alpha_composite(Image.new("RGBA", im.size, (*ground, 255)), im) if ground else im

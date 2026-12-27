@@ -1,39 +1,36 @@
 #!/usr/bin/env python3
 """The reel's drawings, built in VectorCraft from their scripts, each made from its image (stage 03).
 
-  python3 tools/vectors.py draw <video>                # every script newer than its drawing
+  python3 tools/vectors.py draw <video>                # every one whose script or image is newer than its drawing
   python3 tools/vectors.py draw <video> N03 N07        # these, whatever their age
 
 The script is vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"command": ..., "params": {...}}. "as": "shape" names
 what a step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. What stops one drawing does not stop the
 others. Beside the steps it takes:
-  {"part": "inner", "shapes": [6, 9]}   one for each part, from back to front: §1 of the skill
-  {"scene": "S05", "without": ["inner"], "x": 600, "y": 900, "zoom": 160}   one for each scene of a drawing that carries several: the
-        parts not on the stage in it, and where the camera stands
+  {"part": "man.arm", "shapes": [6, 9]}   one for each part, from back to front: §1 of the skill
   {"shared-pivot": "one,two"}     parts that truly turn about one joint
   {"outside-pivot": "three"}      parts that turn about a point off themselves
 
 Its pictures, in the drawing's folder:
   look.png      the image, the drawing, pink where it is not as the image, and the two at arm's length; under them the image and the
                 drawing where they differ most, larger
-  parts.png     the drawing without each part, pink where nothing is left behind it; and the part turned about its pivot, or, where it has
-                none, in its colours on the drawing in grey
+  parts.png     the drawing without each part that moves in a thing or a place, pink where nothing is left behind it; and the part turned
+                about its pivot, or, where it has none, in its colours on the drawing in grey
   drawing.png   the drawing at full size
-It FAILs a drawing that AniCraft draws otherwise than VectorCraft (arrived.png shows both), one without a part that its scene's card names,
-a pivot off its part, and a part in another with no pivot, or with one outside that other.
+It FAILs a drawing that AniCraft draws otherwise than VectorCraft (arrived.png shows both), one without a thing or a part that its image's
+rows name, a pivot off its part, and a part in another with no pivot, or with one outside that other.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import shutil
 from pathlib import Path
 
 from lib import paths, record
 
-# a script's lines that are no step, and what each may hold beside its own value
-SAID = {"scene": {"without", "x", "y", "zoom"}, "shared-pivot": set(), "outside-pivot": set()}
+# a script's lines that are no step
+SAID = {"shared-pivot", "outside-pivot"}
 SAME = 0.0005      # of the frame: about 32×32 px of a drawing may differ between VectorCraft and AniCraft
 
 
@@ -69,8 +66,8 @@ class Script:
                 bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
                 continue
             if kind:
-                if set(d) - {kind} - SAID[kind]:
-                    bad.append(f"line {n}: a {kind} line takes only {', '.join(sorted(SAID[kind])) or 'its own value'} beside it")
+                if set(d) - {kind}:
+                    bad.append(f"line {n}: a {kind} line takes nothing beside it")
                 self.said[kind].append(d)
                 continue
             if wrong := craft.unfit("vectorcraft", step["command"], step["params"]):
@@ -98,7 +95,7 @@ class Script:
                     bad.append(f"line {n}: {e}")
         if any(p.shapes or p.but is not None for p in parts.values()) and not bad:
             try:
-                found = shapes.of(guides.of(paths.video(self.file), self.file.stem, None))
+                found = shapes.of(guides.named(paths.video(self.file), self.file.stem))
                 made, left = shapes.drawn(found, list(parts.values()))
             except paths.Fail as e:
                 bad.append(str(e))
@@ -131,15 +128,15 @@ class Script:
 def as_animated(folder: Path) -> str:
     """What AniCraft draws otherwise than VectorCraft, or nothing. Both pictures are in arrived.png."""
     from PIL import Image
-    from lib import craft, sheets
+    from lib import craft, sheets, things
     from lib.anicraft import shown
     from lib.frame import unlike
-    from lib.stage import rig_of
-    rig, name = rig_of(folder), folder.name
+    name = folder.name
     ours, theirs = folder / "edit" / "vectorcraft.png", folder / "edit" / "anicraft.png"
     craft.picture(folder / "edit" / f"{name}.vectorcraft", ours)
-    left = shown([rig["folder"] / rig["parts"][p]["file"] for p in rig["order"]] if rig else [folder / "edit" / f"{name}.svg"], theirs)
+    left = shown(list(things.kept(folder / "rig", name, True).pieces.values()), theirs)
     with Image.open(ours) as a, Image.open(theirs) as b:
+        a, b = (Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA")) for im in (a, b))      # around things apart is nothing
         share, box = unlike(a, b)
         sheets.pages([sheets.Tile(sheets.framed(im, 2, safe=False), label) for im, label in ((a, "VectorCraft"), (b, "AniCraft"))], folder / "arrived.png", cols=2)
     ours.unlink()
@@ -148,67 +145,50 @@ def as_animated(folder: Path) -> str:
     return f"AniCraft draws it otherwise, at x {box[0]}–{box[2]}, y {box[1]}–{box[3]} ({share:.1%} of the frame), as in {folder / 'arrived.png'}{lost}" if share > SAME else ""
 
 
-def parts_asked(video: Path) -> dict[str, set[str]]:
-    """The parts that the scenes' cards name of each drawing, in its row and where they enter."""
-    from lib.script import PART, Scenes, Script as Words
-    out: dict[str, set[str]] = {}
-    for s in Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order).rows:
-        for name, parts in s.parts().items():
-            out.setdefault(name, set()).update(p for p in parts if re.fullmatch(PART, p))
-        for name in (n for m in s.moments() for n in m.enters if "." in n):
-            out.setdefault(name.partition(".")[0], set()).add(name.partition(".")[2])
-    return out
+def missing(video: Path, name: str, pieces) -> list[str]:
+    """What an image's rows name in it and its drawing has not."""
+    from lib import guides
+    asked = guides.pictures(video)[name]
+    return [f"no part {p}, which its rows name; it has {', '.join(filter(None, pieces))}" for p in [*filter(None, asked.things), *asked.inner] if p not in pieces]
 
 
-def missing(folder: Path, asked: dict[str, set[str]]) -> list[str]:
-    """What the cards name of a drawing and it has not."""
-    from lib.stage import own_name, rig_of
-    rig = rig_of(folder)
-    return [f"no part {p}, which its scene's card names; it has {', '.join(rig['order']) if rig else 'none'}" for p in sorted(asked.get(folder.name, ())) if not own_name(rig, p)]
-
-
-def draw_one(folder: Path, frames: dict, parts: list) -> None:
-    """A drawing's pictures beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that
-    fails is still drawn, so that it can be looked at, and does not become drawing.svg."""
-    from lib import guides, rig, svg
+def draw_one(folder: Path, pair: list, parts: list) -> None:
+    """A drawing beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that fails is still
+    drawn, so that it can be looked at, and does not become drawing.svg."""
+    from lib import guides, rig, svg, things
     name, video = folder.name, folder.parent.parent
+    image = guides.named(video, name)      # no image, no drawing
+    apart = None if guides.pictures(video)[name].place else things.cut(video, name).pieces
     script = Script(folder / "edit" / f"{name}.jsonl")
-    scenes = script.said["scene"]
-    views = [(view, guides.of(video, name, view and view["scene"])) for view in scenes or [None]]      # no image, no drawing
-    if left := sorted({f.stem for f in (video / "images").glob(f"{name}-*")} - {f"{name}-{view['scene']}" for view in scenes}):
-        raise paths.Fail(f'{", ".join(left)}: its script has no line {{"scene": ...}} for it')
     out = script.build()
-    for old in (*folder.glob("drawing*.png"), *folder.glob("arrived.png"), *(folder / "edit").glob("N*.png")):
+    for old in (*folder.glob("arrived.png"), *(folder / "edit").glob("N*.png")):
         old.unlink()
-    for view, image in views:
-        im = svg.frame(out, view)
-        im.save(folder / (f"drawing-{view['scene']}.png" if view else "drawing.png"))
-        frames[name + (f"  {view['scene']}" if view else "")] = (guides.seen(guides.fitted(image), view), im)
-        if not (whole := folder / "edit" / f"{image.stem}.png").is_file():      # under the image's name, from where the image stands
-            (svg.frame(out, {k: view[k] for k in ("scene", "without") if k in view}) if view else im).save(whole)
+    under = guides.fitted(image)
+    im = svg.frame(out, apart and guides.ground(under)[0])
+    im.save(folder / "drawing.png")
+    pair += [under, im]
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
-    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
+    box = lambda p: (p.centre[0] - p.size[0] / 2, p.centre[1] - p.size[1] / 2, p.centre[0] + p.size[0] / 2, p.centre[1] + p.size[1] / 2)
+    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")), apart and {n: box(p) for n, p in apart.items()})
     parts += tiles
-    if fails := fails or missing(folder, parts_asked(video)):
+    if fails := fails or missing(video, name, things.kept(folder / "rig", name, True).pieces):
         raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
-    (folder / "views.json").write_text(json.dumps(scenes, ensure_ascii=False, indent=2), encoding="utf-8")
-    (folder / "images.json").write_text(json.dumps({image.stem: guides.digest(image) for _, image in views}, indent=2), encoding="utf-8")
+    (folder / "images.json").write_text(json.dumps({name: guides.digest(image)}), encoding="utf-8")
     shutil.copyfile(out, folder / "drawing.svg")
 
 
-def look(frames: dict, out: Path) -> list[Path]:
-    """A drawing beside its image, as each of its scenes shows it: one at half its size, more at a third."""
-    from lib import guides, sheets
-    return sheets.pages([sheets.Tile(guides.beside(*pair, 3 if len(frames) > 1 else 2), name) for name, pair in frames.items()], out, cols=1, per=2)
-
-
-def due(whole: Path) -> dict[str, bool]:
-    """Every drawing that has a script, and whether it is still to be built from it as it is now, as one whose last build failed is."""
-    when = lambda p: p.stat().st_mtime if p.is_file() else 0
-    scripts = [p for p in sorted(whole.glob("N*/edit/N*.jsonl")) if p.stem == p.parent.parent.name]
-    return {p.stem: min(when(p.with_suffix(".svg")), when(whole / p.stem / "drawing.svg")) < when(p) for p in scripts}
+def due(video: Path) -> dict[str, bool]:
+    """Every image of the reel whose drawing has a script, and whether it is still to be built from both as they are now, as one whose last
+    build failed is."""
+    from lib import guides
+    when, whole, out = lambda p: p.stat().st_mtime if p.is_file() else 0, video / "vectors", {}
+    for name in guides.pictures(video):
+        folder, image = whole / name, guides.find(video, name)
+        if (script := folder / "edit" / f"{name}.jsonl").is_file():
+            out[name] = min(when(script.with_suffix(".svg")), when(folder / "drawing.svg")) < when(script) or bool(image and not guides.made_over(folder, image))
+    return out
 
 
 WHOLE = "هل في كل جزء كل ما هو منه، ولا شيء من غيره؟"
@@ -218,7 +198,7 @@ ASKED = {"look": "أين الرسم أضعف من صورته: شيء ناقص، 
 
 def draw(video: Path, a) -> int:
     whole = video / "vectors"
-    scripts = due(whole)
+    scripts = due(video)
     asked = list(dict.fromkeys(a.names)) or [name for name, still in scripts.items() if still]
     if gone := [name for name in asked if name not in scripts]:
         raise paths.Fail("no script " + ", ".join(str(whole / name / "edit" / f"{name}.jsonl") for name in gone))
@@ -227,17 +207,17 @@ def draw(video: Path, a) -> int:
     if not asked:
         print("every drawing is as its script makes it")
         return 0
-    from lib import sheets
+    from lib import guides, sheets
     failed, opened = 0, set()
     for name in asked:
-        frames, parts, folder = {}, [], whole / name
+        pair, parts, folder = [], [], whole / name
         try:
-            draw_one(folder, frames, parts)
+            draw_one(folder, pair, parts)
             print(f"{name}: PASS", flush=True)
         except paths.Fail as e:
             print(f"FAIL {name}: {e}", flush=True)
             failed = 1
-        seen = look(frames, folder / "look.png") if frames else []
+        seen = [sheets.saved(guides.beside(*pair, 2), folder / "look.png")] if pair else []
         if parts:
             seen += sheets.pages(parts, folder / "parts.png", cols=6, per=18)
         opened |= {f.stem.partition("-")[0] for f in sheets.together(f"{name} beside its image, and its parts", seen)}
@@ -247,36 +227,21 @@ def draw(video: Path, a) -> int:
 
 
 def board(video: Path, a) -> int:
-    """Every drawing of the reel beside its image, for every scene it carries, with the scene's text on it."""
-    import text_cards
-    from lib import guides, sheets, svg
-    from lib.script import Scenes, Script as Words
-    whole, tiles = video / "vectors", []
-    drawn = [p.parent.name for p in sorted(whole.glob("N*/drawing.svg"))]
-    if not drawn:
-        raise paths.Fail(f"nothing is drawn yet in {whole}")
-    fails, shown, _ = text_cards.lay(video, [])
-    wanted = Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order)
-    old = {s.drawing for s in shown if s.on != s.drawing and s.drawing in drawn}
-    fails += [f"{name}: not drawn yet" for name in sorted({x for s in wanted.rows for x in s.drawings} - set(drawn))]
-    fails += [f"{name}: its image is not the one it was drawn over: vectors.py draw {video} {name}" for name in sorted(old)]
-    late, asked = {name for name, still in due(whole).items() if still}, parts_asked(video)
-    fails += [f"{name}: its script did not become its drawing: vectors.py draw {video} {name}" for name in drawn if name in late]
-    fails += [f"{name}: {why}" for name in drawn if name not in late for why in missing(whole / name, asked)]
-    frame = lambda im, *said: tiles.append(sheets.Tile(sheets.framed(im, 3, safe=False), *said))
-    for name in drawn:
-        before = None
-        for view in svg.views(whole / name) or [None]:
-            image = guides.of(video, name, view and view["scene"])
-            if (seen := (image, {k: v for k, v in (view or {}).items() if k not in ("scene", "without")})) != before:      # once for scenes that see the same
-                frame(guides.seen(guides.fitted(image), view), f"{image.stem}: its image")
-            before, text = seen, [s for s in shown if s.drawing == s.on == name and (not view or view["scene"] == s.scene)]
-            for s in text:
-                frame(s.frame, f"{name}  {s.scene}", ", ".join(s.labels), s.ok)
-            if not text:
-                frame(svg.frame(whole / name / "drawing.svg", view), name + (f"  {view['scene']}" if view else ""))
-    print("\n".join(f"FAIL {f}" for f in fails) or "every drawing is as its script makes it, and every line stands on its drawing")
-    sheets.together(f"{len(drawn)} drawings with their text", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=6, per=12), text_cards.ASKED)
+    """Every drawing of the reel beside its image."""
+    from PIL import Image
+    from lib import guides, sheets, things
+    whole, scripts, tiles, fails = video / "vectors", due(video), [], []
+    for name in guides.pictures(video):
+        if name not in scripts or scripts[name]:
+            fails.append(f"{name}: " + ("not drawn yet" if name not in scripts else f"not as its script and its image are now: vectors.py draw {video} {name}"))
+        else:
+            fails += [f"{name}: {why}" for why in missing(video, name, things.kept(whole / name / "rig", name, True).pieces)]
+            with Image.open(whole / name / "drawing.png") as im:
+                pair = guides.row([sheets.framed(x, 4, safe=False) for x in (guides.fitted(guides.named(video, name)), im)], 4)
+            tiles.append(sheets.Tile(pair, name))
+    print("\n".join(f"FAIL {f}" for f in fails) or "every image is drawn")
+    if tiles:
+        sheets.together(f"{len(tiles)} images, each beside its drawing", sheets.pages(tiles, whole / f"board-v{a.version}.png", cols=4, per=12))
     return 1 if fails else 0
 
 

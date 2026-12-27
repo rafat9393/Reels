@@ -8,8 +8,7 @@ That of the script alone sets each line that says a number over the sentence of 
 
 A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
-overlap. In a card's staging table a time is a line of the voice, L01-02 (it starts), L01-02.end or L01-02+0.3, or seconds from the
-scene's start; what enters is N03, or its part N03.arm. The scene's own lines enter with the voice and need no row.
+overlap.
 
 FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out) (R1)
@@ -25,8 +24,8 @@ With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
   reel        no «الهوية» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
-  staging     a scene card without its staging table; a drawing that never enters; a part that is in no row of its drawing, or whose
-              name the drawing does not take; or a time outside the scene
+  images      «الصور» with no row; a row that does not say how its place or thing is seen; a name that is not small Latin letters and digits,
+              with - or _ between them, or stands twice in its image; an image that is a place and holds things too
 """
 from __future__ import annotations
 
@@ -38,7 +37,7 @@ from lib import paths, record      # paths goes on in the tools' own Python, so 
 from lib import cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
-from lib.script import LINE, MODEL, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
+from lib.script import LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
@@ -157,43 +156,31 @@ class Check:
             return      # their times come from their lines
         from lib import stage
         time_scenes(video, scenes)
-        parts = {}      # what the cards say of each drawing's parts
+        self.report.append("the scenes in seconds: " + ", ".join(f"{s.id} {stage.Scene(video, s.id).length:.2f}" for s in scenes.rows))
         for s in scenes.rows:
-            for name, own in s.parts().items():
-                parts.setdefault(name, []).extend(own)
-                for part in (p for p in own if not re.fullmatch(PART, p)):
-                    self.fail("staging", f"{s.id}: {name} has a part {part}: a part's name is small Latin letters and digits, with - or _ between them, and starts with a letter")
-        timed = [stage.Scene(video, s.id) for s in scenes.rows]
-        self.report.append("the scenes in seconds: " + ", ".join(f"{sc.sid} {sc.length:.2f}" for sc in timed))
-        for s, sc in zip(scenes.rows, timed):
-            self.card(s, sc, parts)
+            for f in SCENE_FIELDS if s.card is not None else ():
+                if not filled(field(s.card, f)):
+                    self.fail("picture", f"{s.id}: «{f}» is missing or empty")
+            if s.card is None:
+                self.fail("picture", f"{s.id}: no scene card (### {s.id}: ...)")
+        self.images(scenes)
 
-    def card(self, s, timed, parts: dict[str, list[str]]) -> None:
-        """One scene's card: its picture and its staging table."""
-        from lib.stage import Bad, own_name
-        if s.card is None:
-            return self.fail("staging", f"{s.id}: no scene card (### {s.id}: ...)")
-        for f in SCENE_FIELDS:
-            if not filled(field(s.card, f)):
-                self.fail("picture", f"{s.id}: «{f}» is missing or empty")
-        if not (moments := s.moments()):
-            return self.fail("staging", f"{s.id}: no staging table (time | enters | leaves or turns | sound)")
-        enters = set()
-        for m in moments:
-            try:
-                timed.frame(m.at, "الزمن")
-            except Bad as e:
-                self.fail("staging", f"{s.id}: {e}")
-                continue
-            for name in m.enters:
-                drawing, _, part = name.partition(".")
-                enters.add(drawing)
-                if drawing not in s.drawings:
-                    self.fail("staging", f"{s.id}: {name} enters, and {drawing} has no row among the scene's drawings")
-                elif part and not own_name({"order": parts[drawing]}, part):
-                    self.fail("staging", f"{s.id}: {name} enters, and no row of {drawing} names a part {part}")
-        for name in sorted(set(s.drawings) - enters):
-            self.fail("staging", f"{s.id}: {name} never enters in the staging table")
+    def images(self, scenes: Scenes) -> None:
+        """The reel's images, each a place or things apart."""
+        if not scenes.images:
+            self.fail("images", "«الصور» has no row: | N01 | | <the place> | | or | N02 | `man` | <how it is seen> | `head` |")
+        for name, p in scenes.images.items():
+            if p.place and any(p.things):
+                self.fail("images", f"{name} is a place, in the row that names no thing, and holds {', '.join(filter(None, p.things))}: things stand on an image of their own")
+            for thing in p.twice:
+                self.fail("images", f"{name}: {thing} has two rows")
+            for said in [x for x in p.things if x and not re.fullmatch(NAME, x)] + [x for x in p.inner if not re.fullmatch(PART, x)]:
+                self.fail("images", f"{name}: {said}: a name is small Latin letters and digits, with - or _ between them, and starts with a letter")
+            for thing, how in p.said.items():
+                if not words(how):
+                    self.fail("images", f"{name}{'.' if thing else ''}{thing}: its row does not say how it is seen")
+        held = lambda p: "a place" if p.place else f"{len(p.things)} things"
+        self.report.append(f"{len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
 
 
 def time_scenes(video, scenes: Scenes) -> None:

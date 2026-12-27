@@ -68,7 +68,7 @@ def video(path) -> Path:
 
 
 def version(path: Path) -> int:
-    """The number of an output: 3 for script-v3.md, cards-v3.json or v3."""
+    """The number of an output: 3 for script-v3.md or board-v3.png."""
     m = re.search(r"(?:^|-)v(\d+)$", path.stem)
     return int(m.group(1)) if m else 0
 

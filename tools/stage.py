@@ -32,6 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from lib import paths, record
+from lib.script import scenes_of
 
 STAGES = ("01", "02", "03", "04", "05", "06")
 CRAFT = {"03": "VectorCraft", "04": "AniCraft", "05": "AniCraft", "06": "FilmCraft"}
@@ -41,16 +42,16 @@ AMMAN = timezone(timedelta(hours=3))
 # what each stage reads: a skill without its description, a rule in these sections alone, a tool as its --help
 READS = {"01": (("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", "")),
          "02": (("skills/scene-design/SKILL.md", ""), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), ("rules/ARABIC-TEXT.md", "§3"),
-                ("tools/text_cards.py", "")),
+                ("tools/board.py", "")),
          "03": (("skills/vectorcraft-drawing/SKILL.md", ""), ("tools/vectors.py", "")),
-         "04": (("skills/anicraft-animation/SKILL.md", ""), ("tools/scene.py", ""), ("rules/DESIGN.md", "§4")),
-         "05": (("skills/anicraft-animation/SKILL.md", ""), ("tools/scene.py", ""), ("rules/DESIGN.md", "§4")),
+         "04": (("skills/anicraft-animation/SKILL.md", ""), ("tools/board.py", ""), ("tools/scene.py", ""), ("rules/DESIGN.md", "§4")),
+         "05": (("skills/anicraft-animation/SKILL.md", ""), ("tools/board.py", ""), ("tools/scene.py", ""), ("rules/DESIGN.md", "§4")),
          "06": (("skills/filmcraft-assembly/SKILL.md", ""), ("tools/reel.py", ""))}
 # what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
-MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "text/cards-v*.json", "images/*"), "03": ("vectors/rounds.md",),
+MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "images/*", "scenes/S*/scene.jsonl"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md",), "05": ("scenes/rounds.md",), "06": ("edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
 # what the video's one file holds (WORKFLOW.md §2); the rest is built from it
-KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "text/cards-v*.json", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
+KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
         "scenes/*.md", "scenes/S*/scene.jsonl", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
          "كل سطر ونهايته)؛ فالمشاهد تُبنى على توقيتك.\n\n")
@@ -130,9 +131,8 @@ def packed(video: Path) -> Path:
 
 
 def unpacked(given: str) -> str | Path:
-    """A video as an opening names it. Its one file is unpacked into videos/, and its text laid on its images again, unless its folder
-    is there and has gone as far; an older folder is kept beside it, under the version of its state."""
-    import text_cards
+    """A video as an opening names it. Its one file is unpacked into videos/, unless its folder is there and has gone as far; an older
+    folder is kept beside it, under the version of its state."""
     if not zipfile.is_zipfile(file := Path(given).expanduser()):
         return given
     version = lambda text: int(re.search(r"^state_version:\s*(\d+)", text, flags=re.M)[1])
@@ -145,10 +145,8 @@ def unpacked(given: str) -> str | Path:
                 return video
             video.rename(video.with_name(f"{video.name}-{here}"))
         z.extractall(video.parent)
-    if [*video.glob("text/cards-v*.json")]:
-        heard(text_cards.lay, video, [])
-    if [*video.glob("vectors/N*/edit/N*.jsonl")]:
-        print(f"{video} is made again from its one file. What its stage goes on from is built in it first, in this order: vectors.py draw, text_cards.py, "
+    if [*video.glob("vectors/N*/edit/N*[0-9].jsonl")]:
+        print(f"{video} is made again from its one file. What its stage goes on from is built in it first, in this order: vectors.py draw, board.py, "
               "scene.py build of its scenes, scene.py export\n")
     return with_folders(video)
 
@@ -193,11 +191,6 @@ def heard(run, *args) -> tuple[bool, str]:
     return passed, out.getvalue().strip()
 
 
-def scenes_of(video: Path):
-    from lib.script import Scenes, Script
-    return Scenes(paths.newest(video / "script", "scenes"), Script(paths.newest(video / "script", "script")).order)
-
-
 def the_text(video: Path) -> str:
     return (video / "source" / "summary.txt").read_text(encoding="utf-8-sig").strip()
 
@@ -221,25 +214,23 @@ def shared(table) -> str:
 
 
 def to_draw(video: Path) -> str:
-    """Of every scene's card what is drawn, how far it is, and where its text will stand on it; and the shapes of every image that has no
-    script yet, or is not the one its drawing was made over."""
+    """The reel's images as their rows list them, how far each is, and how the drawings begin of those that are not drawn as they are now."""
     import images
-    from lib import guides, stage
-    table, cards = scenes_of(video), stage.cards_of(video)
-    out, new = [shared(table)], []
-    for s in table.rows:
-        several = any(name in r.drawings for name in s.drawings for r in table.rows if r is not s)      # what is on the stage in each of them
-        out += ["", table.card(s.id) if several else table.card(s.id).partition("**تسلسل الظهور**")[0].strip()]
-        for name in s.drawings:
-            image = guides.find(video, f"{name}-{s.id}") or guides.find(video, name)
-            folder = video / "vectors" / name
-            done, same = (folder / "drawing.svg").is_file(), not image or guides.made_over(folder, image)
-            said = [*([] if image else ["no image"]), *(["drawn"] if done else []), *([] if same else ["over another image"])]
-            out += [f"{name}: {', '.join(said)}"] if said else []
-            new += [name] if guides.find(video, name) and not (same and (folder / "edit" / f"{name}.jsonl").is_file()) else []
-        out += [f"{lid} on it at x {b[0]}–{b[2]}, y {b[1]}–{b[3]}" for lid in s.lines or [] if (b := cards.get(lid, {}).get("box"))]
-    if new:
-        out += ["", heard(images.shapes, video, argparse.Namespace(names=list(dict.fromkeys(new)), at=None))[1]]
+    import vectors
+    from lib import guides
+    table, due = scenes_of(video), vectors.due(video)
+    rows = [f"{f'{name}.{thing}' if thing else name}: {p.said[thing]}" + (f" [{', '.join(x[len(thing) + 1 if thing else 0:] for x in inner)}]" if inner else "")
+            for name, p in table.images.items() for thing, inner in p.things.items()]
+    new = [name for name in table.images if name not in due]
+    out = [shared(table), "", "the images, and in brackets what moves by itself in each thing:", *rows]
+    if done := [name for name, still in due.items() if not still]:
+        out += ["", f"drawn: {', '.join(done)}"]
+    if again := [name for name, still in due.items() if still]:
+        out += ["", f"to be drawn from its script and its image as they are now: {', '.join(again)}"]
+    if gone := [name for name in new if not guides.find(video, name)]:
+        out += ["", f"no image: {', '.join(gone)}"]
+    if new := [name for name in new if name not in gone]:
+        out += ["", heard(images.shapes, video, argparse.Namespace(names=new, at=None), True)[1]]
     return "\n".join(out)
 
 
@@ -257,9 +248,9 @@ def to_animate(video: Path) -> str:
     from lib import stage
     from lib.script import field
     table, out, new = scenes_of(video), [], []
-    for sc, row in zip(stage.scenes(video, []), table.rows):
+    for sc in stage.scenes(video, []):
         if sc.document.is_file():
-            out.append(f"{sc.sid} {sc.length:.2f} s, {' '.join(row.drawings)}: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}\n    {field(row.card or '', 'التحول')}")
+            out.append(f"{sc.sid} {sc.length:.2f} s: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}\n    {field(table.card(sc.sid), 'التحول')}")
         else:
             new.append(sc.sid)
     return "\n\n".join([shared(table), "\n".join(out), *([heard(scene.brief, video, new)[1]] if new else [])])
@@ -295,10 +286,10 @@ def opening(video: Path, state: State) -> int:
         parts.append(("tools", tools))
     parts.append(("ما تبدأ منه المرحلة", heard(lambda: print(STARTS[now_at](video)))[1]))
     for pattern in MADE[now_at]:
-        if files := sorted((f for f in video.glob(pattern) if f.is_file()), key=lambda f: (paths.version(f), f.name)):
-            written = files[-1].suffix in (".md", ".json", ".jsonl")
+        if files := sorted((f for f in video.glob(pattern) if f.is_file()), key=lambda f: (paths.version(f), str(f))):
+            written = files[-1].suffix in (".md", ".jsonl") and "S*" not in pattern
             parts.append((f"{files[-1].relative_to(video) if written else pattern}، كما هو الآن",
-                          files[-1].read_text(encoding="utf-8").strip() if written else "  ".join(f.name for f in files)))
+                          files[-1].read_text(encoding="utf-8").strip() if written else "  ".join(str(f.relative_to(video)) if "S*" in pattern else f.name for f in files)))
     head = [f"# المرحلة {now_at}: {title(now_at)}، الإصدار v{state.version}", f"This answer ends with «{END}»; the whole of it is in {video / 'open.md'}"]
     text = "\n\n".join(["\n".join(head), *(f"═══ {what}\n\n{said}" for what, said in parts), END]) + "\n"
     (video / "open.md").write_text(text, encoding="utf-8")
@@ -342,14 +333,15 @@ def assembled(video: Path, version: int) -> int:
 
 def checks(video: Path, stage: str, version: int):
     """The stage's own checks, each a call that answers 0 when it passes."""
+    import board
     import images
     import script_check
-    import text_cards
     import vectors
     given = argparse.Namespace(version=version)
     return {"01": [(script_check.check, video, False)],
-            "02": [(script_check.check, video, True), (images.sheet, video, given), (text_cards.make, video, [])],
-            "03": [(vectors.board, video, given)], "04": [(animated, video, None)], "05": [(animated, video, version)], "06": [(assembled, video, version)]}[stage]
+            "02": [(script_check.check, video, True), (images.sheet, video, given), (board.whole, video, video / "scenes" / f"board-v{version}.png")],
+            "03": [(vectors.board, video, given), (board.whole, video, video / "vectors" / f"scenes-v{version}.png")],
+            "04": [(animated, video, None)], "05": [(animated, video, version)], "06": [(assembled, video, version)]}[stage]
 
 
 def block(video: Path, state: State) -> str:
