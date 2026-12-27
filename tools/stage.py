@@ -252,7 +252,7 @@ def to_model(video: Path) -> str:
 
 
 def to_animate(video: Path) -> str:
-    """How far each scene that was built is, and what the others are built from, with the script of the one approved as their model."""
+    """How far each scene that was built is, and what the others are built from."""
     import scene
     from lib import stage
     from lib.script import field
@@ -262,9 +262,7 @@ def to_animate(video: Path) -> str:
             out.append(f"{sc.sid} {sc.length:.2f} s, {' '.join(row.drawings)}: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}\n    {field(row.card or '', 'التحول')}")
         else:
             new.append(sc.sid)
-    model = video / "scenes" / table.model / "scene.jsonl"
-    return "\n\n".join([shared(table), "\n".join(out), *([f"{model.relative_to(video)}، المشهد النموذج كما اعتُمد:\n{model.read_text(encoding='utf-8').strip()}",
-                                                         heard(scene.brief, video, new)[1]] if new else [])])
+    return "\n\n".join([shared(table), "\n".join(out), *([heard(scene.brief, video, new)[1]] if new else [])])
 
 
 def to_assemble(video: Path) -> str:
