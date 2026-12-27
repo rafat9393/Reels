@@ -103,7 +103,7 @@ def foreign(nodes: list[Node], fail) -> None:
     if link := next((h for n in nodes if (h := n.el.get("href") or n.el.get(f"{{{svg.XLINK}}}href") or "") and not h.startswith("#")), None):
         fail(f"a link to {link[:60]}: a drawing is one self-contained file")
     if any(n.style.get("filter") not in (None, "none") for n in nodes):
-        fail("a filter (glow, blur, shadow): AniCraft does not import it. It is given in the scene's script (filters, in board.py --help)")
+        fail("a filter (glow, blur, shadow): AniCraft does not import it. It is given in the scene's script (filters, in scene.py --help)")
     ids = [id_of(n.el) for n in nodes if id_of(n.el)]
     if twice := sorted({i for i in ids if ids.count(i) > 1}):
         fail("ids that stand twice: " + ", ".join(twice[:8]))

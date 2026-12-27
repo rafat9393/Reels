@@ -22,10 +22,11 @@ FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
   ids         a malformed or repeated line id, an unknown size token or line type
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
-  reel        no «الهوية» line at the head of the file, or no scene in its «المشهد النموذج» line
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
-  images      «الصور» with no row; a row that does not say how its place or thing is seen; a name that is not small Latin letters and digits,
-              with - or _ between them, or stands twice in its image; an image that is a place and holds things too
+and once «الصور» is written:
+  reel        no scene in the «المشهد النموذج» line at the head of the file
+  images      a row that does not say how its place or thing is seen; a name that is not small Latin letters and digits, with - or _ between
+              them, or stands twice in its image; an image that is a place and holds things too
 """
 from __future__ import annotations
 
@@ -43,6 +44,8 @@ RUN = 5                    # R1: a shared run of this many words counts as copyi
 WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
 LINE_WORDS = 12            # R12: about 4 s of fast speech
 TYPES = ("نص", "اقتباس")
+ASKED = ("الأفكار متتالية كما سيراها المشاهد: هل نرى في كل منها من يعيش ما يُقال، ويبقى يفعل ما يُرى ما دام الكلام؟ وهل يختلف كل مشهد عن جاره؟ "
+         "وهل يُرسم كل منها نظيفًا؟")
 
 
 class Check:
@@ -133,10 +136,6 @@ class Check:
     def scenes(self, scenes: Scenes, script: Script, video) -> None:
         if not scenes.rows:
             raise paths.Fail(f"no scene rows in {scenes.path}: a row looks like | S07 | L01-03..L01-07 |")
-        if not filled(field(scenes.head, "الهوية")):
-            self.fail("reel", "«الهوية» is missing or empty at the head of the file")
-        if scenes.model not in {s.id for s in scenes.rows}:
-            self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
         owner, before = {}, len(self.fails)
         for s in scenes.rows:
             if not s.lines:
@@ -166,9 +165,12 @@ class Check:
         self.images(scenes)
 
     def images(self, scenes: Scenes) -> None:
-        """The reel's images, each a place or things apart."""
+        """The reel's images, each a place or things apart; before they are listed, the ideas are what there is to read."""
         if not scenes.images:
-            self.fail("images", "«الصور» has no row: | N01 | | <the place> | | or | N02 | `man` | <how it is seen> | `head` |")
+            self.report.append(ASKED)
+            return
+        if scenes.model not in {s.id for s in scenes.rows}:
+            self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
         for name, p in scenes.images.items():
             if p.place and any(p.things):
                 self.fail("images", f"{name} is a place, in the row that names no thing, and holds {', '.join(filter(None, p.things))}: things stand on an image of their own")
@@ -216,12 +218,16 @@ def check(video, with_scenes: bool) -> int:
 
 
 def run() -> int:
+    import stage
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video")
     ap.add_argument("--scenes", action="store_true", help="check the scene descriptions too")
     a = ap.parse_args()
     video = paths.video(a.video)
-    return record.timed(video, "script_check.py" + (" --scenes" if a.scenes else ""), check, video, a.scenes)
+    code = record.timed(video, "script_check.py" + (" --scenes" if a.scenes else ""), check, video, a.scenes)
+    if a.scenes and not code:
+        stage.goes_on(video)
+    return code
 
 
 if __name__ == "__main__":
