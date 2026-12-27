@@ -117,11 +117,11 @@ def shapes(video: Path, a) -> int:
     begun = named.begin(video, images, seen, asked)
     for name, file in images.items():
         found, at, held, large = seen[name], None, set(), set()
-        if lines := begun.get(name):
-            parts = [flat.part(d) for d in lines]
-            at, gone = flat.where(found, parts), sorted(asked[name] - {p.name for p in parts})
-            held = {n for p in parts for n in p.shapes if n not in p.inside}
-            said += [f"{name}:\n{''.join(map(named.line, lines))}" + (f"not found: {', '.join(gone)}\n" if gone else "")]
+        if name in begun:
+            parts = [flat.part(d) for d in begun[name]]
+            gone = sorted(asked[name] - {p.name for p in parts})
+            at, held = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}
+            said += [f"{name}:\n{''.join(map(named.line, begun[name]))}" + (f"not found: {', '.join(gone)}\n" if gone else "")]
         places, near = [region(x) for x in a.at or []] or flat.crowded(found, held), []
         if places:
             tiles = []
@@ -136,7 +136,7 @@ def shapes(video: Path, a) -> int:
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large, at)[0])]).save(made[-1])
             (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
         made += near
-    sheets.together(f"the shapes of {' '.join(images)}", made, vectors.WHOLE if said else "")
+    sheets.together(f"the shapes of {' '.join(images)}", made, vectors.WHOLE if any(begun.values()) else "")
     if not a.at:
         print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")
     if said:

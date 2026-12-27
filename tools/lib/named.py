@@ -56,14 +56,15 @@ def word(name: str) -> str:
     return re.sub(NUMBER, "", name).replace("-", " ").replace("_", " ")
 
 
-def asked(image: Path, words: list[str]) -> list[tuple[str, float, list]]:
-    """What the service finds in an image for each word: how sure it is of it, and its outlines."""
+def asked(name: str, image: Path, words: list[str]) -> list[tuple[str, float, list]]:
+    """What the service finds in a drawing's image for each word: how sure it is of it, and its outlines."""
     held, out = io.BytesIO(), []
     guides.fitted(image).save(held, "PNG")
     for k in range(0, len(words), WORDS):
-        body = {"image": {"type": "base64", "value": base64.b64encode(held.getvalue()).decode()}, "format": "polygon",
+        body = {"id": name, "image": {"type": "base64", "value": base64.b64encode(held.getvalue()).decode()}, "format": "polygon",
                 "prompts": [{"type": "text", "text": w} for w in words[k:k + WORDS]]}
-        request = urllib.request.Request(SERVICE, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key()}"})
+        request = urllib.request.Request(SERVICE, json.dumps(body).encode(), {"Content-Type": "application/json", "Accept": "application/json",
+                                                                              "User-Agent": "drawing-tools/1.0", "Authorization": f"Bearer {key()}"})
         with urllib.request.urlopen(request, timeout=WAIT) as answer:
             said = json.load(answer)
         out += [(r["echo"]["text"], float(p["confidence"]), [[(float(x), float(y)) for x, y in line] for line in p["masks"] if len(line) > 2])
@@ -72,20 +73,25 @@ def asked(image: Path, words: list[str]) -> list[tuple[str, float, list]]:
 
 
 def ask(video: Path, images: dict[str, Path], names: dict[str, set[str]]) -> dict[str, list[tuple]]:
-    """The answers for these drawings, all asked at once; none for one that got no answer, which time.log tells."""
+    """The answers for these drawings, all asked at once; none for one that got no answer, and a line that says why."""
     if not key() or not images:
         return {}
+    said: dict[str, str] = {}
 
     def one(name: str):
         began, failed = time.time(), ""
         try:
-            return asked(images[name], list(dict.fromkeys(map(word, sorted(names[name])))))
+            return asked(name, images[name], list(dict.fromkeys(map(word, sorted(names[name])))))
         except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
-            failed = f": {type(e).__name__} {e.code}" if isinstance(e, urllib.error.HTTPError) else f": {type(e).__name__}"
+            why = e.reason if type(e) is urllib.error.URLError else e
+            failed = f": no answer, {type(why).__name__} {getattr(why, 'code', None) or getattr(why, 'errno', None) or ''}".rstrip()
         finally:
             record.log_time(video, f"SAM 3 {name}{failed}", began, not failed)
+            said[name] = failed
     with ThreadPoolExecutor(4) as pool:
-        return {name: got for name, got in zip(images, pool.map(one, images)) if got is not None}
+        out = {name: got for name, got in zip(images, pool.map(one, images)) if got is not None}
+    print("".join(f"SAM 3 {name}{said[name]}\n" for name in images if said[name]), end="", flush=True)
+    return out
 
 
 # ---------- gathering ----------
@@ -201,14 +207,12 @@ def line(d: dict) -> str:
 
 
 def begin(video: Path, images: dict[str, Path], found: dict[str, shapes.Shapes], names: dict[str, set[str]]) -> dict[str, list[dict]]:
-    """The part lines of each of these drawings that something was found for. Its script begins with them, unless it has one."""
+    """The part lines of each of these drawings that got an answer. Its script begins with them, unless it has one."""
     out = {}
     for n, answer in ask(video, {n: f for n, f in images.items() if names.get(n)}, names).items():
         things = [Thing(w, sure, at) for w, sure, outlines in answer if (at := filled(outlines)).any()]
-        if lines := gather(found[n], things, sorted(names[n])):
-            out[n] = lines
-            script = video / "vectors" / n / "edit" / f"{n}.jsonl"
-            if not script.is_file():
-                script.parent.mkdir(parents=True, exist_ok=True)
-                script.write_text("".join(map(line, (*BEGIN, *lines))), encoding="utf-8")
+        out[n], script = gather(found[n], things, sorted(names[n])), video / "vectors" / n / "edit" / f"{n}.jsonl"
+        if out[n] and not script.is_file():
+            script.parent.mkdir(parents=True, exist_ok=True)
+            script.write_text("".join(map(line, (*BEGIN, *out[n]))), encoding="utf-8")
     return out
