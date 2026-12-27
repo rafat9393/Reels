@@ -215,7 +215,7 @@ def shared(table) -> str:
 
 def to_draw(video: Path) -> str:
     """Of every scene's card what is drawn, its images, and where its text will stand on them; and the shapes of every image that has no
-    script yet."""
+    script yet, or is not the one its drawing was made over."""
     import images
     from lib import guides, stage
     table, cards = scenes_of(video), stage.cards_of(video)
@@ -224,9 +224,10 @@ def to_draw(video: Path) -> str:
         out += ["", table.card(s.id).partition("**تسلسل الظهور**")[0].strip()]
         for name in s.drawings:
             image = guides.find(video, f"{name}-{s.id}") or guides.find(video, name)
-            done = (video / "vectors" / name / "drawing.svg").is_file()
-            out.append(f"{name}: {f'images/{image.name}' if image else 'no image'}" + (", drawn" if done else ""))
-            new += [name] if guides.find(video, name) and not (video / "vectors" / name / "edit" / f"{name}.jsonl").is_file() else []
+            folder = video / "vectors" / name
+            done, same = (folder / "drawing.svg").is_file(), not image or guides.made_over(folder, image)
+            out.append(f"{name}: {f'images/{image.name}' if image else 'no image'}" + (", drawn" if done else "") + ("" if same else " over another image"))
+            new += [name] if guides.find(video, name) and not (same and (folder / "edit" / f"{name}.jsonl").is_file()) else []
         out += [f"{lid} on it at x {b[0]}–{b[2]}, y {b[1]}–{b[3]}" for lid in s.lines or [] if (b := cards.get(lid, {}).get("box"))]
     if new:
         out += ["", heard(images.shapes, video, argparse.Namespace(names=list(dict.fromkeys(new)), at=None))[1]]
@@ -403,7 +404,7 @@ def open_(video: Path, a) -> int:
 def next_(video: Path, a) -> int:
     state = State(video)
     if state["stage_status"] not in ("delivered", "approved"):
-        raise paths.Fail(f"stage {state.stage} is {state['stage_status']}: it is handed over by stage.py close, and approved by Rafat's reply")
+        raise paths.Fail(f"stage {state.stage} is {state['stage_status']}: python3 tools/stage.py close {video} {state.stage} hands it over, and Rafat's reply approves it")
     later = STAGES[STAGES.index(state.stage) + 1:]
     if a.stage and a.stage not in later:
         raise paths.Fail(f"stage {a.stage} does not come after stage {state.stage}, which waits for its approval")

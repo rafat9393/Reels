@@ -2,6 +2,8 @@
 It is a guide: read for its places, set beside the drawing, and never part of the reel."""
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
@@ -31,6 +33,16 @@ def named(video: Path, name: str) -> Path:
 def of(video: Path, drawing: str, scene: str | None) -> Path:
     """The image a drawing is made over, as this scene shows it when it has one of its own."""
     return (scene and find(video, f"{drawing}-{scene}")) or named(video, drawing)
+
+
+def digest(image: Path) -> str:
+    return hashlib.sha256(image.read_bytes()).hexdigest()[:16]
+
+
+def made_over(drawing: Path, image: Path) -> bool:
+    """Whether a drawing (its folder vectors/N03) was made over this image as it is now."""
+    kept = drawing / "images.json"
+    return not kept.is_file() or json.loads(kept.read_text(encoding="utf-8")).get(image.stem) == digest(image)
 
 
 def fitted(file: Path) -> Image.Image:

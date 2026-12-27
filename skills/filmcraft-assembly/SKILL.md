@@ -1,6 +1,6 @@
 ---
 name: filmcraft-assembly
-description: Make the reel's music and sound effects, write one short script for what is decided in assembly (sounds, levels, transitions, grain), and run one command that lays the scenes, Rafat's voice and every sound on their timings in FilmCraft, checks where everything stands, exports with FilmCraft's own Shorts preset and checks the file; then write the publishing package. Holds the command recipes proven on FilmCraft 0.21.1. Stage 06 of WORKFLOW.md.
+description: Make the reel's music and sound effects, write one short script for what is decided in assembly (sounds, levels, transitions), and run one command that lays the scenes, Rafat's voice and every sound on their timings in FilmCraft, checks where everything stands, exports with FilmCraft's own Shorts preset and checks the file; then write the publishing package. Holds the command recipes proven on FilmCraft 0.21.1. Stage 06 of WORKFLOW.md.
 ---
 
 # التجميع والصوت والتصدير في FilmCraft
@@ -29,7 +29,6 @@ description: Make the reel's music and sound effects, write one short script for
 | المطلوب | الخطوات |
 |---|---|
 | الموسيقى تخفت تحت الصوت | `essentialSound.setType {"clips": ["@voice"], "type": "dialogue"}`، و`"music"` لـ`@music`؛ ثم `essentialSound.set {"clips": ["@music"], "values": {"ducking.reduceDb": -10, "ducking.fadeS": 0.3}}` (سالبة، والموجبة تلغي الخفوت)؛ ثم `essentialSound.generateDucking {"clips": ["@music"]}` |
-| حبيبات تمنع تشرّط التدرجات بعد الضغط، على المشاهد كلها | `effects.apply {"clips": ["@scenes"], "effect": "noise"}`، ثم `effects.setParam {"clip": "@scenes", "effect": "noise", "param": "amount", "value": 3}`، ومثله `"param": "color", "value": false` |
 | ذوبان بين مشهدين | `sequence.applyVideoTransition {"clip": "@S04", "edge": "in", "frames": 12, "effect": "cross_dissolve"}` |
 
 القطع بين المشاهد هو الأصل، إلا وصلًا كُتب في البطاقة. والذوبان يأخذ من آخر السابق وأول التالي أنفسهما فيظهر نصاهما معًا، فلا يمر فوق سطر لم ينته نطقه، ويُنظر إلى منتصفه بـ`--look`.

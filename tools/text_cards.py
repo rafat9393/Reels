@@ -72,7 +72,7 @@ def ground(video: Path, drawing: str, sid: str) -> tuple:
     """What a scene's lines stand on: its drawing, or the image until it is drawn, or drawn again after the image changed."""
     from lib import guides, svg
     drawn, image = video / "vectors" / drawing / "drawing.svg", guides.find(video, f"{drawing}-{sid}") or guides.find(video, drawing)
-    if drawn.is_file() and not (image and image.stat().st_mtime > drawn.stat().st_mtime):
+    if drawn.is_file() and not (image and not guides.made_over(drawn.parent, image)):
         return svg.scene_frame(drawn.parent, sid), drawing
     if not image:
         raise paths.Fail(f"{drawing} has no image in {video / 'images'}, and is not drawn")

@@ -40,23 +40,21 @@ move    x, y (px on the stage; for a part, where the centre of its drawing would
         and alpha (0–1); of the camera x, y, zoom (percent: 100 is the whole frame) and rotation. "to" is where it ends; "from" is
         where it starts, and where an element added in this scene stands until its first move. What ends at scale 0 or alpha 0
         has left the stage. "ease": a preset name or any easing AniCraft takes; without it the move is linear. A move of N03
-        carries a drawing with parts whole.
+        carries a drawing with parts whole. A part goes to where another stands by what is between their pivots, as brief prints them.
 swap    the element shows another drawing in its place, at its scale. remove: it leaves the stage.
 text    the line's card, typed from the start of the line in the voice, on top of everything and fixed to the screen, until
         "until" (default the scene's end), where text/cards-v<k>.json put it, or at "x", "y".
-allow   {"allow": "static", "why": "<the scene card's reason>"}, or "no-change", passes that one check.
 cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its frames from 0. "@name" is the layer of an element, a
         text or the camera, "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those
         before the first move or swap run when everything is placed and nothing has moved yet, the others last.
 
 build prints the lines to correct in every script before it starts AniCraft, then every step AniCraft refuses in a scene at once,
 each with its message and the command's own parameters, and saves nothing of that scene. Otherwise it writes scene.anicraft,
-scene-run.json (every step and its answer), end.json (how the scene ends, for the next one), qa/look.png (the last frame of the
-scene before, then this scene's moments), renders/ (the same moments, each at full size) and qa/report.txt. FAIL (exit 1):
+scene-run.json (every step and its answer), end.json (how the scene ends, for the next one), qa/look.png (large, how the scene before
+ended, how this one starts and how it ends, over the change its card says; then its other moments), renders/ (all its moments, each at
+full size) and qa/report.txt. FAIL (exit 1):
 - text outside the safe area, or gone before its line is spoken;
 - ink or accent under 4.5:1 on what is really behind the card at any moment of the scene;
-- over 3 s in which nothing enters, leaves or turns, and neither the light nor the camera changes (static), or a scene that ends as it
-  stood a quarter in (no-change);
 - a frame AniCraft drew in part (left_out), or a frame count that is not the voice's.
 export draws the scenes that changed since their frames, and FAILs on one that did not pass, or whose script, drawings, texts, or the
 end it continues changed since it was built.
@@ -73,7 +71,7 @@ from pathlib import Path
 
 from lib import paths, record
 
-SMALL = 0.25        # the frames the checks and the look sheet read
+SMALL = 0.25        # of a scene's frames, all of them: they are counted, and its moments are seen among them
 
 
 # ---------- build ----------
@@ -108,19 +106,25 @@ def contrast(plan, ani, folder: Path) -> tuple[list[str], list[str]]:
     return lines, fails
 
 
-def look_sheet(plan, small: list[Path], out: Path) -> None:
-    """The last frame of the scene before, then this scene's moments, near the size a phone shows them."""
+def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
+    """How the scene before ended, how this one starts and how it ends, over the change its card says; then its other moments, near
+    the size a phone shows them."""
     from PIL import Image
-    from lib import sheets
-    from lib.frame import FPS
-    picks, before = [(f"{f / FPS:.2f} s", small[f]) for f in plan.moments()], plan.scene.before
-    if before and (last := before.dir / "qa" / "last.png").is_file():
-        picks.insert(0, (f"{before.sid} ended", last))
-    tiles = []
-    for label, file in picks:
+    from lib import guides, sheets
+    from lib.frame import FPS, H, W
+    from lib.script import Scenes, Script, field
+
+    def tile(label: str, file: Path, size: tuple[int, int]) -> sheets.Tile:
         with Image.open(file) as im:
-            tiles.append(sheets.Tile(im.convert("RGB"), label))
-    sheets.pages(tiles, out, cols=6)
+            return sheets.Tile(im.convert("RGB").resize(size, Image.LANCZOS), label)
+    table = Scenes(paths.newest(sc.video / "script", "scenes"), Script(paths.newest(sc.video / "script", "script")).order)
+    large, ended = [(f"{sc.sid} starts", first), (f"{sc.sid} ends", sc.dir / "qa" / "last.png")], sc.before and sc.before.dir / "qa" / "last.png"
+    if ended and ended.is_file():
+        large.insert(0, (f"{sc.before.sid} ended", ended))
+    rows = [sheets.under(sheets.grid([tile(*x, (W // 2, H // 2)) for x in large], cols=3), [field(table.card(sc.sid), "التحول") or ""], 28)]
+    if others := [tile(f"{f / FPS:.2f} s", small[f], (W // 4, H // 4)) for f in moments[1:-1]]:
+        rows.append(sheets.grid(others, cols=6))
+    guides.column(rows).save(sc.dir / "qa" / "look.png")
 
 
 def refusals(sc, ani, refused: list) -> None:
@@ -135,8 +139,8 @@ def build_one(sc, plan, looks: list[int]) -> tuple[bool, bool]:
     from PIL import Image
     from lib import sheets
     from lib.anicraft import AniCraft, Builder
-    from lib.frame import FPS
-    from lib.media import frames_in, look_checks
+    from lib.frame import FPS, H, W
+    from lib.media import frames_in
     laps, tmp, qa, renders = [time.time()], sc.dir / "tmp", sc.dir / "qa", sc.dir / "renders"
     shutil.rmtree(tmp, ignore_errors=True)      # the frames the checks read, gone when they are done
     for d in (qa, renders, tmp / "small", tmp / "text"):
@@ -164,12 +168,9 @@ def build_one(sc, plan, looks: list[int]) -> tuple[bool, bool]:
     if any(a.get("left_out") for a in answers):
         fails.append("left_out: AniCraft drew a frame in part, past its work limit: unpack nested symbols, or repeat less")
     if built := len(frames) == sc.frames:
-        found, measured = look_checks(frames)
-        lines += [measured, *(f"ALLOWED {key} ({plan.allow[key]}): {said}" for key, said in found if key in plan.allow)]
-        fails += [f"{key}: {said}" for key, said in found if key not in plan.allow]
-        look_sheet(plan, frames, qa / "look.png")
-        with Image.open(frames[-1]) as im:
-            im.convert("RGB").save(qa / "last.png")
+        with Image.open(full[sc.frames - 1]) as im:
+            im.convert("RGB").resize((W // 2, H // 2), Image.LANCZOS).save(qa / "last.png")
+        look_sheet(sc, plan.moments(), frames, full[0])
         sc.end.write_text(json.dumps({**plan.ends_as(), "from": plan.sources()}, ensure_ascii=False, indent=1), encoding="utf-8")
     else:
         fails.append(f"count: {len(frames)} frames, the voice gives {sc.frames}: a command made a layer longer")
@@ -194,7 +195,8 @@ def moments_asked(sc, text: str | None) -> list[int]:
         raise paths.Fail(str(e)) from None
 
 
-ASKED = "هل يتصل المشهد بما قبله كما في بطاقته؟ وهل يُرى كل معنى لحظة نطقه؟ وهل يُرى التحول؟ وهل يبقى الإطار ممتلئًا في كل لحظة؟"
+ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، ما يقوله «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟\n"
+         "ثم لحظاته: هل يُرى كل معنى لحظة نطقه؟ وهل يبقى الإطار ممتلئًا في كل لحظة؟")
 
 
 def build(video: Path, a) -> int:
@@ -326,6 +328,8 @@ def brief(video: Path, a) -> int:
 
 def begun(sc, table, cards: dict) -> list[dict]:
     """The lines of a scene's script that its card already says. A text leaves when a later one takes its place."""
+    from lib.stage import own_name, rig_of
+    own = lambda drawing, part: own_name(rig_of(sc.video / "vectors" / drawing), part) or part
     order = [r.id for r in table.rows]
     now = order.index(sc.sid)
     row, on = table.rows[now], set(table.rows[now - 1].drawings) if now else set()      # on: what is on the stage
@@ -343,10 +347,10 @@ def begun(sc, table, cards: dict) -> list[dict]:
             if not part and drawing not in on:
                 late = [x.partition(".")[2] for x, when in first.items() if x.startswith(f"{drawing}.") and when > (now, f)]
                 on |= {drawing, *(x for x in first if x.startswith(f"{drawing}.") and x.partition(".")[2] not in late)}
-                out.append({"add": drawing, **at, **({"without": late} if late else {})})
+                out.append({"add": drawing, **at, **({"without": [own(drawing, x) for x in late]} if late else {})})
             elif part and name not in on and first[name] == (now, f):
                 on.add(name)
-                out.append({"add": name, **at})
+                out.append({"add": f"{drawing}.{own(drawing, part)}", **at})
     box = lambda lid: cards.get(lid, {}).get("box") or (0, 0, 0, 0)
     meet = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
     for i, lid in enumerate(sc.lines):

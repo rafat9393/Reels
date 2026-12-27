@@ -15,10 +15,11 @@ scenes are made on; what stops one drawing does not stop the others.
   part, and the part turned about its pivot, or in its colours on the drawing in grey where it has none, pink where nothing is drawn;
   drawing.png at full size. A drawing's line "open together" names what is not as it was when it last passed: look.png, and parts.png,
   the pictures of rig-sheet.png that changed. A part of the frame larger: tools/images.py grid --at.
-  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a part with a
-  shape that the image does not have, or that another part takes whole too; a step or parameter VectorCraft does not have; text, a
-  raster image or a filter in the drawing; whatever AniCraft draws otherwise than VectorCraft, both side by side in arrived.png; two
-  pivots at one point, a pivot off its part, a child with none or with one outside its parent.
+  FAIL: a drawing with no image in images/ (tools/images.py), or with an image for a scene that its script does not name; a part that
+  a scene's card names and the drawing has not; one with a shape that the image does not have, or that another part takes whole too; a
+  step or parameter VectorCraft does not have; text, a raster image or a filter in the drawing; whatever AniCraft draws otherwise than
+  VectorCraft, both side by side in arrived.png; two pivots at one point, a pivot off its part, a child with none or with one outside
+  its parent.
   Lines that are no step:
     {"scene": "S05", "without": ["inner"], "x": 600, "y": 900, "zoom": 160}   one for each scene of a drawing that carries several,
         each with its picture: the parts not on the stage in it, and where the camera stands (as in tools/scene.py)
@@ -26,12 +27,14 @@ scenes are made on; what stops one drawing does not stop the others.
     {"outside-pivot": "three"}      parts that turn about a point off themselves
 
 board makes every text card again on the drawing itself (tools/text_cards.py), where text/cards-v<k>.json put it on the image.
-  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its script or its image.
+  FAIL: a line that does not stand on its drawing; a drawing of the scenes that is not drawn, or is older than its script, or was made
+  over another image than the one it has now, or has not every part that the cards name.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -152,6 +155,27 @@ def as_animated(folder: Path) -> str:
     return f"AniCraft draws it otherwise, at x {box[0]}–{box[2]}, y {box[1]}–{box[3]} ({share:.1%} of the frame), as in {folder / 'arrived.png'}{lost}" if share > SAME else ""
 
 
+def parts_asked(video: Path) -> dict[str, set[str]]:
+    """The parts that the scenes' cards name of each drawing, in its row and where they enter."""
+    from lib.rig import NAME
+    from lib.script import DRAWING, Scenes, Script as Words, table
+    out: dict[str, set[str]] = {}
+    for s in Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order).rows:
+        for row in table(s.card or ""):
+            if DRAWING.fullmatch(row[0]):
+                out.setdefault(row[0], set()).update(re.findall(rf"(?<![\w.-]){NAME}(?![\w-])", " ".join(row[1:])))
+        for name in (n for m in s.moments() for n in m.enters if "." in n):
+            out.setdefault(name.partition(".")[0], set()).add(name.partition(".")[2])
+    return out
+
+
+def missing(folder: Path, asked: dict[str, set[str]]) -> list[str]:
+    """What the cards name of a drawing and it has not."""
+    from lib.stage import own_name, rig_of
+    rig = rig_of(folder)
+    return [f"no part {p}, which its scene's card names; it has {', '.join(rig['order']) if rig else 'none'}" for p in sorted(asked.get(folder.name, ())) if not own_name(rig, p)]
+
+
 def draw_one(folder: Path, frames: dict, parts: list) -> None:
     """A drawing's pictures beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that
     fails is still drawn, so that it can be looked at, and does not become drawing.svg."""
@@ -174,11 +198,12 @@ def draw_one(folder: Path, frames: dict, parts: list) -> None:
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
     fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")))
     parts += tiles
-    if fails:
+    if fails := fails or missing(folder, parts_asked(video)):
         raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
     (folder / "views.json").write_text(json.dumps(scenes, ensure_ascii=False, indent=2), encoding="utf-8")
+    (folder / "images.json").write_text(json.dumps({image.stem: guides.digest(image) for _, image in views}, indent=2), encoding="utf-8")
     shutil.copyfile(out, folder / "drawing.svg")
 
 
@@ -258,8 +283,10 @@ def board(video: Path, a) -> int:
     wanted = Scenes(paths.newest(video / "script", "scenes"), Words(paths.newest(video / "script", "script")).order)
     old = {s.drawing for s in shown if s.on != s.drawing and s.drawing in drawn}
     more = [f"{name}: not drawn yet" for name in sorted({x for s in wanted.rows for x in s.drawings} - set(drawn))]
-    more += [f"{name}: its image is newer than its drawing: vectors.py draw {video} {name}" for name in sorted(old)]
-    more += [f"{name}: its script did not become its drawing: vectors.py draw {video} {name}" for name, still in due(whole).items() if still and name in drawn]
+    more += [f"{name}: its image is not the one it was drawn over: vectors.py draw {video} {name}" for name in sorted(old)]
+    late, asked = {name for name, still in due(whole).items() if still}, parts_asked(video)
+    more += [f"{name}: its script did not become its drawing: vectors.py draw {video} {name}" for name in drawn if name in late]
+    more += [f"{name}: {why}" for name in drawn if name not in late for why in missing(whole / name, asked)]
     frame = lambda im, *said: tiles.append(sheets.Tile(sheets.framed(im, 3, safe=False), *said))
     for name in drawn:
         before = None

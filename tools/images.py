@@ -3,14 +3,14 @@
 is made over it (stage 03). The choice is always made by looking.
 
   python3 tools/images.py looks <video>                             # the four looks side by side
-  python3 tools/images.py sheet <video>                             # every scene as its image, with what the voice says over it
+  python3 tools/images.py sheet <video>                             # every scene as its image, what the voice says over it, and its change
   python3 tools/images.py grid  <video> N01 N02                     # an image under a numbered grid, to read places from
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500 --at 600,300,300,300
         parts of it larger (left, top, width, height), each on a picture of its own; once the drawing is built, the same part of
         it beside the image, and its outlines over the image
   python3 tools/images.py shapes <video> N01 N02                    # its flat shapes, each with its number, for the "part" lines of the
-        drawing's script (tools/vectors.py): the image beside its shapes, and the places where small ones crowd, larger;
-        --at shows other parts of it larger, as in grid
+        drawing's script (tools/vectors.py): the image beside its shapes, the places where small ones crowd, larger, and the
+        colour and middle of each in images/grid/N01-shapes.txt; --at shows other parts of it larger, as in grid
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/:
   look-1 … look-4   the same scene in four looks
@@ -31,8 +31,8 @@ from pathlib import Path
 from lib import paths, record
 
 
-ASKED = ("الصورة وحدها أولًا: يُكتب في سجل الجولة ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ السطر تحتها، وما لا يقول المعنى نفسه "
-        "يُولَّد بوصف أوضح أو تُغيَّر فكرته.\n"
+ASKED = ("الصورة وحدها أولًا: يُكتب في سجل الجولة ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ ما تحتها: هل هي المشهد قبل أن يقع "
+        "تحوله، وفيها كل ما يحتاجه ليقع؟ وما نقص، أو قال معنى آخر، يُولَّد بوصف أوضح أو تُغيَّر فكرته.\n"
         "هل الشخص هو نفسه، وهل يد واحدة رسمتها كلها، بحواف واضحة لكل شيء فيها؟ وهل يختلف كل مشهد عن جاره؟ وهل في كل صورة مكان هادئ لأسطرها، فاتح بوضوح أو داكن بوضوح؟")
 
 
@@ -46,39 +46,21 @@ def looks(video: Path, a) -> int:
     return 0
 
 
-def under(picture, lines: list[str]):
-    """A picture with what is said over it written below it, each line from a row of its own."""
-    from PIL import Image, ImageDraw
-    from lib import sheets
-    font, rows = sheets.font(20), []
-    for line in lines:
-        rows.append("")
-        for word in line.split():
-            longer = f"{rows[-1]} {word}".strip()
-            rows = [*rows[:-1], longer] if font.getlength(longer) <= picture.width - 8 else [*rows, word]
-    out = Image.new("RGB", (picture.width, picture.height + 28 * len(rows) + 8), sheets.BACK)
-    out.paste(picture, (0, 0))
-    draw = ImageDraw.Draw(out)
-    for i, said in enumerate(rows):
-        draw.text((picture.width / 2, picture.height + 20 + 28 * i), said, fill=sheets.PLAIN, font=font, anchor="mm")
-    return out
-
-
 def sheet(video: Path, a) -> int:
     from lib import guides, sheets
-    from lib.script import Scenes, Script, shown
+    from lib.script import Scenes, Script, field, shown
     script = Script(paths.newest(video / "script", "script"))
     scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)
     tiles, begun, names, missing = [], set(), set(), []
     for s in scenes.rows:
-        said = [shown(script.lines[x].text) for x in s.lines or [] if x in script.lines]
+        said = [*(shown(script.lines[x].text) for x in s.lines or [] if x in script.lines), f"التحول: {field(s.card or '', 'التحول') or ''}"]
         for drawing in s.drawings:
             own = f"{drawing}-{s.id}"
             name = own if drawing in begun and guides.find(video, own) else drawing
             begun.add(drawing)
             names.add(name)
             if file := guides.find(video, name):
-                tiles.append(sheets.Tile(under(sheets.framed(guides.fitted(file), 3), said), f"{s.id}  {name}"))
+                tiles.append(sheets.Tile(sheets.under(sheets.framed(guides.fitted(file), 3), said), f"{s.id}  {name}"))
             else:
                 missing.append(name)
     fails = [f"{name}: no image in {video / 'images'}" for name in dict.fromkeys(missing)]
@@ -145,7 +127,9 @@ def shapes(video: Path, a) -> int:
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(file), whole, 760), flat.numbered(found, whole, 760, large)[0])]).save(made[-1])
             middle = lambda b: f"{(b[0] + b[2]) // 2},{(b[1] + b[3]) // 2}"
             shade = lambda n: "–".join(found.fades[n]["stops"][k]["color"] for k in (0, -1)) if n in found.fades else hexc(found.colours[n])
-            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle:\n" + "; ".join(f"{n + 1} {shade(n)} {middle(b)}" for n, b in enumerate(found.boxes)))
+            listed = folder / f"{name}-shapes.txt"
+            listed.write_text("".join(f"{n + 1} {shade(n)} {middle(b)}\n" for n, b in enumerate(found.boxes)), encoding="utf-8")
+            print(f"{name}, {len(found.sizes)} shapes, each with its colour and its middle in {listed}")
         made += near
     sheets.together(f"the shapes of {' '.join(a.names)}", made)
     return 0
