@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -77,22 +77,37 @@ class Part:
     inside: dict[int, str]
     behind: dict[int, str]
     fill: dict[int, dict]
+    but: set[int] | None = None      # it takes the rest: every shape that no other part has whole, but these
 
 
 def part(d: dict) -> Part:
     """A part line as it was written."""
-    if more := set(d) - {"part", "shapes", "in", "pivot", "inside", "behind", "fill"}:
+    if more := set(d) - {"part", "shapes", "but", "in", "pivot", "inside", "behind", "fill"}:
         raise Fail(f"a part line takes no {', '.join(sorted(more))}")
+    rest = d.get("shapes") == "rest"
+    if "but" in d and not rest:
+        raise Fail('"but" goes with "shapes": "rest"')
     try:
         said = {k: {int(n): v for n, v in d.get(k, {}).items()} for k in ("inside", "behind", "fill")}
-        p = Part(str(d["part"]), [int(n) for n in d.get("shapes", [])], d.get("in"), tuple(map(float, d["pivot"])) if "pivot" in d else None, **said)
+        p = Part(str(d["part"]), [] if rest else [int(n) for n in d.get("shapes", [])], d.get("in"), tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
+                 but={int(n) for n in d.get("but", [])} if rest else None)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise Fail(f"not a part line: {type(e).__name__} {e}") from e
     if p.pivot and len(p.pivot) != 2:
         raise Fail(f"part {p.name}: a pivot is [x, y]")
-    if other := {n for k in said.values() for n in k} - set(p.shapes):
+    return p if rest else own_only(p)
+
+
+def own_only(p: Part) -> Part:
+    if other := {*p.inside, *p.behind, *p.fill} - set(p.shapes):
         raise Fail(f"part {p.name}: {', '.join(map(str, sorted(other)))} is none of its shapes")
     return p
+
+
+def shared_out(found: Shapes, parts: list[Part]) -> list[Part]:
+    """The parts, the one that takes the rest with its shapes by number."""
+    whole = {n for p in parts for n in p.shapes if n not in p.inside}
+    return [p if p.but is None else own_only(replace(p, shapes=[n for n in range(1, len(found.sizes) + 1) if n not in whole | p.but])) for p in parts]
 
 
 # ---------- finding them ----------
@@ -559,10 +574,11 @@ def of_all(files: list[Path]) -> list[Shapes]:
 
 # ---------- showing them ----------
 
-def crowded(found: Shapes, side: int = 360, most: int = 4) -> list[tuple[int, int, int, int]]:
-    """The places of the frame (left, top, width, height) where small shapes stand close together, the fullest first."""
+def crowded(found: Shapes, hidden: set[int] = frozenset(), side: int = 360, most: int = 4) -> list[tuple[int, int, int, int]]:
+    """The places of the frame (left, top, width, height) where small shapes stand close together, the fullest first; hidden: shapes
+    that do not count."""
     at = np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, max(b[2] - b[0], b[3] - b[1])) for b in found.boxes])
-    left, out = {i for i in range(len(at)) if at[i, 2] < side * 0.7 and found.sizes[i] < side * side / 40}, []
+    left, out = {i for i in range(len(at)) if i + 1 not in hidden and at[i, 2] < side * 0.7 and found.sizes[i] < side * side / 40}, []
     while len(out) < most:
         best = []
         for i in left:
@@ -577,40 +593,80 @@ def crowded(found: Shapes, side: int = 360, most: int = 4) -> list[tuple[int, in
     return out
 
 
-def numbered(found: Shapes, at: tuple[int, int, int, int], width: int, hidden: set[int] = frozenset()) -> tuple[Image.Image, list[int]]:
+def numbered(found: Shapes, at: tuple[int, int, int, int], width: int, hidden: set[int] = frozenset(), parts: dict[str, np.ndarray] | None = None) -> tuple[Image.Image, list[int]]:
     """A part of the frame (left, top, width, height) with every shape in a colour of its own, unlike those it touches, and its number
-    on it, or beside it where it is too small; and the numbers. hidden: those that another picture shows larger."""
+    on it, or beside it where it is too small; and the numbers. hidden: the shapes that show none. parts: where each part is, by its
+    name; then the colours and the names on it are theirs, their shapes' numbers stand where they fit, and what is in no part is grey."""
     from PIL import ImageDraw
     from lib import sheets
     left, top, w, h = at
-    own, k, font = found.own[top:top + h, left:left + w], width / w, sheets.font(24)
-    one, by, _ = contacts(found.own, np.ones(len(found.sizes), bool))
-    hues = np.zeros(len(found.sizes))
-    for n in range(1, len(hues)):
-        beside, some = hues[by[(one == n) & (by < n)]], np.arange(24) * np.pi / 12 + n
-        hues[n] = some[np.min([1 - np.cos(some - h) for h in beside] or [some * 0], 0).argmax()]
-    hue = np.stack([np.sin(hues + turned) for turned in (0, 2.1, 4.2)], 1) * 85 + 128
-    im = Image.fromarray((0.35 * found.image[top:top + h, left:left + w] + 0.65 * hue[own]).astype(np.uint8)).resize((width, round(h * k)), Image.LANCZOS)
+    cut = slice(top, top + h), slice(left, left + w)
+    own, k, font = found.own[cut], width / w, sheets.font(24)
+    turned = lambda angle: np.stack([np.sin(angle + by) for by in (0, 2.1, 4.2)], -1)
+    if parts is None:
+        one, by, _ = contacts(found.own, np.ones(len(found.sizes), bool))
+        hues = np.zeros(len(found.sizes))
+        for n in range(1, len(hues)):
+            beside, some = hues[by[(one == n) & (by < n)]], np.arange(24) * np.pi / 12 + n
+            hues[n] = some[np.min([1 - np.cos(some - h) for h in beside] or [some * 0], 0).argmax()]
+        seen = 0.35 * found.image[cut] + 0.65 * (turned(hues) * 85 + 128)[own]
+    else:
+        light = 0.7 + 0.45 * (np.arange(len(found.sizes)) * 0.618 % 1)      # each shape of a part a little lighter or darker than the next
+        seen = 70 + 0.3 * found.image[cut].mean(2, keepdims=True) * light[own][..., None]
+        for i, m in enumerate(parts.values()):
+            m = m[cut]
+            seen = np.where(m[..., None], (turned(np.array(i * 2.4)) * 85 + 128) * light[own][..., None], seen)
+    im = Image.fromarray(seen.clip(0, 255).astype(np.uint8)).resize((width, round(h * k)), Image.LANCZOS)
     draw, taken, shown = ImageDraw.Draw(im), [], [int(i) for i in np.unique(own) if int(i) + 1 not in hidden]
-    for i in shown:
-        x0, y0, x1, y1 = found.boxes[i]
-        x0, y0 = max(x0 - left, 0), max(y0 - top, 0)
-        deep = depth(m := own[y0:y1 - top, x0:x1 - left] == i, 1) * m
+    held = np.logical_or.reduce([m[cut] for m in (parts or {}).values()] + [np.zeros((h, w), bool)])
+    under = np.pad(held.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+
+    def label(m: np.ndarray, x0: int, y0: int, name: str, font, ink: str, back: str, beside: bool = True) -> None:
+        deep = depth(m, 1) * m
         y, x = np.unravel_index(deep.argmax(), m.shape)
-        x, y, deep, name = (x + x0 + 0.5) * k, (y + y0 + 0.5) * k, deep.max() * k, str(i + 1)
-        half = draw.textlength(name, font=font) / 2 + 5, 15
+        x, y, deep = (x + x0 + 0.5) * k, (y + y0 + 0.5) * k, deep.max() * k
+        half = draw.textlength(name, font=font) / 2 + 5, font.size * 0.625
         place = lambda px, py: (px - half[0], py - half[1], px + half[0], py + half[1])
         clear = lambda b: b[0] >= 0 and b[1] >= 0 and b[2] <= im.width and b[3] <= im.height and not any(b[0] < o[2] and o[0] < b[2] and b[1] < o[3] and o[1] < b[3] for o in taken)
-        spots = [(x, y)] if deep >= half[0] else []
-        spots += [(x + r * np.cos(a), y + r * np.sin(a)) for r in range(34, 200, 14) for a in np.arange(0, 6.28, 0.52)]
-        spot = next((s for s in spots if clear(place(*s))), spots[0])
+
+        def bare(b) -> bool:      # no part is under it
+            a0, b0, a1, b1 = (int(np.clip(v / k, 0, most)) for v, most in zip(b, (w, h, w, h)))
+            return under[b1, a1] - under[b0, a1] - under[b1, a0] + under[b0, a0] == 0
+        spot = (x, y)
+        if deep < half[0] or not clear(place(x, y)):
+            if not beside:
+                return
+            around = [(x + r * np.cos(a), y + r * np.sin(a)) for r in range(34, 200, 14) for a in np.arange(0, 6.28, 0.52)]
+            free = [s for s in around if clear(place(*s))]
+            spot = next((s for s in free if bare(place(*s))), None) or (free or ([spot] if deep >= half[0] else around))[0]
         if spot != (x, y):
             draw.line([(x, y), spot], fill="#FFFFFF", width=2)
             draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill="#FFFFFF")
         taken.append(place(*spot))
-        draw.rounded_rectangle(taken[-1], 6, fill=sheets.BACK)
-        draw.text(spot, name, fill="#FFFFFF", font=font, anchor="mm")
+        draw.rounded_rectangle(taken[-1], 6, fill=back)
+        draw.text(spot, name, fill=ink, font=font, anchor="mm")
+    for name, m in (parts or {}).items():
+        if m[cut].any():
+            label(m[cut], 0, 0, name, sheets.font(26), "#000000", "#FFFFFF")
+    for i in shown:
+        x0, y0, x1, y1 = found.boxes[i]
+        x0, y0 = max(x0 - left, 0), max(y0 - top, 0)
+        at = own[y0:y1 - top, x0:x1 - left] == i
+        label(at, x0, y0, str(i + 1), font, "#FFFFFF", sheets.BACK, beside=2 * held[y0:y1 - top, x0:x1 - left][at].sum() < at.sum())
     return im, [i + 1 for i in shown]
+
+
+def where(found: Shapes, parts: list[Part]) -> dict[str, np.ndarray]:
+    """Where each part is but the one that takes the rest."""
+    parts = [p for p in parts if p.but is None]
+    to = np.full(len(found.sizes) + 1, -1)
+    for i, p in enumerate(parts):
+        to[[n for n in p.shapes if n not in p.inside]] = i
+    whose = to[found.own + 1]
+    for i, p in enumerate(parts):
+        for n, d in p.inside.items():
+            whose[(found.own == n - 1) & covered(d)[PAST:-PAST, PAST:-PAST]] = i
+    return {p.name: whose == i for i, p in enumerate(parts)}
 
 
 # ---------- what a script makes of them ----------
@@ -667,6 +723,7 @@ def let_go(whose: np.ndarray, colours: np.ndarray, free: np.ndarray) -> np.ndarr
 
 def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, dict]]], list[int]]:
     """Of every part its shapes as the script takes them, each as path data and its fill; and the shapes that no part takes."""
+    parts = shared_out(found, parts)
     pieces = [(p, n) for p in stood(parts) for n in p.shapes]
     for p, n in pieces:
         if not 1 <= n <= len(found.sizes):
