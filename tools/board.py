@@ -5,16 +5,16 @@ that are made over them (stage 03). The choice is always made by looking.
   python3 tools/board.py <video>              # every scene
   python3 tools/board.py <video> S03 S04      # these
 
-The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). It is written once, and gains its motion in AniCraft.
+The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). It is written once, and gains the rest of its motion in
+AniCraft.
 
   {"add": "N01"}
   {"add": "N02.man", "x": 560, "y": 1180, "size": 1300}
   {"add": "N03.bird", "x": [120, 540, 900], "y": [300, 220, 410], "size": [90, 130, 80], "at": 0.4, "each": 0.1}
   {"text": "L01-01", "x": 540, "y": 420, "ink": "#rrggbb", "accent": "#rrggbb"}
-  {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}, "ease": "CubicIn"}
+  {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}}
   {"swap": "N02.man", "to": "N02.man-bent", "at": "L01-02"}
-  {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}, "ease": "BackOut"}
-  {"move": "camera", "at": 2, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
+  {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}}
   {"sound": "<what is heard>", "at": 2.1}
   {"remove": "N03.bird", "at": 3.4}
   {"continue": "S02", "drop": ["N07.cup"]}
@@ -22,20 +22,14 @@ The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
 add     a place, N01, which fills the frame, or a thing of an image, N02.man. x, y: where its middle stands. "size": the px of its longer
         side on the frame, or "scale" (1 = as on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns
-        it to face the other way. "behind": what it goes under; the first added is at the back. "depth": px behind the stage, so that it
-        moves less under the camera, and is drawn behind what has less. "in": what carries it from then on: it moves, turns and grows with
-        that. "as": a name of its own, for one more of the same thing. "filters", "blend": as AniCraft takes them. "svg": the path of
-        another SVG of the video, in place of a thing.
+        it to face the other way. "behind": what it goes under; the first added is at the back. "in": what carries it from then on: it
+        moves, turns and grows with that. "as": a name of its own, for one more of the same thing.
         A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
-        What moves by itself in a thing or a place comes with it, but for what "without" names: ["hat"]; {"add": "N02.man.hat", "at": 2}
-        brings it in later, where it lies.
-continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop"; what a cmd changed there
-        is not carried over.
-move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees) and alpha (0–1); of the camera x, y, zoom (percent: 100 is
-        the whole frame) and rotation. "to" is where it ends, "by" how far it goes from where it is (scale, zoom and alpha times so much).
-        "from" is where it starts, and where an element added in this scene stands until its first move. What ends at scale 0 or alpha 0
-        has left the stage. "ease": a preset name or any easing AniCraft takes; without it the move is linear. The numbers of what is in
-        another are said as that one was placed, wherever it has gone since.
+continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop".
+move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees) and alpha (0–1). "to" is where it ends, "by" how far it goes
+        from where it is (scale and alpha times so much). "from" is where it starts, and where an element added in this scene stands until
+        its first move. What ends at scale 0 or alpha 0 has left the stage. The numbers of what is in another are said as that one was
+        placed, wherever it has gone since.
 swap    it shows another thing from then on, in its place, at its scale and as it is turned, or at "x", "y", "size"; it keeps its name.
 remove  it leaves the stage, with what is in it.
 "each"  of an add, a move, a swap or a remove of several: how many seconds each comes after the one before it. A list in a move gives each
@@ -44,10 +38,6 @@ text    the line's card, typed from the start of the line in the voice, on top o
         the scene's end, or a later line that takes its place). x, y: the middle of its card. "ink", "accent": its colour and its keyword's;
         they stay for the lines after it. "type": "letter" types it by letters, not words; "align": "right".
 sound   what is heard then, for stage 06.
-cmd     {"cmd": "layer.set_opacity", "params": {"layer": "@N02.man", "opacity": 60}}: any AniCraft command (python3 tools/commands.py anicraft
-        <word>), its frames from 0; the pictures of this tool do not show it. "@name" is the layer of an element, a text or the camera,
-        "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first move or swap
-        run when everything is placed and nothing has moved yet, the others last.
 
 It draws scenes/S03/board.png: how the scene starts, what has changed once each change has settled, and how it ends, over what its card
 says; and of several scenes, three to a page, scenes/board.png, board-p2.png …

@@ -9,9 +9,10 @@
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
   python3 tools/stage.py next  <video> 05       # the same after a change that touched nothing before stage 05
 
-An opening holds, every time, all that a stage goes on from: what WORKFLOW.md says of every stage, its card and what READS names for
-it, learned.md in a Craft stage, of the text, the script, the scenes and the voice what this stage uses, and what the stage has made so
-far. It is kept as open.md in the video's folder. What has nothing to say is not in it: tools that answer, a table with no row.
+An opening holds, every time, all that the work goes on from: what WORKFLOW.md says of every stage, the stage's card, what READS names
+for the job that its files show to be in hand, learned.md in a Craft stage, and what the stage has made so far. After notes on a stage it
+holds every job's. The command that ends a job prints what the next one needs and has not been printed since the opening. All of it is
+kept as open.md in the video's folder. What has nothing to say is not in it: tools that answer, a table with no row.
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
   any      a stage that is not the one in hand: a change to an earlier one starts with open <video> and its number
@@ -39,14 +40,17 @@ CRAFT = {"03": "VectorCraft", "04": "AniCraft", "05": "AniCraft", "06": "FilmCra
 TEMPLATE = paths.REPO / "stages" / "01-script" / "state-template.md"
 END = "— آخر الفتح —"
 AMMAN = timezone(timedelta(hours=3))
-# what each stage reads: a skill without its description, a rule in these sections alone, a tool as its --help
-READS = {"01": (("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", "")),
-         "02": (("skills/scene-design/SKILL.md", ""), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), ("rules/ARABIC-TEXT.md", "§3"),
-                ("tools/board.py", "")),
-         "03": (("skills/vectorcraft-drawing/SKILL.md", ""), ("tools/vectors.py", "")),
-         "04": (("skills/anicraft-animation/SKILL.md", ""), ("tools/board.py", ""), ("tools/scene.py", ""), ("rules/DESIGN.md", "§4")),
-         "05": (("skills/anicraft-animation/SKILL.md", ""), ("tools/board.py", ""), ("tools/scene.py", ""), ("rules/DESIGN.md", "§4")),
-         "06": (("skills/filmcraft-assembly/SKILL.md", ""), ("tools/reel.py", ""))}
+# what each job of a stage reads, in the order of its jobs: a skill without its description, a rule in these sections alone, a tool as its
+# --help, and START, what of the video the stage starts from
+START = "ما تبدأ منه المرحلة"
+MOTION = (("skills/anicraft-animation/SKILL.md", ""), ("rules/DESIGN.md", "§4"), ("tools/board.py", ""), ("tools/scene.py", ""), (START, ""))
+READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", ""), (START, "")),),
+         "02": ((("skills/scene-design/SKILL.md", "§1"), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), (START, "")),
+                (("skills/scene-design/SKILL.md", "§2 §3"),),
+                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""))),
+         "03": ((("skills/vectorcraft-drawing/SKILL.md", "§1"), ("tools/vectors.py", ""), (START, "")),
+                (("skills/vectorcraft-drawing/SKILL.md", "§1 §2"), ("tools/vectors.py", ""), (START, ""))),
+         "04": (MOTION,), "05": (MOTION,), "06": ((("skills/filmcraft-assembly/SKILL.md", ""), ("tools/reel.py", ""), (START, "")),)}
 # what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
 MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "images/*", "scenes/S*/scene.jsonl"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md",), "05": ("scenes/rounds.md",), "06": ("edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
@@ -161,13 +165,13 @@ def title(stage: str) -> str:
     return card(stage).read_text(encoding="utf-8").splitlines()[0].partition(":")[2].strip()
 
 
-def document(name: str, sections: str = "") -> str:
-    """A file of the repository as an opening prints it."""
+def document(name: str, sections: str = "", first: bool = True) -> str:
+    """A file of the repository as an opening prints it. first: with what stands ahead of its sections."""
     text = (paths.REPO / name).read_text(encoding="utf-8")
     if name.endswith(".py"):
         return re.search(r'"""(.*?)"""', text, flags=re.S).group(1).strip()
     head, *parts = re.split(r"^(?=## )", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), flags=re.M)
-    return (head + "".join(p for p in parts if not sections or p[3] in sections)).strip()
+    return ((head if first else "") + "".join(p for p in parts if not sections or p[3] in sections)).strip()
 
 
 def refused(video: Path, stage: str) -> str:
@@ -197,6 +201,7 @@ def the_text(video: Path) -> str:
 
 def the_voice(video: Path) -> str:
     """The script's plan, and its lines as they are written, on the voice's times."""
+    import script_check
     import voice_check
     script = paths.newest(video / "script", "script")
     plan, report, own = re.search(r"^## 2\..*?(?=^## )", script.read_text(encoding="utf-8"), flags=re.M | re.S), video / "voice" / "voice-check.txt", ("timings.json", "voice-check.txt")
@@ -205,6 +210,8 @@ def the_voice(video: Path) -> str:
         said = report.read_text(encoding="utf-8")
     else:
         said = heard(voice_check.check, video, argparse.Namespace(audio=None, timings=None))[1]
+        if [*video.glob("script/scenes-v*.md")]:
+            heard(script_check.check, video, True)      # the scenes' times stand on the voice's
     return f"{plan.group().strip() if plan else ''}\n\n{said}"
 
 
@@ -273,18 +280,66 @@ def to_assemble(video: Path) -> str:
 STARTS = {"01": the_text, "02": the_voice, "03": to_draw, "04": to_model, "05": to_animate, "06": to_assemble}
 
 
+def in_hand(video: Path, stage: str) -> int:
+    """Which of its jobs a stage is at, as its files show it."""
+    from lib import guides
+    if stage == "02":
+        import script_check
+        if names := guides.pictures(video):      # what the scenes are made of, until all of it is there to compose them
+            return 2 if all(guides.find(video, name) for name in names) else 1
+        return int(heard(script_check.check, video, True)[0])      # the ideas of the scenes, until each is whole
+    if stage == "03":
+        return int(any(video.glob("vectors/N*/look.png")))      # from the shapes of an image to its drawing, then what is mended in it
+    return 0
+
+
+def titled(name: str, sections: str = "") -> str:
+    return f"{name} --help" if name.endswith(".py") else f"{name} {sections}".strip()
+
+
+def told(video: Path, stage: str, reads, printed=()) -> list[tuple[str, str]]:
+    """What a job reads, each under its title, but for what stands under one of these titles already."""
+    out, had = [], {}
+    for title_ in printed:
+        name, _, sections = title_.partition(" ")
+        had.setdefault(name, set()).update(re.findall(r"§\d", sections) or [""])
+    for name, sections in reads:
+        if name == START:
+            if START not in printed:
+                out.append((START, heard(lambda: print(STARTS[stage](video)))[1]))
+        elif "" not in had.get(name, ()) and not (name.endswith("-template.md") and [*video.glob(MADE[stage][0])]):      # once written, the file itself is shown
+            if left := [x for x in sections.split() or [""] if x not in had.get(name, ())]:
+                out.append((titled(name, " ".join(left)), document(name, " ".join(left), name not in had)))
+    return out
+
+
+def goes_on(video: Path) -> None:
+    """What a command that ended a job of the stage in hand prints: what the next job reads and was not printed since the opening."""
+    if not (video / "00-state.md").is_file() or not (video / "open.md").is_file():
+        return
+    stage, kept = State(video).stage, video / "open.md"
+    before = kept.read_text(encoding="utf-8")
+    if stage == "02":
+        print(f"the video's one file, as it stands: {packed(video)}")      # its images may be made elsewhere, and the work wait for them
+    if new := told(video, stage, READS[stage][in_hand(video, stage)], re.findall(r"^═══ (.*)$", before, flags=re.M)):
+        text = "\n\n".join([*(f"═══ {what}\n\n{x}" for what, x in new), END]) + "\n"
+        kept.write_text(f"{before}\n{text}", encoding="utf-8")
+        print(f"\nthe next step goes on from this, to «{END}»; it is in {kept} too\n\n{text}", end="")
+
+
 def opening(video: Path, state: State) -> int:
-    """Prints all that the stage in hand goes on from, and keeps it in open.md."""
+    """Prints all that the job in hand goes on from, and keeps it in open.md. Notes may touch any job, so they bring them all."""
     import tools_check
     now_at = state.stage
     ok, tools = heard(tools_check.check, now_at)
-    given = [("WORKFLOW.md", "§3 §4 §7" if now_at in CRAFT else "§3 §4"), (str(card(now_at).relative_to(paths.REPO)), ""), *READS[now_at]]
-    parts = [(f"{p} --help" if p.endswith(".py") else f"{p} {said}".strip(), document(p, said)) for p, said in given]
+    jobs = READS[now_at]
+    parts = [(titled(p, s), document(p, s)) for p, s in (("WORKFLOW.md", "§3 §4 §7" if now_at in CRAFT else "§3 §4"), (str(card(now_at).relative_to(paths.REPO)), ""))]
+    for reads in [jobs[in_hand(video, now_at)]] if state["stage_status"] == "in_progress" else jobs:
+        parts += told(video, now_at, reads, [what for what, _ in parts])
     if now_at in CRAFT and (rows := refused(video, now_at)):
         parts.append(("learned.md", rows))
     if not ok:
         parts.append(("tools", tools))
-    parts.append(("ما تبدأ منه المرحلة", heard(lambda: print(STARTS[now_at](video)))[1]))
     for pattern in MADE[now_at]:
         if files := sorted((f for f in video.glob(pattern) if f.is_file()), key=lambda f: (paths.version(f), str(f))):
             written = files[-1].suffix in (".md", ".jsonl") and "S*" not in pattern

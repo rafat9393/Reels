@@ -1,6 +1,7 @@
 """The reel's Arabic text, shaped here alone, in Pillow with libraqm: a transparent card for each line, and its typing steps."""
 from __future__ import annotations
 
+import fcntl
 import functools
 import hashlib
 import json
@@ -207,6 +208,13 @@ def kept(folder: Path, line: Line, ink: str, accent: str | None, align: str = "c
     """A line's card as the scenes take it, drawn once and kept until its words or its look are others."""
     if line.token not in TOKENS:
         raise Fail(f"unknown size {line.token!r}")
+    folder.mkdir(exist_ok=True)
+    with (folder / f"{line.id}.lock").open("w") as one:      # scenes are drawn side by side, and one that continues another draws its lines too
+        fcntl.flock(one, fcntl.LOCK_EX)
+        return drawn_once(folder, line, ink, accent, align, unit)
+
+
+def drawn_once(folder: Path, line: Line, ink: str, accent: str | None, align: str, unit: str) -> dict:
     here, look = folder / line.id, {"text": line.text, "token": line.token, "ink": ink, "accent": accent, "align": align, "type": unit}
     book = here / "card.json"
     if book.is_file() and (said := json.loads(book.read_text(encoding="utf-8")))["look"] == look:

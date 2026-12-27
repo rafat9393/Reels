@@ -4,10 +4,11 @@
   python3 tools/vectors.py draw <video>                # every one whose script or image is newer than its drawing
   python3 tools/vectors.py draw <video> N03 N07        # these, whatever their age
 
-The script is vectors/N01/edit/N01.jsonl, a step a line (# starts a comment): {"command": ..., "params": {...}}. "as": "shape" names
-what a step makes ("as": ["a", "b"] for several), and "@shape" is its id in any later step. What stops one drawing does not stop the
-others. Beside the steps it takes:
-  {"part": "man.arm", "shapes": [6, 9]}   one for each part, from back to front: §1 of the skill
+Each is built from an empty sheet of the frame's size by its script, vectors/N01/edit/N01.jsonl, one JSON object a line (# starts a
+comment). What stops one drawing does not stop the others. Its lines:
+  {"part": "man.arm", "shapes": [6, 9]}   one for each thing and part, from back to front: §1 of the skill
+  {"command": ..., "params": {...}}       a step in VectorCraft. "as": "shape" names what it makes ("as": ["a", "b"] for several), and
+                                          "@shape" is its id in any later step
   {"shared-pivot": "one,two"}     parts that truly turn about one joint
   {"outside-pivot": "three"}      parts that turn about a point off themselves
 
@@ -58,6 +59,9 @@ class Script:
                     read.append((n, dict(json.loads(raw))))
                 except (ValueError, TypeError) as e:
                     bad.append(f"line {n}: not a line of JSON: {e}")
+        if not any(d.get("command") == "file.new" for _, d in read):      # the sheet, and no black line round every shape
+            from lib.frame import H, W
+            read[:0] = [(0, {"command": "file.new", "params": {"width": W, "height": H}}), (0, {"command": "paint.setStroke", "params": {"none": True, "defaultsOnly": True}})]
         for n, d in self.traced(read, bad):
             try:
                 kind = next((k for k in SAID if k in d), None)
@@ -78,7 +82,7 @@ class Script:
                 names[name] = f"${len(self.steps)}." + (f"ids.{i}" if where.startswith("ids") else where)
             self.steps.append(step)
             self.lines.append(n)
-        if not self.steps and not bad:
+        if not any(self.lines) and not bad:
             bad.append("it has no steps")
         if bad:
             raise paths.Fail(f"{len(bad)} lines to correct in {file}; VectorCraft was not started\n" + "\n".join(bad))
@@ -246,6 +250,7 @@ def board(video: Path, a) -> int:
 
 
 def run() -> int:
+    import stage
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("draw")
@@ -253,7 +258,9 @@ def run() -> int:
     p.add_argument("names", nargs="*", metavar="drawing")
     a = ap.parse_args()
     video = paths.video(a.video)
-    return record.timed(video, " ".join(["vectors.py", a.cmd, *a.names]), draw, video, a)
+    code = record.timed(video, " ".join(["vectors.py", a.cmd, *a.names]), draw, video, a)
+    stage.goes_on(video)
+    return code
 
 
 if __name__ == "__main__":

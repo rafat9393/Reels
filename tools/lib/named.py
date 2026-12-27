@@ -35,7 +35,6 @@ SOFT = 20          # px on each side over which a cut is smoothed, or a third of
 SAME = 0.7         # of what two things cover together: when they share more, they are one
 NUMBER = r"[-_](\d+)$"      # of a name that several have
 SMOOTH = 8         # px: how far the curves of a cut may pass from it
-BEGIN = ({"command": "file.new", "params": {"width": W, "height": H}}, {"command": "paint.setStroke", "params": {"none": True, "defaultsOnly": True}})
 
 
 @dataclass
@@ -218,5 +217,5 @@ def begin(video: Path, images: dict[str, Path], found: dict[str, shapes.Shapes],
         out[n] = [d for thing, inner in pictures[n].things.items() for d in ({"part": thing or "bg", "shapes": "rest"}, *(gather(found[n], things, inner, thing) if things and inner else ()))]
         if not (script := video / "vectors" / n / "edit" / f"{n}.jsonl").is_file():
             script.parent.mkdir(parents=True, exist_ok=True)
-            script.write_text("".join(map(line, (*BEGIN, *out[n]))), encoding="utf-8")
+            script.write_text("".join(map(line, out[n])), encoding="utf-8")
     return out

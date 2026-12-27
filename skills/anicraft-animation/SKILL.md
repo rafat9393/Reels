@@ -5,7 +5,7 @@ description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, eac
 
 # تحريك المشاهد في AniCraft
 
-الفتح يطبع لكل مشهد لم يُبنَ بطاقته، وهي خطته، وسكربته الذي رُكّب به، وصيغة أسطره. تُضاف إليه الحركة كلها، ويُعدَّل فيه كل ما تحتاجه، ثم `python3 tools/scene.py build <video> S03 S04`.
+سكربت كل مشهد كما رُكّب في المرحلة 02 تُضاف إليه الحركة كلها من بطاقته، ويُعدَّل فيه كل ما تحتاجه، ثم `python3 tools/scene.py build <video> S03 S04`.
 
 - فجوة عند مفصل تُصلح في سكربت الرسم، لا هنا ولا بحركة أصغر. و`alpha` على جزء لا يشمل ما يتبعه.
 - المؤثر والمزج في `add`: `"filters": [{"type": "glow", "blur_x": 10, "blur_y": 10, "strength": 1, "quality": 3, "inner": false, "knockout": false, "color": {"r": 1, "g": 1, "b": 1, "a": 1}}]`،

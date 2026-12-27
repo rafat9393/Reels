@@ -1,4 +1,4 @@
-"""A scene as its script says it, worked out whole before AniCraft starts (tools/board.py --help gives the script's lines)."""
+"""A scene as its script says it, worked out whole before AniCraft starts (tools/board.py --help and tools/scene.py --help give the script's lines)."""
 from __future__ import annotations
 
 import functools

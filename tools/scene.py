@@ -6,7 +6,23 @@
   python3 tools/scene.py export <video> S03 [S04 ...]             # full-size frames, and a preview with the voice
   python3 tools/scene.py export <video> --version 1               # the whole reel: renders/preview-v1.mp4
 
-The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it and with what it takes to move (tools/board.py --help).
+The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (tools/board.py --help) and with what moves it:
+
+  {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}, "ease": "BackOut"}
+  {"move": "camera", "at": 2, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
+  {"move": "N02.man.arm", "at": 2.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
+  {"cmd": "layer.set_opacity", "params": {"layer": "@N02.man", "opacity": 60}}
+
+move    also of what moves by itself in a thing or a place, by its name and about its pivot; and of the camera: x, y, zoom (percent: 100 is
+        the whole frame) and rotation. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
+add     also "depth": px behind the stage, so that it moves less under the camera, and is drawn behind what has less; "filters", "blend": as
+        AniCraft takes them; "svg": the path of another SVG of the video, in place of a thing; "without": ["hat"], what moves by itself in
+        it and does not come with it: {"add": "N02.man.hat", "at": 2} brings it in later, where it lies.
+cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its frames from 0. "@name" is the layer of an element, a text or
+        the camera, "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first
+        move or swap run when everything is placed and nothing has moved yet, the others last. What it changes is not carried over to a
+        scene that continues this one.
+
 With the scenes named, one that was built before and continues one of them is built again when its end has changed.
 
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change

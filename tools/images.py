@@ -13,7 +13,7 @@ as the drawing is made over it (stage 03). The choice is always made by looking.
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/: look-1 … look-4, and N01, N02 … as «الصور» lists them.
 A place is seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image that is missing, one of things whose
-ground is not one flat colour, and one on which fewer stand apart than its rows name.
+ground is not one flat colour, one on which fewer stand apart than its rows name, and images with no «الهوية» at the head of the scenes' file.
 """
 from __future__ import annotations
 
@@ -62,12 +62,14 @@ def seen(video: Path, name: str):
 
 def sheet(video: Path, a) -> int:
     from lib import guides, sheets
-    from lib.script import scenes_of
+    from lib.script import field, filled, scenes_of
     scenes, tiles = scenes_of(video), []
     fails = looks(video, paths.version(scenes.path))
     if not [*(video / "images").glob("N*")]:      # the looks come first
         print("\n".join(f"FAIL {f}" for f in fails))
         return 1 if fails else 0
+    if not filled(field(scenes.head, "الهوية")):
+        fails.append(f"{scenes.path.name}: «الهوية» is empty at the head of the file: every image is described with it")
     for name in scenes.images:
         try:
             tiles.append(sheets.Tile(sheets.framed(seen(video, name), 3, safe=False), name))
@@ -175,6 +177,7 @@ def shapes(video: Path, a, opening: bool = False) -> int:
 
 
 def run() -> int:
+    import stage
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn in (("sheet", sheet), ("shapes", shapes), ("grid", grid)):
@@ -186,7 +189,10 @@ def run() -> int:
             p.add_argument("--at", action="append", help="a part of it, in the frame's pixels: left,top,width,height; as many as asked")
     a = ap.parse_args()
     video = paths.video(a.video)
-    return record.timed(video, " ".join(["images.py", a.cmd, *a.names]), a.fn, video, a)
+    code = record.timed(video, " ".join(["images.py", a.cmd, *a.names]), a.fn, video, a)
+    if a.cmd == "sheet" and not code:
+        stage.goes_on(video)
+    return code
 
 
 if __name__ == "__main__":
