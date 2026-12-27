@@ -48,7 +48,8 @@ cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its fr
         before the first move or swap run when everything is placed and nothing has moved yet, the others last.
 
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
-its card says; then its other moments. And in renders/ every moment at full size, those that are not as before named apart.
+its card says; then its other moments. And in renders/, at full size: every moment of the model scene; of any other scene its start,
+its change (the moment least like the other two, the text aside) and its end. Those that are not as before are named apart.
 It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
 """
 from __future__ import annotations
@@ -97,22 +98,42 @@ def contrast(plan, ani, folder: Path) -> list[str]:
     return fails
 
 
+def table_of(video: Path):
+    from lib.script import Scenes, Script
+    return Scenes(paths.newest(video / "script", "scenes"), Script(paths.newest(video / "script", "script")).order)
+
+
+def change(plan, small: list[Path]) -> list[int]:
+    """The moment between a scene's start and its end that shows what neither of them does: the one least like both, the text aside."""
+    from PIL import Image, ImageChops, ImageDraw, ImageStat
+
+    def seen(f: int) -> Image.Image:
+        with Image.open(small[f]) as file:
+            im = file.convert("RGB")
+        for t in plan.texts:
+            w, h = t["card"]["size"]
+            ImageDraw.Draw(im).rectangle([SMALL * v for v in (t["x"] - w / 2, t["y"] - h / 2, t["x"] + w / 2, t["y"] + h / 2)], fill="black")
+        return im
+    first, *between, last = plan.moments()
+    ends = [seen(first), seen(last)]
+    return [max(between, key=lambda f: min(sum(ImageStat.Stat(ImageChops.difference(seen(f), end)).mean) for end in ends))] if between else []
+
+
 def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
     """How the scene before ended, how this one starts and how it ends, over the change its card says; then its other moments, near
     the size a phone shows them."""
     from PIL import Image
     from lib import guides, sheets
     from lib.frame import FPS, H, W
-    from lib.script import Scenes, Script, field
+    from lib.script import field
 
     def tile(label: str, file: Path, size: tuple[int, int]) -> sheets.Tile:
         with Image.open(file) as im:
             return sheets.Tile(im.convert("RGB").resize(size, Image.LANCZOS), label)
-    table = Scenes(paths.newest(sc.video / "script", "scenes"), Script(paths.newest(sc.video / "script", "script")).order)
     large, ended = [(f"{sc.sid} starts", first), (f"{sc.sid} ends", sc.dir / "qa" / "last.png")], sc.before and sc.before.dir / "qa" / "last.png"
     if ended and ended.is_file():
         large.insert(0, (f"{sc.before.sid} ended", ended))
-    rows = [sheets.under(sheets.grid([tile(*x, (W // 2, H // 2)) for x in large], cols=3), [field(table.card(sc.sid), "التحول") or ""], 28)]
+    rows = [sheets.under(sheets.grid([tile(*x, (W // 2, H // 2)) for x in large], cols=3), [field(table_of(sc.video).card(sc.sid), "التحول") or ""], 28)]
     if others := [tile(f"{f / FPS:.2f} s", small[f], (W // 4, H // 4)) for f in moments[1:-1]]:
         rows.append(sheets.grid(others, cols=6))
     sheets.saved(guides.column(rows), sc.dir / "qa" / "look.png")
@@ -144,10 +165,12 @@ def build_one(sc, plan, looks: list[int]) -> tuple[bool, bool]:
             return False, False
         ani.run("file.save", path=str(sc.document), confirm=True)
         answers = [ani.run("file.export_png_sequence", dir=str(tmp / "small"), scale=SMALL, confirm=True)]
-        full = {f: tmp / f"f{f:03d}.png" for f in sorted({*plan.moments(), *looks})}
+        frames, model = frames_in(tmp / "small"), table_of(sc.video).model == sc.sid
+        moments = plan.moments() if model else [0, *(change(plan, frames) if len(frames) == sc.frames else []), sc.frames - 1]
+        full = {f: tmp / f"f{f:03d}.png" for f in sorted({*moments, *looks})}
         answers += [ani.run("file.export_png", path=str(p), frame=f, confirm=True) for f, p in full.items()]
         fails = contrast(plan, ani, tmp / "text")
-    frames, new = frames_in(tmp / "small"), fresh(full, renders)
+    new = fresh(full, renders)
     if any(a.get("left_out") for a in answers):
         fails.append("left_out: AniCraft drew a frame in part, past its work limit: unpack nested symbols, or repeat less")
     if built := len(frames) == sc.frames:
@@ -162,9 +185,9 @@ def build_one(sc, plan, looks: list[int]) -> tuple[bool, bool]:
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     sheets.together(sc.sid, [qa / "look.png", *(full[f] for f in looks)])
-    moments = [full[f] for f in plan.moments()]
-    print(f"at full size, in <video>/{renders.relative_to(sc.video)}: " + " ".join(f.name for f in moments) + ("" if new.issuperset(moments) else
-          f"; not as before: {' '.join(f.name for f in moments if f in new) or 'none'}"))
+    named = [full[f] for f in moments]
+    print(f"at full size, {'every moment' if model else 'its start, its change and its end'}, in <video>/{renders.relative_to(sc.video)}: " + " ".join(f.name for f in named) + (
+        "" if new.issuperset(named) else f"; not as before: {' '.join(f.name for f in named if f in new) or 'none'}"))
     record.passed(sc.video, "AniCraft", sc.sid, [(s["cmd"], s["params"]) for s in ani.steps if "error" not in s])
     return built, not fails
 
