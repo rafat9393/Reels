@@ -48,8 +48,9 @@ cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its fr
         before the first move or swap run when everything is placed and nothing has moved yet, the others last.
 
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
-its card says; then its other moments. And in renders/, at full size: every moment of the model scene; of any other scene its start,
-its change (the moment least like the other two, the text aside) and its end. Those that are not as before are named apart.
+its card says; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene;
+of any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before
+are named apart.
 It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
 """
 from __future__ import annotations
@@ -119,6 +120,16 @@ def change(plan, small: list[Path]) -> list[int]:
     return [max(between, key=lambda f: min(sum(ImageStat.Stat(ImageChops.difference(seen(f), end)).mean) for end in ends))] if between else []
 
 
+def each_second(moments: list[int]) -> list[int]:
+    """A scene's moments, and others between two that are more than a second apart: where nothing moves, the same picture comes again."""
+    from lib.frame import FPS
+    out = moments[:1]
+    for a, b in zip(moments, moments[1:]):
+        parts = -(-(b - a) // FPS)
+        out += [a + (b - a) * i // parts for i in range(1, parts)] + [b]
+    return out
+
+
 def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
     """How the scene before ended, how this one starts and how it ends, over the change its card says; then its other moments, near
     the size a phone shows them."""
@@ -134,7 +145,7 @@ def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
     if ended and ended.is_file():
         large.insert(0, (f"{sc.before.sid} ended", ended))
     rows = [sheets.under(sheets.grid([tile(*x, (W // 2, H // 2)) for x in large], cols=3), [field(table_of(sc.video).card(sc.sid), "التحول") or ""], 28)]
-    if others := [tile(f"{f / FPS:.2f} s", small[f], (W // 4, H // 4)) for f in moments[1:-1]]:
+    if others := [tile(f"{f / FPS:.2f} s", small[f], (W // 4, H // 4)) for f in each_second(moments)[1:-1]]:
         rows.append(sheets.grid(others, cols=6))
     sheets.saved(guides.column(rows), sc.dir / "qa" / "look.png")
 
@@ -219,7 +230,7 @@ def moments_asked(sc, text: str | None) -> list[int]:
 
 
 ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
-         "ثم لحظاته: هل يُرى كل معنى لحظة نطقه، والإطار ممتلئ؟")
+         "ثم لحظاته، بلا الكاميرا ولا النص: هل يتغير ما يُرى من كل لحظة إلى التي بعدها، وكل معنى لحظة نطقه، والإطار ممتلئ؟")
 
 
 def build(video: Path, a) -> int:

@@ -7,7 +7,7 @@ description: Animate the reel's scenes in AniCraft at 1080×1920 and 30 fps, eac
 
 الفتح يطبع لكل مشهد لم يُبنَ بطاقته، وهي خطته، وما يُبنى منه، وسكربته وقد بدأ منها. تُضاف الحركة والخروج كلها تحت ما بدأ به، ثم `python3 tools/scene.py build <video> S03 S04`.
 
-- فجوة عند مفصل تُصلح في سكربت الرسم، لا هنا. و`alpha` على جزء لا يشمل ما يتبعه.
+- فجوة عند مفصل تُصلح في سكربت الرسم، لا هنا ولا بحركة أصغر. و`alpha` على جزء لا يشمل ما يتبعه.
 - المؤثر والمزج في `add`: `"filters": [{"type": "glow", "blur_x": 10, "blur_y": 10, "strength": 1, "quality": 3, "inner": false, "knockout": false, "color": {"r": 1, "g": 1, "b": 1, "a": 1}}]`،
   أو `{"type": "adjust_color", "brightness": 0, "contrast": 0, "saturation": 0, "hue": 0}`. وما يتغير منهما في وسط المشهد أسطر `cmd`: `symbol.set_kind {"symbol": "@N03.outer#symbol", "kind": "movie_clip"}`، ثم عند كل وقت
   `timeline.goto {"frame": 0}`، و`layer.select {"layer": "@N03.outer", "select": true}`، و`element.set_filters {"filters": […]}`.
