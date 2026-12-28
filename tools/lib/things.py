@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-from lib import guides, shapes, svg
+from lib import guides, shapes
 from lib.frame import H, W
 from lib.paths import Fail
 
@@ -24,7 +24,7 @@ REACH = 40                   # px: what lies farther than this from every thing,
 class Piece:
     """A place, a thing or a part, as a picture of its own. Where it lies is said in the pixels of its image."""
     of: str                  # N02
-    part: str                # man, or man.head; "" for a place, and for an SVG that is no drawing of the reel
+    part: str                # man, or man.head; "" for a place
     file: Path
     centre: tuple            # the middle of what it shows, which stands at its x, y on the stage
     size: tuple
@@ -66,12 +66,6 @@ def held(video: Path, name: str) -> Held:
     if not image:
         raise Fail(f"{name} has no image in {video / 'images'}")
     return cut(video, name)
-
-
-def other(file: Path) -> Piece:
-    """An SVG that is no drawing of the reel, on its whole artboard."""
-    x, y, w, h = svg.box(file)
-    return Piece(str(file), "", file, (x + w / 2, y + h / 2), (w, h), (x + w / 2, y + h / 2))
 
 
 # ---------- cutting an image ----------

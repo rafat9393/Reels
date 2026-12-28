@@ -10,15 +10,15 @@ A scene starts where its first line starts in the voice (the first at 0) and end
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
 overlap.
 
-FAIL (exit 1). R1–R12 are the limits of skills/script-writing/SKILL.md:
+FAIL (exit 1). R1–R10 are the limits of skills/script-writing/SKILL.md, §1 and §2 those of rules/ARABIC-TEXT.md:
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out) (R1)
   number      a number that is not in the summary (R3). What the summary writes in Arabic words («خمسة وعشرون»، «سبع ساعات
               ونصف»، «عشرة أجزاء من مئة») counts as its digits
   keyword     more than one {keyword} in a line, one unclosed or cut by //, or one beside Latin letters or digits with no // between
-              them, which cannot be coloured (R4)
-  total       the whole script outside 180–210 words (R9)
-  length      a line over 12 words (R12)
-  width       a line, or what // makes of it, wider in its size than the safe area (R4)
+              them, which cannot be coloured (§2)
+  total       the whole script outside 180–210 words (R7)
+  length      a line over 12 words (R10)
+  width       a line, or what // makes of it, wider in its size than the safe area (§1)
   ids         a malformed or repeated line id, an unknown size token or line type
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
@@ -41,8 +41,8 @@ from lib.numerals import amounts, digits, spoken_numbers
 from lib.script import LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
-WORDS = (180, 210)         # R9: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
-LINE_WORDS = 12            # R12: about 4 s of fast speech
+WORDS = (180, 210)         # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
+LINE_WORDS = 12            # R10: about 4 s of fast speech
 TYPES = ("نص", "اقتباس")
 ASKED = ("الأفكار متتالية كما سيراها المشاهد: هل نرى في كل منها ما يدور عنه الكلام، هو نفسه لا رمزًا له، فيُفهم من نظرة، ويبقى يحدث له ما يُرى ما دام الكلام؟ وهل يختلف كل مشهد عن جاره؟ "
          "وهل يُرسم كل منها نظيفًا؟")

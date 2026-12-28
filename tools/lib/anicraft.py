@@ -111,8 +111,6 @@ class Builder:
     def build(self) -> None:
         p, a = self.p, self.a
         a.run("file.new", width=W, height=H, fps=FPS)
-        if p.background:
-            self.guard(0, None, lambda: a.run("doc.set_stage", background=p.background))
         a.run("timeline.insert_frame", frame=self.s.frames - 1)      # every layer made after this one is as long as the scene
         els = list(p.elements.values())
         for e in els:
@@ -170,12 +168,9 @@ class Builder:
         if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
             a.run("element.set_transform", **at)
         self.pivot(e, e.rest, e.first_piece)
-        if "filters" in e.extra or "blend" in e.extra:
-            a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes neither
-            if "filters" in e.extra:
-                a.run("element.set_filters", filters=e.extra["filters"])
-            if "blend" in e.extra:
-                a.run("element.set_blend", mode=e.extra["blend"])
+        if "filters" in e.extra:
+            a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
+            a.run("element.set_filters", filters=e.extra["filters"])
         if "depth" in e.extra:
             a.run("layer.set_depth", layer=e.layer, depth=e.extra["depth"])
 

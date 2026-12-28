@@ -9,7 +9,7 @@
 # Needs: Linux x86_64 or aarch64, the network, curl, Python 3.12 or newer, ffmpeg.
 # From: VectorCraft, AniCraft and FilmCraft, the GitHub releases of storytold/<app>, checked against each release's SHA256SUMS.txt; Cairo
 # and Readex Pro, google/fonts at the pinned commit, checked against pins.env; Pillow, cairosvg and numpy, PyPI, in a venv.
-# Each line says ok or FAILED. Exit 1 when something is missing.
+# Each line says ok or FAIL. Exit 1 when something is missing.
 set -u -o pipefail      # no -e: every part is tried and reported
 unset PYTHONPATH      # pip would take a package it finds there for installed, and leave it out of the venv
 
@@ -31,27 +31,27 @@ craft() {  # app version
   if [ ! -x "$dest/bin/$app-cli" ]; then
     dl="$(mktemp -d "$T/.$app.XXXXXX")"
     for f in SHA256SUMS.txt "$file"; do
-      fetch "https://github.com/storytold/$app/releases/download/v$ver/$f" "$dl/$f" || { echo "FAILED  $app $ver: no $f in its release"; rm -rf "$dl"; return; }
+      fetch "https://github.com/storytold/$app/releases/download/v$ver/$f" "$dl/$f" || { echo "FAIL $app $ver: no $f in its release"; rm -rf "$dl"; return; }
     done
     if ! (cd "$dl" && grep " \*\?$file\$" SHA256SUMS.txt | sha256sum -c --status -); then
-      echo "FAILED  $app $ver: $file does not match its SHA256SUMS.txt"; rm -rf "$dl"; return
+      echo "FAIL $app $ver: $file does not match its SHA256SUMS.txt"; rm -rf "$dl"; return
     fi
     mkdir -p "$dl/new" "$T/$app" && tar -xzf "$dl/$file" -C "$dl/new" --strip-components=1 && [ -x "$dl/new/bin/$app-cli" ] && rm -rf "$dest" && mv "$dl/new" "$dest" \
-      || { echo "FAILED  $app $ver: $file did not unpack to bin/$app-cli"; rm -rf "$dl"; return; }
+      || { echo "FAIL $app $ver: $file did not unpack to bin/$app-cli"; rm -rf "$dl"; return; }
     rm -rf "$dl"
   fi
   ln -sf "$dest/bin/$app-cli" "$T/bin/$app-cli"
-  echo "ok      $app $ver"
+  echo "ok $app $ver"
 }
 
 font() {  # path in google/fonts, sha256
   local file="$T/fonts/${1##*/}" at="${1//\[/%5B}"
   if ! echo "$2  $file" | sha256sum -c --status - 2>/dev/null; then
-    fetch "https://raw.githubusercontent.com/google/fonts/$FONTS_COMMIT/${at//\]/%5D}" "$file.part" || { echo "FAILED  font ${1##*/}: no download"; return; }
-    echo "$2  $file.part" | sha256sum -c --status - || { rm -f "$file.part"; echo "FAILED  font ${1##*/}: not the pinned file"; return; }
+    fetch "https://raw.githubusercontent.com/google/fonts/$FONTS_COMMIT/${at//\]/%5D}" "$file.part" || { echo "FAIL font ${1##*/}: no download"; return; }
+    echo "$2  $file.part" | sha256sum -c --status - || { rm -f "$file.part"; echo "FAIL font ${1##*/}: not the pinned file"; return; }
     mv "$file.part" "$file"
   fi
-  echo "ok      font ${1##*/}"
+  echo "ok font ${1##*/}"
 }
 
 python_packages() {
@@ -61,9 +61,9 @@ python_packages() {
       "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null && { "$p" -m venv "$T/venv" || true; break; }
     done
   fi
-  [ -x "$py" ] || { echo "FAILED  no venv: it needs Python 3.12 or newer, with its venv module"; return; }
+  [ -x "$py" ] || { echo "FAIL no venv: it needs Python 3.12 or newer, with its venv module"; return; }
   # shellcheck disable=SC2086
-  "$py" -m pip install -q --disable-pip-version-check $want && echo "ok      $want" || echo "FAILED  pip install $want"
+  "$py" -m pip install -q --disable-pip-version-check $want && echo "ok $want" || echo "FAIL pip install $want"
 }
 
 echo "into $T ($ARCH)"
@@ -74,7 +74,7 @@ font "ofl/cairo/Cairo[slnt,wght].ttf" "$CAIRO_SHA" &
 font "ofl/readexpro/ReadexPro[HEXP,wght].ttf" "$READEX_SHA" &
 python_packages &
 wait
-command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || echo "FAILED  no ffmpeg: install it with the system's package manager (apt-get install -y ffmpeg)"
+command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || echo "FAIL no ffmpeg: install it with the system's package manager (apt-get install -y ffmpeg)"
 
 echo
 python3 "$HERE/tools_check.py"

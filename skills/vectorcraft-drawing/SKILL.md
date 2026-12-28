@@ -1,6 +1,6 @@
 ---
 name: vectorcraft-drawing
-description: Draw the reel's images in VectorCraft, each place and everything that stands apart on a sheet - whole from its flat shapes, numbered, with what moves by itself in it gathered into a named part, joined shapes separated and what is behind them completed - and built by one command from a script, with a look beside the image after each pass. Holds the command recipes proven on VectorCraft 0.26.0 and what reaches AniCraft. Stage 03 of WORKFLOW.md, and whenever a drawing is changed later.
+description: Draw the reel's images in VectorCraft, what moves by itself in each as a part of its own. Stage 03, and whenever a drawing is changed.
 ---
 
 # الرسم في VectorCraft
@@ -51,6 +51,6 @@ python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار،
 | شكل | `path.create {d}`، و`shape.rectangle` و`shape.ellipse {x, y, width, height}`، و`shape.polygon {cx, cy, radius, sides}`، و`shape.star {cx, cy, radius1, radius2, points}`، وكلها تأخذ `onLayer` |
 | خط | `paint.setStroke {"color"}` ثم `stroke.set {"weight": 6, "cap": "round", "join": "round"}`؛ ثم `paint.setStroke {"none": true, "defaultsOnly": true}` ليقف لما بعده |
 | اسم | `object.setProps {"name"}` |
-| قص شكل بمحيط آخر | القاص أعلى ما يُحدد ويفقد لونه، فيُرسم المحيط ثانية فوق `light` باسم `mask`، ثم `object.clippingMask.make {"ids": ["@light", "@mask"]}` |
+| قص شكل بمحيط آخر | القاص أعلى ما يُحدد ويفقد لونه، فيُرسم المحيط ثانية فوق `shape` باسم `mask`، ثم `object.clippingMask.make {"ids": ["@shape", "@mask"]}` |
 
-مزج، أو ظل، أو توهج، أو تمويه، أو قناع شفافية، أو تدرج على خط، لا يصل إلى AniCraft كما رُسم فيوقف الأمر رسمه: مكانه شكل ممتلئ بلون، أو `blend` و`filters` للجزء في سكربت المشهد.
+مزج، أو ظل، أو توهج، أو تمويه، أو قناع شفافية، أو تدرج على خط، لا يصل إلى AniCraft كما رُسم فيوقف الأمر رسمه: مكانه شكل ممتلئ بلون.

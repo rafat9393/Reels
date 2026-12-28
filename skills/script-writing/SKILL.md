@@ -1,6 +1,6 @@
 ---
 name: script-writing
-description: Write a new Arabic on-screen script of 180–210 words for a 60–90 second vertical reel from a text file about any topic, with the most information in the least time, in a style and structure the executor decides. Rafat records it in his own voice after gate 1. Stage 01 of WORKFLOW.md, and whenever an approved script is changed.
+description: Write the reel's Arabic script, 180–210 words, from a text about any topic. Stage 01, and whenever an approved script is changed.
 ---
 
 # كتابة الاسكربت
@@ -14,13 +14,13 @@ description: Write a new Arabic on-screen script of 180–210 words for a 60–9
 | R1 | لا نسخ: لا خمس كلمات متتالية مشتركة مع الملخص، إلا أسطر `اقتباس` والأسماء المعلنة في الرأس |
 | R2 | أقوى أفكار الملخص تدخل، وفي أول الاسكربت أقواها |
 | R3 | كل معلومة ورقم واسم من الملخص وحده. والمشهد اليومي المخترع مسموح إن لم يضف معلومة |
-| R5 | كل سطر يقوم بنفسه لو ظهر وحده على الشاشة |
-| R6 | ما يُذكر يُشرح في الريل، أو لا يُذكر |
-| R7 | تحفظ المصدر وأسماؤه تبقى كما هي: لا يُقوّى ادعاء ولا يُضعف، ولا يحل اسم النوع محل معروف بعينه |
-| R9 | الاسكربت كله من 180 إلى 210 كلمة |
-| R10 | فكرة أساسية واحدة تُكتب بسطر قبل الاسكربت، وكل سطر يخدمها بما لم يقله سطر غيره |
-| R11 | لكل ضمير مرجع صريح، ولكل فعل فاعل واضح |
-| R12 | السطر 12 كلمة على الأكثر، وإلا صار سطرين يقوم كل منهما بنفسه |
+| R4 | كل سطر يقوم بنفسه لو ظهر وحده على الشاشة |
+| R5 | ما يُذكر يُشرح في الريل، أو لا يُذكر |
+| R6 | تحفظ الملخص وأسماؤه تبقى كما هي: لا يُقوّى ادعاء ولا يُضعف، ولا يحل اسم النوع محل معروف بعينه |
+| R7 | الاسكربت كله من 180 إلى 210 كلمة |
+| R8 | فكرة أساسية واحدة تُكتب بسطر قبل الاسكربت، وكل سطر يخدمها بما لم يقله سطر غيره |
+| R9 | لكل ضمير مرجع صريح، ولكل فعل فاعل واضح |
+| R10 | السطر 12 كلمة على الأكثر، وإلا صار سطرين يقوم كل منهما بنفسه |
 
 ## 2. الطريق
 

@@ -11,7 +11,7 @@ comment). "as" names what a line makes (a list of names for an import of several
 "@S01" is the clip of a scene, "@scenes" all of them, "@voice" the voice's, "@S02-1.6" a sound's and "@sounds" all of theirs; a line
 whose "clip" is several runs once for each. A file's path is absolute, or starts from the video's folder.
 
-With --version it FAILs a moment whose card gives it a sound, and no sound of its own that begins, or is loudest, within half a second
+With --version it FAILs a moment to which a scene's script gives a sound, and no sound of its own that begins, or is loudest, within half a second
 of it. The exported file is checked by its numbers, and renders/qa/contact.png shows a frame of it every 5 s, the safe area over it.
 """
 from __future__ import annotations
@@ -154,7 +154,7 @@ def sounds(video: Path, timings: dict, script: Path) -> list[Sound]:
 
 
 def silent(moments: list, starts: dict[str, float], folder: Path) -> list[str]:
-    """The moments of the cards with no sound of their own: a file that begins within half a second of the moment, or is loudest there."""
+    """The moments of the scenes' scripts with no sound of their own: a file that begins within half a second of the moment, or is loudest there."""
     from lib import media
     named = [(starts[m[1]] + float(m[2]), f) for f in sorted(folder.glob("*")) if (m := NAMED.fullmatch(f.stem)) and m[1] in starts]
     points, taken = [(at, at + media.loudest(f)) for at, f in named], {}
@@ -247,11 +247,11 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
     heard = sounds(video, timings, script)
     firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
     if version and (none := silent(stage.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
-        raise paths.Fail(f"moments whose card gives them a sound, with none of their own in {edit / 'sfx'}\n" + "\n".join(none))
+        raise paths.Fail(f"moments to which a scene's script gives a sound, with none of their own in {edit / 'sfx'}\n" + "\n".join(none))
     out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
     with FilmCraft() as fc:
         try:
-            lay(fc, video, timings, firsts, media.voice(video, timings), heard)
+            lay(fc, video, timings, firsts, video / timings["audio"]["file"], heard)
             perform(fc, lines)
             fc.run("file.saveAs", {"path": str(edit / "reel.fcproj")})
             for t in looks:

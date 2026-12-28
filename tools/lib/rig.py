@@ -1,10 +1,10 @@
 """A drawing (an SVG exported from VectorCraft): its check, the pictures of what moves in it, and its split into one file a piece for
 AniCraft. tools/vectors.py runs it with every build, and the scenes are built from what it splits (lib/things.py).
 
-  part-<name>   a layer or group that moves as one piece; part-man.head lies in part-man, and follows it
+A part line of the drawing's script (lib/shapes.py, steps) comes here as:
+  part-<name>   a layer that moves as one piece; part-man.head lies in part-man, and follows it
   pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point. A part in no other may
-                go without one: it turns at no joint, so its pivot is its centre
-  names: lower-case a-z and digits, with - or _ between them, starting with a letter"""
+                go without one: it turns at no joint, so its pivot is its centre"""
 from __future__ import annotations
 
 import copy
@@ -23,7 +23,6 @@ from lib.script import PART as NAME
 PART = re.compile(rf"part-({NAME})")
 DRAWN = SHAPES | {"use"}      # VectorCraft writes a symbol instance as <use>: it belongs to its part like a shape
 HELD = {"defs", "symbol", "clipPath", "mask", "linearGradient", "radialGradient"}      # what they hold is not drawn where it stands
-COLOUR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)|black|white|red|blue|green", re.I)
 ANGLE = 15      # how far the pose sheet turns every part
 
 
@@ -66,7 +65,7 @@ class Rig:
 
 
 def style_of(el) -> dict:
-    style = {k: el.get(k) for k in ("fill", "stroke", "stroke-width", "opacity", "display", "visibility", "vector-effect", "filter") if el.get(k) is not None}
+    style = {k: el.get(k) for k in ("fill", "stroke", "stroke-width", "opacity", "display", "visibility", "filter") if el.get(k) is not None}
     for one in (el.get("style") or "").split(";"):
         name, colon, value = one.partition(":")
         if colon:
@@ -96,38 +95,17 @@ def foreign(nodes: list[Node], fail) -> None:
         fail("text in the drawing: the reel's text stands in its scenes' scripts")
     if "image" in kinds:
         fail("a raster image in the drawing: its image is a guide, never part of the reel")
-    if kinds & {"script", "foreignObject"}:
-        fail("<script> or <foreignObject> in the drawing")
-    if "style" in kinds:
-        fail("a <style> block: colours are attributes in what VectorCraft exports by default")
-    if link := next((h for n in nodes if (h := n.el.get("href") or n.el.get(f"{{{svg.XLINK}}}href") or "") and not h.startswith("#")), None):
-        fail(f"a link to {link[:60]}: a drawing is one self-contained file")
     if any(n.style.get("filter") not in (None, "none") for n in nodes):
-        fail("a filter (glow, blur, shadow): AniCraft does not import it. It is given in the scene's script (filters, in scene.py --help)")
-    ids = [id_of(n.el) for n in nodes if id_of(n.el)]
-    if twice := sorted({i for i in ids if ids.count(i) > 1}):
-        fail("ids that stand twice: " + ", ".join(twice[:8]))
+        fail("a filter (glow, blur, shadow): AniCraft does not import it; in its place a shape of one colour")
 
 
 def paints(nodes: list[Node], fail) -> None:
-    gradients, unset = {id_of(n.el) for n in nodes if tag(n.el) in ("linearGradient", "radialGradient")}, 0
+    gradients = {f"url(#{id_of(n.el)})" for n in nodes if tag(n.el) in ("linearGradient", "radialGradient")}
     for n in nodes:
-        if tag(n.el) not in SHAPES or id_of(n.el).startswith("pivot-") or any(tag(x) in ("defs", "clipPath", "mask") for x in n.above):
-            continue
-        unset += not any("fill" in style_of(x) for x in (n.el, *n.above))
-        for k in ("fill", "stroke"):
-            value = n.style.get(k)
-            if value in (None, "none", "transparent"):
-                continue
-            ref = re.match(r"url\(\s*['\"]?#([^'\")\s]+)", value)
-            if value.startswith("url(") and not (ref and ref.group(1) in gradients):
-                fail(f"{k} {value} is no linear or radial gradient: a pattern or another paint does not reach AniCraft")
-            elif not value.startswith("url(") and not COLOUR.fullmatch(value):
-                fail(f"{k} {value!r} on {id_of(n.el) or tag(n.el)}: a colour is written #rrggbb")
-        if n.style.get("vector-effect") == "non-scaling-stroke":
-            fail("a non-scaling stroke keeps its width while its shape scales, and AniCraft may not read it so")
-    if unset:
-        fail(f"{unset} shapes with no fill set anywhere, which SVG paints black: set the fill on purpose")
+        if tag(n.el) in SHAPES and not any(tag(x) in ("defs", "clipPath", "mask") for x in n.above):
+            for k in ("fill", "stroke"):
+                if (value := n.style.get(k) or "").startswith("url(") and value not in gradients:
+                    fail(f"{k} {value} is no linear or radial gradient: a pattern or another paint does not reach AniCraft")
 
 
 # ---------- the parts and their pivots ----------
@@ -146,37 +124,25 @@ def middle(b) -> tuple:
 def parts_of(nodes: list[Node], fail) -> list[Part]:
     found, pivots = {}, {}
     for n in nodes:
-        name, said = id_of(n.el), n.el.get("data-name") or ""
+        name = id_of(n.el)
         if name.startswith("part-") and not PART.fullmatch(name):
-            fail(f"bad part name {name!r}: lower-case a-z and digits, with - or _ between them, starting with a letter")
+            fail(f"bad part name {name[5:]!r}: lower-case a-z and digits, with - or _ between them, starting with a letter")
         elif name.startswith("part-"):
             found[name[5:]] = n
         elif name.startswith("pivot-"):
             pivots[name[6:]] = n
-        elif re.match(r"(?i)\s*(part|pivot)(?![a-z])", said or name):
-            fail(f"{said or name!r} looks like a part or a pivot, but is exported as {name!r}: VectorCraft turns spaces and other characters "
-                 "into '_' and keeps capitals. Name it part-<name> or pivot-<name>, in lower case")
-    for name, n in pivots.items():
-        if name not in found:
-            fail(f"pivot-{name} has no part-{name}")
-        elif n.part != name:
-            fail(f"pivot-{name} lies in part-{n.part}, not in part-{name}")
     order, out = [n.el for n in nodes], []
     shapes = [n for n in nodes if tag(n.el) in SHAPES and not id_of(n.el).startswith("pivot-")]
     for name, n in found.items():
         parent = next((m.group(1) for x in reversed(n.above) if (m := PART.fullmatch(id_of(x)))), None)
-        if name.rpartition(".")[0] != (parent or ""):
-            fail(f"part-{name} lies in {f'part-{parent}' if parent else 'no part'}: its name says which part it is in, as man.head is in man")
         mine = [(s.part == name, reach(s)) for s in shapes if n.el in s.above]
         whole = box([p for _, points in mine for p in points])
         if name not in pivots and parent:
-            fail(f"part-{name} hangs from part-{parent} and has no pivot-{name}: a small circle of that name at the joint")
-        elif name in pivots and not (at := box([apply(pivots[name].matrix, p) for p in shape_points(pivots[name].el)])):
-            fail(f"pivot-{name} is no shape with a place: a small circle")
+            fail(f"{name} hangs from {parent}, and its line has no pivot: the joint it turns about")
         elif whole is None:
-            fail(f"part-{name} draws nothing")
+            fail(f"{name} draws nothing")
         else:
-            x, y = middle(at if name in pivots else whole)
+            x, y = middle(box([apply(pivots[name].matrix, p) for p in shape_points(pivots[name].el)]) if name in pivots else whole)
             out.append(Part(name, parent, (round(x, 3), round(y, 3)), name in pivots, box([p for own, points in mine if own for p in points]) or whole, whole,
                             order.index(n.el), min((order.index(s.el) for s in shapes if s.part == name), default=order.index(n.el))))
     return sorted(out, key=lambda p: p.order)
@@ -195,28 +161,25 @@ def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
     for i, a in enumerate(drawn):
         for b in drawn[i + 1:]:
             if math.dist(a.pivot, b.pivot) < 0.015 * side and not any({a.name, b.name} <= group for group in shared):      # closer is the same point
-                fail(f"pivot-{a.name} and pivot-{b.name} stand at one point ({a.pivot[0]:g},{a.pivot[1]:g}): each at its own joint; parts that truly "
+                fail(f"the pivots of {a.name} and {b.name} stand at one point ({a.pivot[0]:g},{a.pivot[1]:g}): each at its own joint; parts that truly "
                      'turn about one take {"shared-pivot": "<their names>"} in the drawing\'s script')
     for p in rig.parts:
-        at = f"pivot-{p.name} at {p.pivot[0]:g},{p.pivot[1]:g}"
+        at = f"the pivot of {p.name}, {p.pivot[0]:g},{p.pivot[1]:g},"
         if p.name in outside:
             continue
         if p.parent in by:
             if not (inside(p.pivot, p.own) and inside(p.pivot, by[p.parent].own)):
-                fail(f"{at} is not inside both part-{p.name} and its parent part-{p.parent}: a turn opens a gap there. Put it at the joint, on a "
+                fail(f"{at} is not inside both it and {p.parent}, which it hangs from: a turn opens a gap there. Put it at the joint, on a "
                      "round overlap of the two, or take the part out of a parent it does not hang from")
         elif not inside(p.pivot, p.own, max(0.12 * math.dist(p.own[:2], p.own[2:]), 0.01 * side)):
-            fail(f"{at} is outside its part's own shapes: put it where the part is attached; a part that truly turns about a point off itself, "
+            fail(f"{at} is outside its own shapes: put it where the part is attached; a part that truly turns about a point off itself, "
                  'takes {"outside-pivot": "<its name>"} in the drawing\'s script')
 
 
 def read(file: Path, shared: list[set[str]], outside: set[str]) -> Rig:
     root = ET.fromstring(file.read_bytes())
-    size, side = nums(root.get("viewBox")), [nums(root.get(k)) for k in ("width", "height")]
-    rig = Rig(root, tuple(size) if len(size) == 4 else (0, 0, *(s[0] for s in side)) if all(side) else (0, 0, 1, 1))
+    rig = Rig(root, tuple(nums(root.get("viewBox"))))
     fail = lambda message: rig.fails.append(message) if message not in rig.fails else None
-    if len(size) != 4:
-        fail("no viewBox, so every tool would scale the drawing its own way")
     nodes = walk(root)
     foreign(nodes, fail)
     rig.parts = parts_of(nodes, fail)

@@ -43,12 +43,6 @@ def loudest(path: Path) -> float:
     return int((power >= power.max(initial=0) * 10 ** -0.1).argmax()) / 20 if len(power) else 0.0
 
 
-def voice(video: Path, timings: dict) -> Path:
-    """The voice's file, where voice/timings.json says or beside it."""
-    said = video / timings["audio"]["file"]
-    return said if said.is_file() else video / "voice" / said.name
-
-
 def frames_in(folder: Path) -> list[Path]:
     """A folder's frames in the order of their number (frame2 before frame10), whatever the zero padding."""
     number = lambda p: int(m.group(1)) if (m := re.search(r"(\d+)\.png$", p.name, re.I)) else -1

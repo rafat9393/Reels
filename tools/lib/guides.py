@@ -39,8 +39,7 @@ def digest(image: Path) -> str:
 
 def made_over(drawing: Path, image: Path) -> bool:
     """Whether a drawing (its folder vectors/N03) was made over this image as it is now."""
-    kept = drawing / "images.json"
-    return not kept.is_file() or json.loads(kept.read_text(encoding="utf-8")).get(image.stem) == digest(image)
+    return json.loads((drawing / "images.json").read_text(encoding="utf-8")).get(image.stem) == digest(image)
 
 
 def ground(im: Image.Image) -> tuple[tuple[int, int, int], float]:

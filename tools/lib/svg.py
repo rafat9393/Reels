@@ -43,14 +43,7 @@ def draw(data: bytes, width: int) -> Image.Image:
 
 def box(file: Path) -> tuple[float, float, float, float]:
     """Where an SVG's artboard lies in its own units: x, y, width and height."""
-    top = ET.fromstring(file.read_bytes())
-    said = [float(x) for x in re.findall(r"-?[\d.]+", top.get("viewBox") or "")]
-    if len(said) != 4:
-        side = [re.match(r"\s*([\d.]+)", top.get(k) or "") for k in ("width", "height")]
-        if not all(side):
-            raise Fail(f"{file}: an SVG with no viewBox and no size")
-        said = [0.0, 0.0, *(float(m[1]) for m in side)]
-    return tuple(said)
+    return tuple(map(float, ET.fromstring(file.read_bytes()).get("viewBox").split()))
 
 
 def region(file: Path, at: tuple[float, float, float, float], k: float) -> Image.Image:

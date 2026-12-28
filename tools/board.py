@@ -22,10 +22,10 @@ AniCraft.
 
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
 add     a place, N01, which fills the frame, or a thing of an image, N02.man, with the parts that its row names once it is drawn: until then
-        the lines that move them wait. x, y: where its middle stands. "size": the px of its longer
-        side on the frame, or "scale" (1 = as on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns
-        it to face the other way. "behind": what it goes under; the first added is at the back. "in": what carries it from then on: it
-        moves, turns and grows with that. "as": a name of its own, for one more of the same thing.
+        the lines that move them wait. x, y: where its middle stands. "size": the px of its longer side on the frame, or "scale" (1 = as
+        on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns it to face the other way.
+        "behind": what it goes under; the first added is at the back. "in": what carries it from then on: it moves, turns and grows with
+        that. "as": a name of its own, for one more of the same thing.
         A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
 continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop".
 move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees) and alpha (0–1). "to" is where it ends, "by" how far it goes

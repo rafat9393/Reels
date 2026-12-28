@@ -15,10 +15,10 @@ from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, mul
 from lib.guides import pictures
 from lib.script import DRAWING, TIME, Script
-from lib.things import Held, Piece, held, other
+from lib.things import Held, Piece, held
 
-KEYS = {"background": set(), "continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
-        "add": {"svg", "as", "in", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "behind", "filters", "blend", "without"},
+KEYS = {"continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
+        "add": {"as", "in", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "behind", "filters", "without"},
         "move": {"at", "each", "for", "from", "to", "by", "ease"}, "swap": {"to", "at", "each", "x", "y", "size"}, "remove": {"at", "each"},
         "text": {"x", "y", "ink", "accent", "at", "until", "align", "type"}}
 PROPS, CAMERA = ("x", "y", "scale", "rotation", "alpha"), ("x", "y", "zoom", "rotation")
@@ -161,7 +161,7 @@ def heard(video: Path) -> list[tuple[Scene, float, str]]:
 
 def used(scene: Scene) -> list[str]:
     """What a scene's script takes from the reel's images: N01, N02.man, in the order it names them."""
-    names = [str(d.get("to") if kind == "swap" else d["add"]) for _, kind, d in lines_of(scene)[0] if kind == "swap" or kind == "add" and "svg" not in d]
+    names = [str(d.get("to") if kind == "swap" else d["add"]) for _, kind, d in lines_of(scene)[0] if kind in ("swap", "add")]
     return list(dict.fromkeys(n for n in names if DRAWING.match(n)))
 
 
@@ -325,13 +325,12 @@ class Plan:
     def __init__(self, scene: Scene):
         self.scene = scene
         self.elements: dict[str, Element] = {}      # from the back to the front
-        self.texts, self.commands, self.names, self.sounds = [], [], {}, []
-        self.background, self.continued, self.colours = None, None, {}
+        self.texts, self.commands, self.names, self.continued, self.colours = [], [], {}, None, {}
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
         lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
         first_move = min((n for n, kind, _ in lines if kind in ("move", "swap")), default=0)
-        for kinds in (("background", "continue"), ("add",), ("text", "sound"), ("move", "swap", "remove")):
+        for kinds in (("continue",), ("add",), ("text", "sound"), ("move", "swap", "remove")):
             for n, kind, d in lines:
                 if kind in kinds:
                     self.attempt(n, kind, d)
@@ -393,11 +392,8 @@ class Plan:
 
     # ---------- the scene's own lines ----------
 
-    def on_background(self, n, d):
-        self.background = d["background"]
-
     def on_sound(self, n, d):
-        self.sounds.append((self.scene.frame(d.get("at", 0)), str(d["sound"])))
+        self.scene.frame(d.get("at", 0))
 
     def on_continue(self, n, d):
         order = self.scene.order
@@ -410,8 +406,7 @@ class Plan:
         gone = {k["name"] for k in e["elements"] if {k["name"], bare(k["name"])} & drop}
         while more := {k["name"] for k in e["elements"] if k["parent"] in gone} - gone:      # what is in it leaves with it
             gone |= more
-        self.background, self.continued = self.background or e.get("background"), d["continue"]
-        self.camera, self.camera_first = dict(e["camera"]), dict(e["camera"])
+        self.continued, self.camera, self.camera_first = d["continue"], dict(e["camera"]), dict(e["camera"])
         stays = [k for k in e["elements"] if k["name"] not in gone]
         for k in stays:
             el = Element(k["name"], self.piece(k["of"], k["part"]), tuple(k["home"][:2]), k["scale"], k["flip"], k["home"][2], **k["extra"])
@@ -421,8 +416,6 @@ class Plan:
             self.elements[k["name"]].parent, self.elements[k["name"]].root = self.elements.get(k["parent"]), self.elements.get(k["root"])
 
     def piece(self, of: str, part: str) -> Piece:
-        if not DRAWING.fullmatch(of):
-            return other(Path(of))
         h, part = self.held(f"{of}.{part}" if part else of)
         return h.pieces[part]
 
@@ -454,7 +447,7 @@ class Plan:
             raise Bad("the name is taken" + (' (what came with continue is on the stage already)' if self.continued else "") + ': another of it takes a name of its own with "as"')
         behind = d.get("behind")
         before = (self.undrawn_in(str(behind)) or self.named(behind))[0].name if behind is not None else None
-        if not {"x", "y", "in", "as", "svg"} & set(d) and (whole := self.targets(base.rpartition(".")[0])):
+        if not {"x", "y", "in", "as"} & set(d) and (whole := self.targets(base.rpartition(".")[0])):
             for e in whole:
                 self.join(e, base.rpartition(".")[2], d)
             return
@@ -462,17 +455,10 @@ class Plan:
             self.add_one(f"{base}:{i + 1}" if len(copies) > 1 else base, one, round(i * float(d.get("each", 0)) * FPS), before)
 
     def add_one(self, name: str, d: dict, late: int, before: str | None) -> None:
-        if "svg" in d:
-            file = Path(str(d["svg"])).expanduser()
-            file = file if file.is_absolute() else self.scene.video / file
-            if file.suffix != ".svg" or not file.is_file():
-                raise Bad(f"svg is the path of an SVG; there is no {file}")
-            h, pieces = None, [other(file)]
-        else:
-            h, part = self.held(str(d["add"]))
-            pieces = h.whole(part)
+        h, part = self.held(str(d["add"]))
+        pieces = h.whole(part)
         top, (start, end) = pieces[0], self.stay(d, late)
-        if not (h and h.place and not top.part) and not {"x", "y"} <= set(d):
+        if not (h.place and not top.part) and not {"x", "y"} <= set(d):
             raise Bad("x and y say where its middle stands")
         if "scale" in d and "size" in d:
             raise Bad("give scale or size, not both")
@@ -489,7 +475,7 @@ class Plan:
             end = parent.end if end is None else min(end, parent.end or end)
         without = {str(x) for x in d.get("without") or []}
         inside = {p.part: p.part[len(top.part):].lstrip(".") for p in pieces[1:]}
-        if unknown := {w for w in without - set(inside.values()) if not h or h.drawn or f"{top.part}.{w}".lstrip(".") not in pictures(self.scene.video)[top.of].inner}:
+        if unknown := {w for w in without - set(inside.values()) if h.drawn or f"{top.part}.{w}".lstrip(".") not in pictures(self.scene.video)[top.of].inner}:
             raise Bad(f"without: it has no part {', '.join(sorted(unknown))}; it has {', '.join(inside.values()) or 'none'}")
         e = Element(name, top, (float(d.get("x", W / 2)), float(d.get("y", H / 2))), scale, bool(d.get("flip")), float(d.get("rotation", 0)), parent, start)
         family = self.with_parts(e, pieces, lambda part: any(inside[part] == w or inside[part].startswith(f"{w}.") for w in without))
@@ -518,12 +504,13 @@ class Plan:
 
     @staticmethod
     def dress(family: list[Element], d: dict) -> None:
-        """What a line gives a thing with its parts: filters and blend to each, and its depth, one for all or one for each that is named."""
+        """What a line gives a thing with its parts: filters to each, and its depth, one for all or one for each that is named."""
         depth, own = d.get("depth"), {e.name[len(family[0].name):].lstrip(".") or family[0].name: e for e in family}
         if isinstance(depth, dict) and set(depth) - set(own):
             raise Bad(f"depth: no {', '.join(sorted(set(depth) - set(own)))}; it has {', '.join(own)}")
         for name, e in own.items():
-            e.extra.update({k: d[k] for k in ("filters", "blend") if k in d})
+            if "filters" in d:
+                e.extra["filters"] = d["filters"]
             if px := depth.get(name) if isinstance(depth, dict) else depth:
                 e.extra["depth"] = px
 
@@ -533,8 +520,8 @@ class Plan:
 
     def join(self, e: Element, part: str, d: dict) -> None:
         """A part comes into what it is of, which is on the stage, where it lies in it."""
-        if set(d) - {"add", "at", "until", "alpha", "depth", "filters", "blend"}:
-            raise Bad("a part comes in where it lies: it takes at, until, alpha, depth, filters and blend; with x and y it stands by itself")
+        if set(d) - {"add", "at", "until", "alpha", "depth", "filters"}:
+            raise Bad("a part comes in where it lies: it takes at, until, alpha, depth and filters; with x and y it stands by itself")
         top = e.root or e
         h, _ = self.held(e.piece.name)
         name = f"{e.piece.part}.{part}" if e.piece.part else part
@@ -841,13 +828,13 @@ class Plan:
     def ends_as(self) -> dict:
         """What is on the stage on the last frame."""
         shown = [e for e in self.elements.values() if not e.gone and (e.end is None or e.end >= self.scene.frames)]
-        return {"scene": self.scene.sid, "background": self.background, "camera": self.camera, "elements": [e.kept() for e in shown]}
+        return {"scene": self.scene.sid, "camera": self.camera, "elements": [e.kept() for e in shown]}
 
     def sources(self) -> dict[str, str]:
         """Every file, line of text and end of a scene that this one is built from, with what it says now."""
         sc = self.scene
         files = [sc.script, *(p.file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps)))]
-        return {**{str(f.relative_to(sc.video) if f.is_relative_to(sc.video) else f): digest(f) for f in files},
+        return {**{str(f.relative_to(sc.video)): digest(f) for f in files},
                 **({self.continued: short(ended(sc.video, self.continued))} if self.continued else {}),
                 **{t["id"]: written(newest_script(sc.video).lines[t["id"]]) for t in self.texts}}
 
