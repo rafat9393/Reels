@@ -41,20 +41,21 @@ END = "— آخر الفتح —"
 GOES_ON = "الأمر التالي:"
 AMMAN = timezone(timedelta(hours=3))
 # what each job of a stage reads, in the order of its jobs: a skill without its description, a rule in these sections alone, a tool as its
-# --help, and START, what of the video the stage starts from
-START = "ما تبدأ منه المرحلة"
+# --help, START, what of the video the stage starts from, and RULED, where everything stands in the images of its scenes
+START, RULED = "ما تبدأ منه المرحلة", "صور المشاهد بمقاس الإطار"
 MOTION = (("skills/anicraft-animation/SKILL.md", ""), ("rules/DESIGN.md", "§4"), ("tools/board.py", ""), ("tools/scene.py", ""), (START, ""))
 READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", ""), (START, "")),),
          "02": ((("skills/scene-design/SKILL.md", "§0 §1"), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), (START, "")),
+                (("skills/scene-design/SKILL.md", "§0 §2"), ("rules/DESIGN.md", "§3"), (START, "")),
                 (("skills/scene-design/SKILL.md", "§0 §2 §3"),),
-                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""))),
+                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""), (RULED, ""))),
          "03": ((("skills/vectorcraft-drawing/SKILL.md", "§1"), ("tools/vectors.py", ""), (START, "")),
                 (("skills/vectorcraft-drawing/SKILL.md", "§1 §2"), ("tools/vectors.py", ""), (START, ""))),
          "04": (MOTION,), "05": (MOTION,), "06": ((("skills/filmcraft-assembly/SKILL.md", ""), ("tools/reel.py", ""), (START, "")),)}
 # what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
 MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "images/*", "scenes/S*/scene.jsonl"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md",), "05": ("scenes/rounds.md",), "06": ("edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
-# what the video's one file holds (WORKFLOW.md §2); the rest is built from it
+# what the video's one file holds (WORKFLOW.md §2), but for the boards among the images; the rest is built from it
 KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
         "scenes/*.md", "scenes/S*/scene.jsonl", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
@@ -128,7 +129,7 @@ def packed(video: Path) -> Path:
     """The video's one file, made again: all that its folder is built from."""
     out = video / f"{video.name}.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
-        for f in (f for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file()):
+        for f in (f for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file() and not re.fullmatch(r"images/(looks|scenes|sheet)-v.*", str(f.relative_to(video)))):
             z.write(f, Path(video.name) / f.relative_to(video))
     return out
 
@@ -285,9 +286,12 @@ def in_hand(video: Path, stage: str) -> int:
     from lib import guides
     if stage == "02":
         import script_check
-        if names := guides.pictures(video):      # what the scenes are made of, until all of it is there to compose them
-            return 2 if all(guides.find(video, name) for name in names) else 1
-        return int(heard(script_check.check, video, True)[0])      # the ideas of the scenes, until each is whole
+        table, there = scenes_of(video) if [*video.glob(MADE["02"][0])] else None, lambda names: all(guides.find(video, name) for name in names)
+        if not table or not table.images and not heard(script_check.check, video, True)[0]:
+            return 0      # the ideas of the scenes, until each is whole
+        if not there(s.id for s in table.rows):
+            return 1      # every scene in one image, then its elements out of it, until all of them are there to compose it
+        return 3 if table.images and there(table.images) else 2
     if stage == "03":
         return int(any(video.glob("vectors/N*/look.png")))      # from the shapes of an image to its drawing, then what is mended in it
     return 0
@@ -299,14 +303,15 @@ def titled(name: str, sections: str = "") -> str:
 
 def told(video: Path, stage: str, reads, printed=()) -> list[tuple[str, str]]:
     """What a job reads, each under its title, but for what stands under one of these titles already."""
+    import images
     out, had = [], {}
     for title_ in printed:
         name, _, sections = title_.partition(" ")
         had.setdefault(name, set()).update(re.findall(r"§\d", sections) or [""])
     for name, sections in reads:
-        if name == START:
-            if START not in printed:
-                out.append((START, heard(lambda: print(STARTS[stage](video)))[1]))
+        if name in (START, RULED):
+            if name not in printed and (said := heard(lambda: print(STARTS[stage](video)) if name == START else images.ruled(video))[1]):
+                out.append((name, said))
         elif "" not in had.get(name, ()) and not (name.endswith("-template.md") and [*video.glob(MADE[stage][0])]):      # once written, the file itself is shown
             if left := [x for x in sections.split() or [""] if x not in had.get(name, ())]:
                 out.append((titled(name, " ".join(left)), document(name, " ".join(left), name not in had)))

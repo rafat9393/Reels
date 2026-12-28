@@ -10,7 +10,7 @@ The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (too
 
   {"move": "N02.man.arm", "at": 0.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
   {"move": "camera", "at": 0, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
-  {"move": "N02.head-calm", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
+  {"move": "N02.man.head", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
   {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
   {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}
 
