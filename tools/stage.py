@@ -263,7 +263,8 @@ def to_animate(video: Path) -> str:
 
 
 def to_assemble(video: Path) -> str:
-    """Where each scene starts on the reel's time, and the name of the sound file of every moment that has one."""
+    """Where each scene starts on the reel's time, its change, which says how it is joined to the one before, and the name of the sound
+    file of every moment that has one."""
     from lib import stage
     from lib.frame import FPS
     from lib.script import field
@@ -271,7 +272,7 @@ def to_assemble(video: Path) -> str:
     scenes = stage.scenes(video, [])
     out = [f"جو الموسيقى: {field(table.head, 'جو الموسيقى')}", f"the reel: {sum(sc.frames for sc in scenes)} frames, {sum(sc.frames for sc in scenes) / FPS:.2f} s"]
     for sc in scenes:
-        out.append(f"{sc.sid} from {sc.start:.2f} s")
+        out.append(f"{sc.sid} from {sc.start:.2f} s: {field(table.card(sc.sid), 'التحول')}")
         out += [f"edit/sfx/{sc.sid}-{t:g}.wav: {said}" for of, t, said in sounds if of.sid == sc.sid]
     return "\n".join(out)
 

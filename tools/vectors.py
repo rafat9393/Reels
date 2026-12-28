@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The reel's drawings, built in VectorCraft from their scripts, each made from its image (stage 03).
 
-  python3 tools/vectors.py draw <video>                # every one whose script or image is newer than its drawing
+  python3 tools/vectors.py draw <video>                # every one whose script or image has changed since it was drawn
   python3 tools/vectors.py draw <video> N03 N07        # these, whatever their age
 
 Each is built from an empty sheet of the frame's size by its script, vectors/N01/edit/N01.jsonl, one JSON object a line (# starts a

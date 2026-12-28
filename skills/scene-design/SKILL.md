@@ -1,6 +1,6 @@
 ---
 name: scene-design
-description: From the approved script and Rafat's recorded voice, split the reel into scenes on the voice's own timing, find for each scene what its words are about, seen itself, and what happens to it, choose the reel's look from four, have every place and everything in it generated whole and apart, and compose the scenes from them with their text; written as scene cards, the reel's images and a script for each scene. Stage 02 of WORKFLOW.md, and whenever an approved scene or its image is changed.
+description: Split the recorded voice into scenes, choose the reel's look, have its images generated, and compose every scene from them with its text. Stage 02, and whenever a scene or an image is changed.
 ---
 
 # المشاهد وصورها
@@ -11,15 +11,15 @@ description: From the approved script and Rafat's recorded voice, split the reel
 
 الفكرة من معنى جملتها، وبهذا الأسلوب وهذه الحركة تُرى.
 
-**أسلوب الرسم** واحد في كل المواضيع، وهو وصف كل صورة كما يأخذه مولّد الصور، وما يخصها في مكان `<…>` يُكتب حين تُطلب:
+**أسلوب الرسم** واحد في كل المواضيع، وهو وصف كل صورة كما يأخذه مولّد الصور. وما بين `< >` يخص كل صورة، ويُكتب حين تُطلب (§3):
 
 ```text
-Scene: <…>
+Scene: <ما في الصورة>
 
 Flat vector explainer illustration, vertical 9:16.
 Smooth stylized shapes with natural silhouettes and crisp edges, neither plain geometry nor intricate detail. No outlines. 2 to 3 flat tones per object.
 People have simple readable faces. Objects have no faces.
-<…>
+<أسطر نوعها>
 Vivid, harmonious colors with strong contrast, chosen to suit the subject: <الألوان>.
 No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, blur or transparency.
 ```
@@ -42,7 +42,7 @@ No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, b
 python3 tools/script_check.py <video> --scenes     # البطاقات كاملة، ومدة كل مشهد من الصوت
 ```
 
-## 2. ما يُركَّب منه الريل
+## 2. جدول الصور
 
 مع إصلاح الأفكار يُكتب في آخر ملف المشاهد، تحت العنوان `## 3. الصور`، جدول واحد لصور الريل كله، من تكوين المشاهد وتحولها، ويُفحص بـ`script_check.py <video> --scenes`. وتُطلب معه الأنماط الأربعة (§3).
 
@@ -63,9 +63,9 @@ python3 tools/script_check.py <video> --scenes     # البطاقات كاملة
 - **«كيف يُرى فيها»** ما يجعله من مشهده: هيئته، ومن أي ارتفاع يُرى، وإلى أين يتجه، ومن أين ضوؤه، كما في المكان الذي سيقف فيه.
 - **«ما يتحرك وحده منه»** جواب في كل صف: اسم كل ما يدور أو يتحرك داخل الشيء أو المكان وهو باقٍ فيه، بالإنجليزية، ما هو في الصورة لا حركته، وبه يُفصل في المرحلة 03؛ أو «لا شيء».
 
-## 3. الصور
+## 3. وصف الصور وطلبها
 
-ملفاتها في `images/`، بصيغة png أو jpg أو webp. ووصف كل صورة وصف §0 كاملًا، وفي مكان `<…>` أسطر نوعها:
+ملفاتها في `images/`، بصيغة png أو jpg أو webp. ووصف كل صورة وصف §0 كاملًا، وما بين `< >` فيه بحسب نوعها: سطر `Scene` كما هنا، وما تحته هنا مكان `<أسطر نوعها>`.
 
 **النمط**:
 
@@ -97,11 +97,11 @@ One flat plain <لون لا يوجد في شيء منها> background, with no s
 
 وما لا ينتظر من الصور صورة قبله يُطلب معًا:
 
-1. **أربعة أنماط**، `look-1` إلى `look-4`: المشهد الذي يمثّل الريل أصدق تمثيل، ويُكتب «المشهد النموذج» في رأس الملف. تختلف فعلًا في ألوانها وتكوينها، لا في أسلوب الرسم. ويغلب ما يناسب المحتوى، ويتسع لمشاهد الريل كلها، ويبقى واضحًا على هاتف، ومنه تُكتب «الهوية» في رأس الملف، وتكوينه في بطاقة المشهد النموذج.
-2. **صور الجدول**، `N01`، `N02`…: ألوانها ألوان «الهوية» بكلماتها نفسها في كل صورة، والصورة الفائزة تُعطى للمولّد مع كل وصف مرجعًا للأسلوب، ومعها لمن يعود في صورة ثانية أول صورة ظهر فيها. ومن كان في إحداهما يُضاف إلى الوصف: `Same character as the reference image.`
+1. **أربعة أنماط**، `look-1` إلى `look-4`: المشهد الذي يمثّل الريل أصدق تمثيل، ويُكتب «المشهد النموذج» في رأس الملف. تختلف فعلًا في ألوانها وتكوينها، لا في أسلوب الرسم. ويُختار ما يناسب المحتوى، ويتسع لمشاهد الريل كلها، ويبقى واضحًا على هاتف. ومن النمط المختار تُكتب «الهوية» في رأس الملف، وتكوينه في بطاقة المشهد النموذج.
+2. **صور الجدول**، `N01`، `N02`…: ألوانها ألوان «الهوية» بكلماتها نفسها في كل صورة، والنمط المختار يُعطى للمولّد مع كل وصف مرجعًا لأسلوب الرسم، ومعه لمن يعود في صورة ثانية أول صورة ظهر فيها. ومن كان في إحدى الصورتين يُضاف إلى الوصف: `Same character as the reference image.`
 
 وكل معروف يحدده النص بعينه يُكتب اسمه، وطرازه أو زمنه كما في `source/summary.txt`، في «كيف يُرى فيها»، وتُعطى صورته الحقيقية مع كل وصف هو فيه، ومنها أوصاف الأنماط، ومعها سطر الشبه: `A recognizable likeness of <اسمه> as in reference image <ترتيبها بين المرفقات>, drawn in this same flat style.`
-وسطر ما له وجه يحل محل جملة الوجوه: `People have simple readable faces.` للشخص، و`Objects have no faces.` لغيره كتمثال. وما لا صورة له يُعرف بما اشتهر به، والشخص بلباس عصره أيضًا.
+وسطر الشبه لما له وجه يحل محل جملته في الوصف: `People have simple readable faces.` للشخص، و`Objects have no faces.` لغيره كتمثال. وما لا صورة له يُعرف بما اشتهر به، والشخص بلباس عصره أيضًا.
 
 وبعد كل دفعة توضع في مجلدها، الأنماط ثم الصور:
 

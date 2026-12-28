@@ -33,9 +33,8 @@ With the scenes named, one that was built before and continues one of them is bu
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
 its card says; then its other moments, never more than a second apart. And qa/motion.png, on one line of time: the scene's frames, what
 the voice says, how much of the picture changes, and what each element does: its moves, with how far each goes, and its swaps. And in
-renders/, at full size: every moment of the model scene;
-of any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before
-are named apart.
+renders/, at full size: every moment of the model scene; of any other scene its start, its change (the moment least like the other two,
+the text aside) and its end. Those that are not as before are named apart.
 It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
 """
 from __future__ import annotations

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The commands of a Craft program whose id holds a word, each with its parameters as the installed program describes them.
 
-    python3 tools/commands.py vectorcraft stroke.
-    python3 tools/commands.py anicraft camera.set element.set_
-    python3 tools/commands.py filmcraft transition audioGain
+  python3 tools/commands.py vectorcraft stroke.
+  python3 tools/commands.py anicraft camera.set element.set_
+  python3 tools/commands.py filmcraft transition audioGain
 """
 from __future__ import annotations
 
