@@ -33,8 +33,8 @@ python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار،
 
 ## 2. ما يُصلح في الرسم
 
-- **اللون**: `"fill": {"6": {"color": "#rrggbb"}}` في سطر الجزء، لون غير لون الصورة، أو تدرج كما في `paint.setFill`.
-- **ما ليس شكلًا في الصورة يُرسم** بالأوامر أدناه على طبقة الجزء، واسمها في الخطوات بعده `"@outer"`: خط انقطع، أو ما نقص أو أخطأ فيه المولّد، وما يُفهم به الشيء ويضيع على هاتف.
+- **اللون**: `"fill": {"6": {"color": "#rrggbb"}}` في سطر الجزء، لون غير لون الصورة.
+- **ما ليس شكلًا في الصورة يُرسم** بالأوامر أدناه على طبقة الجزء، واسمها في الخطوات بعده `"@outer"`: خط انقطع، أو ما نقص أو أخطأ فيه المولّد، وما يُعرف به الشيء ويضيع على هاتف.
 - **موضع من الرسم يُكبَّر**، والصورة بجانبه تحت شبكة مرقّمة: `python3 tools/images.py grid <video> N03 --at 320,900,400,500`.
 
 الإحداثيات بالبكسل من أعلى يسار اللوح، وy إلى أسفل. وأي أمر آخر ومعطياته: `python3 tools/commands.py vectorcraft <كلمة>`.
@@ -50,8 +50,7 @@ python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار،
 |---|---|
 | شكل | `path.create {d}`، و`shape.rectangle` و`shape.ellipse {x, y, width, height}`، و`shape.polygon {cx, cy, radius, sides}`، و`shape.star {cx, cy, radius1, radius2, points}`، وكلها تأخذ `onLayer` |
 | خط | `paint.setStroke {"color"}` ثم `stroke.set {"weight": 6, "cap": "round", "join": "round"}`؛ ثم `paint.setStroke {"none": true, "defaultsOnly": true}` ليقف لما بعده |
-| تدرج | `paint.setFill {"gradient": {"kind": "linear", "start": [x, y], "end": [x, y], "stops": [{"offset": 0, "color": "#rrggbb", "opacity": 100}, …]}}`؛ و`radial` من مركزه إلى حافته |
-| اسم وشفافية | `object.setProps {"name", "opacity": 60}` |
+| اسم | `object.setProps {"name"}` |
 | قص شكل بمحيط آخر | القاص أعلى ما يُحدد ويفقد لونه، فيُرسم المحيط ثانية فوق `light` باسم `mask`، ثم `object.clippingMask.make {"ids": ["@light", "@mask"]}` |
 
-مزج، أو ظل، أو توهج، أو تمويه، أو قناع شفافية، أو تدرج على خط، لا يصل إلى AniCraft كما رُسم فيوقف الأمر رسمه: مكانه شكل ممتلئ بلون أو تدرج، أو `blend` و`filters` للجزء في سكربت المشهد. والشفافية لكل شكل وحده، لا لمجموعة تتداخل أشكالها.
+مزج، أو ظل، أو توهج، أو تمويه، أو قناع شفافية، أو تدرج على خط، لا يصل إلى AniCraft كما رُسم فيوقف الأمر رسمه: مكانه شكل ممتلئ بلون، أو `blend` و`filters` للجزء في سكربت المشهد.
