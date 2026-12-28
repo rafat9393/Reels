@@ -21,7 +21,7 @@ Smooth stylized shapes with natural silhouettes and crisp edges, neither plain g
 People have simple readable faces. Objects have no faces.
 <أسطر نوعها>
 Vivid, harmonious colors with strong contrast, chosen to suit the subject: <الألوان>.
-No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, blur or transparency.
+No text, letters or numbers, and no floating icons or symbols. No texture, soft gradients, glow, blur or transparency.
 ```
 
 **الحركة:**
