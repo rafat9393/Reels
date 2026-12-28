@@ -1,6 +1,6 @@
 ---
 name: scene-design
-description: From the approved script and Rafat's recorded voice, split the reel into scenes on the voice's own timing, find for each scene who lives what is said and what happens to them, choose the reel's look from four, have every place and everything in it generated whole and apart, and compose the scenes from them with their text; written as scene cards, the reel's images and a script for each scene. Stage 02 of WORKFLOW.md, and whenever an approved scene or its image is changed.
+description: From the approved script and Rafat's recorded voice, split the reel into scenes on the voice's own timing, find for each scene what its words are about, seen itself, and what happens to it, choose the reel's look from four, have every place and everything in it generated whole and apart, and compose the scenes from them with their text; written as scene cards, the reel's images and a script for each scene. Stage 02 of WORKFLOW.md, and whenever an approved scene or its image is changed.
 ---
 
 # المشاهد وصورها
@@ -31,10 +31,10 @@ python3 tools/script_check.py <video> --scenes     # البطاقات كاملة
 
 والصورة إما مكان وإما أشياء:
 
-- **المكان** وحده في صورته، `N01`: يملأ الإطار، وليس فيه من سيعيش المشهد ولا ما سيتحرك فيه. ويخدم كل مشهد يقع فيه، فلكل مشهد قربه منه وموضعه فيه.
+- **المكان** وحده في صورته، `N01`: يملأ الإطار، وليس فيه من سيقف فيه ولا ما سيتحرك. ويخدم كل مشهد يقع فيه، فلكل مشهد قربه منه وموضعه فيه.
 - **الأشياء** معًا على صورة واحدة خلفيتها لون واحد، `N02`: كل من في المشاهد وكل ما ينتقل أو يدخل أو يخرج، كل منه كامل وبعيد عن غيره. ولكل شيء صف باسمه، واسمه في المشاهد `N02.<thing>`، بالإنجليزية وبحروف صغيرة وشرطات. وما يتكرر نسخ من صورة واحدة.
-- **من يعيش المشهد جسد واحد يتحرك بأجزائه**: ما يفعله في «التحول» يفعله رأسه ويداه وما يمسكه، وهو باقٍ أمامنا. فتُسمّى أجزاؤه هذه في «ما يتحرك وحده منه»، وتُرى في صورته بارزة عن بقيته.
-- **ما يتبدل شكله منه**، كالوجه، شيء وحده يحمله الجسد ويتحرك معه: صف لكل شكل، والجسد في صفه بلاه. ولا تُطلب للشخص وقفة كاملة ثانية إلا لما لا تصل إليه أجزاء الأولى، ولها أجزاؤها هي أيضًا.
+- **الإنسان أو الكائن جسد واحد يتحرك بأجزائه**: ما يفعله في «التحول» يفعله رأسه ويداه وما يمسكه، وهو باقٍ أمامنا. فتُسمّى أجزاؤه هذه في «ما يتحرك وحده منه»، وتُرى في صورته بارزة عن بقيته.
+- **ما يتبدل شكله** صف لكل شكل، شيئًا كان أو وجه إنسان. والوجه يحمله الجسد ويتحرك معه، والجسد في صفه بلاه. ولا تُطلب للشخص وقفة كاملة ثانية إلا لما لا تصل إليه أجزاء الأولى، ولها أجزاؤها هي أيضًا.
 - **كل ما لشخص واحد على صورة واحدة**، فيبقى هو نفسه. وما بقي من أشياء الريل، ولو كانت لمشاهد مختلفة، يجتمع بقدر ما تتسع له الصورة، وما يكبر في مشهده يكبر فيها: ما كُبّر فوق ضعف حجمه خشنت حدوده.
 - **«كيف يُرى فيها»** ما يجعله من مشهده: هيئته، ومن أي ارتفاع يُرى، وإلى أين يتجه، ومن أين ضوؤه، كما في المكان الذي سيقف فيه.
 - **«ما يتحرك وحده منه»** جواب في كل صف: اسم كل ما يدور أو يتحرك داخل الشيء أو المكان وهو باقٍ فيه، بالإنجليزية، ما هو في الصورة لا حركته، وبه يُفصل في المرحلة 03؛ أو «لا شيء».
@@ -46,19 +46,20 @@ python3 tools/script_check.py <video> --scenes     # البطاقات كاملة
 ```text
 Scene: <…>
 
-Flat editorial vector illustration, vertical 9:16.
-Solid shapes with crisp edges, 2 to 3 tones per object, strong contrast.
+Flat vector explainer illustration, vertical 9:16.
+Smooth stylized shapes with natural silhouettes and crisp edges, neither plain geometry nor intricate detail. No outlines. 2 to 3 flat tones per object.
 <…>
-Colors and lighting that fit the mood of the topic.
+Vivid, harmonious colors with strong contrast, chosen to suit the subject: <الألوان>.
 No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, blur or transparency.
 ```
 
 **النمط**:
 
 ```text
-Scene: <المشهد النموذج في أقوى لحظاته، بتكوينه>
+Scene: <المشهد النموذج في أقوى لحظاته، بتكوينه في هذا النمط>
 
-One clear focal subject, few supporting elements, simple readable faces.
+One clear focal subject, few supporting elements.
+People have simple readable faces. Objects have no faces.
 Moving parts clearly separated from each other and from the background.
 A large calm area of one flat color for text, placed where the composition suits it.
 Important elements away from the side edges and the bottom.
@@ -75,17 +76,20 @@ Few supporting elements, large simple areas.
 **الأشياء**، بترتيب صفوفها في الجدول، فبه تعرف الأدوات أسماءها:
 
 ```text
-Scene: <العدد> separate objects, in rows from left to right: 1. <كيف يُرى الأول>, with <ما يتحرك وحده منه> clearly separated from the rest of it. 2. <كيف يُرى الثاني>.
+Scene: <العدد> separate items, in rows from left to right: 1. <كيف يُرى الأول>, with <ما يتحرك وحده منه> clearly separated from the rest of it. 2. <كيف يُرى الثاني>.
 
-Each object complete as described, with simple readable faces, well apart from the others and from the edges.
+Each item complete as described, well apart from the others and from the edges.
+People have simple readable faces. Objects have no faces.
 One flat plain <لون لا يوجد في شيء منها> background, with no shadow on it.
 ```
 
 وما لا ينتظر من الصور صورة قبله يُطلب معًا:
 
-1. **أربعة أنماط**، `look-1` إلى `look-4`: المشهد الذي يمثّل الريل أصدق تمثيل، بتكوينه نفسه في الأربعة، ويُكتب «المشهد النموذج» في رأس الملف. تختلف فعلًا في الرسم والألوان والضوء داخل الوصف، وما يميّز كلًا منها يُكتب مكان سطر الألوان والضوء. ويغلب ما يناسب المحتوى، ويتسع لمشاهد الريل كلها، ويبقى واضحًا على هاتف، ومنه تُكتب «الهوية» في رأس الملف.
-2. **صور الجدول**، `N01`، `N02`…: مكان سطر الألوان والضوء «الهوية» بكلماتها نفسها في كل صورة، والصورة الفائزة تُعطى للمولّد مع كل وصف مرجعًا للأسلوب، ومعها لمن يعود في صورة ثانية أول صورة ظهر فيها. ومن كان في إحداهما يُضاف إلى الوصف: `Same character as the reference image.`
-   وشخص أو مكان حقيقي بعينه تُعطى معها صورته الحقيقية.
+1. **أربعة أنماط**، `look-1` إلى `look-4`: المشهد الذي يمثّل الريل أصدق تمثيل، ويُكتب «المشهد النموذج» في رأس الملف. تختلف فعلًا في ألوانها وتكوينها، لا في أسلوب الرسم. ويغلب ما يناسب المحتوى، ويتسع لمشاهد الريل كلها، ويبقى واضحًا على هاتف، ومنه تُكتب «الهوية» في رأس الملف، وتكوينه في بطاقة المشهد النموذج.
+2. **صور الجدول**، `N01`، `N02`…: ألوانها ألوان «الهوية» بكلماتها نفسها في كل صورة، والصورة الفائزة تُعطى للمولّد مع كل وصف مرجعًا للأسلوب، ومعها لمن يعود في صورة ثانية أول صورة ظهر فيها. ومن كان في إحداهما يُضاف إلى الوصف: `Same character as the reference image.`
+
+وشخص أو مكان حقيقي بعينه تُعطى صورته الحقيقية مع كل وصف هو فيه، ومنها أوصاف الأنماط. وفي وصف الشخص يحل محل `People have simple readable faces.` سطر الشبه: `A recognizable likeness of the person in the reference photo, drawn in this same flat style.`
+ومن لا صورة له يُعرف بلباس عصره وما اشتهر به.
 
 وبعد كل دفعة توضع في مجلدها، الأنماط ثم الصور:
 
