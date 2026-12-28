@@ -114,11 +114,13 @@ class Script:
 
 @dataclass
 class Picture:
-    """An image of the reel, from its rows under «الصور»: a place, or things apart on one ground in the order they are asked for."""
+    """An image of what the scenes are composed of, from its rows under «العناصر»: a place, or things apart on one ground in the order they
+    are asked for."""
     name: str
     things: dict[str, list[str]] = made(default_factory=dict)      # each with the parts that move by themselves in it, man: [man.head]; a place is ""
-    said: dict[str, str] = made(default_factory=dict)              # how each is seen
+    said: dict[str, str] = made(default_factory=dict)              # what each is
     moves: dict[str, str] = made(default_factory=dict)             # what its row says of what moves in it, its parts or that nothing does
+    scenes: dict[str, str] = made(default_factory=dict)            # the scene whose image each is made from
     place: bool = False
     twice: list[str] = made(default_factory=list)
 
@@ -157,7 +159,7 @@ def expand(spec: str, order: list[str]) -> list[str] | None:
 
 
 class Scenes:
-    """scenes-v<k>.md: what the reel's scenes share, the scene table with a card for each scene, and the reel's images."""
+    """scenes-v<k>.md: what the reel's scenes share, the scene table with a card for each scene, and the images of what they are composed of."""
 
     def __init__(self, path: Path, order: list[str]):
         self.path, self.text = path, path.read_text(encoding="utf-8")
@@ -172,15 +174,15 @@ class Scenes:
                 said = next((x for x in c[1:] if LINE.match(x)), "")
                 self.rows.append(SceneRow(c[0], expand(said, order), said, cards.get(c[0])))
             elif DRAWING.fullmatch(c[0]):
-                self.picture(*(c + ["", "", ""])[:4])
+                self.picture(*(c + [""] * 4)[:5])
         self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
 
-    def picture(self, name: str, thing: str, said: str, moves: str) -> None:
-        """A row of «الصور»."""
+    def picture(self, name: str, thing: str, said: str, moves: str, scene: str) -> None:
+        """A row of «العناصر»."""
         p, thing = self.images.setdefault(name, Picture(name)), "".join(latin(thing)[:1])
         p.place = p.place or not thing
         p.twice += [thing or name] if thing in p.things else []
-        p.things[thing], p.said[thing], p.moves[thing] = [f"{thing}.{x}" if thing else x for x in latin(moves)], said, moves
+        p.things[thing], p.said[thing], p.moves[thing], p.scenes[thing] = [f"{thing}.{x}" if thing else x for x in latin(moves)], said, moves, next(iter(SCENE.findall(scene)), "")
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The scenes composed from their scripts, with their text, before AniCraft: from the reel's images (stage 02), then from the drawings
-that are made over them (stage 03). The choice is always made by looking.
+"""The scenes composed from their scripts, with their text, before AniCraft: from the images of their elements (stage 02), then from the
+drawings that are made over these (stage 03). The choice is always made by looking.
 
   python3 tools/board.py <video>              # every scene
   python3 tools/board.py <video> S03 S04      # these
@@ -10,20 +10,19 @@ AniCraft.
 
   {"add": "N01"}
   {"add": "N02.man", "x": 560, "y": 1380, "size": 900}
-  {"add": "N02.head-calm", "x": 575, "y": 850, "size": 420, "in": "N02.man"}
   {"add": "N03.bird", "x": [120, 540, 900], "y": [300, 220, 410], "size": [90, 130, 80], "at": 0.4, "each": 0.1}
   {"text": "L01-01", "x": 540, "y": 420, "ink": "#rrggbb", "accent": "#rrggbb"}
   {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}}
   {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}}
-  {"swap": "N02.head-calm", "to": "N02.head-tense", "at": "L01-02"}
+  {"swap": "N02.man.head", "to": "N02.head-tense", "at": "L01-02"}
   {"sound": "<what is heard>", "at": 2.1}
   {"remove": "N03.bird", "at": 3.4}
   {"continue": "S02", "drop": ["N07.cup"]}
 
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
 add     a place, N01, which fills the frame, or a thing of an image, N02.man, with the parts that its row names once it is drawn: until then
-        the lines that move them wait. x, y: where its middle stands. "size": the px of its longer side on the frame, or "scale" (1 = as
-        on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns it to face the other way.
+        what moves, swaps or covers with these waits. x, y: where its middle stands. "size": the px of its longer side on the frame, or
+        "scale" (1 = as on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns it to face the other way.
         "behind": what it goes under; the first added is at the back. "in": what carries it from then on: it moves, turns and grows with
         that. "as": a name of its own, for one more of the same thing.
         A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
@@ -42,8 +41,9 @@ text    the line's card, typed from the start of the line in the voice, on top o
         they stay for the lines after it. "type": "letter" types it by letters, not words; "align": "right".
 sound   what is heard then, for stage 06.
 
-It draws scenes/S03/board.png: how the scene starts, what has changed once each change has settled, and how it ends, over what its card
-says; and of several scenes, three to a page, scenes/board.png, board-p2.png …
+It draws scenes/S03/board.png: large, the scene's image (images/S03.png) beside the frame of the scene that is most like it; then its other
+frames, how it starts, what has changed once each change has settled, and how it ends; over what its card says. And of several scenes, two to
+a page, scenes/board.png, board-p2.png …
 It FAILs a line of a script that cannot be, a scene without all its lines of text, one of them outside the safe area, or under 4.5:1 on what
 is behind it at any moment while it is up, with the nearest place where it stands.
 """
@@ -58,22 +58,29 @@ from pathlib import Path
 
 from lib import paths, record
 
-PAGE = 3      # scenes on a page, so that each is still seen
-ASKED = ("المشهد وحده أولًا: يُكتب في «الجولات» ما يُرى فيه، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم يُقرأ ما تحته: هل هو «التحول» الذي في بطاقته؟\n"
-         "هل صار ما فيه مشهدًا واحدًا: بؤرة تسبق إليها العين وإطار ممتلئ حولها، وكل شيء بحجمه من غيره وعلى أرضه وفي ضوئه؟ وهل يزاحم سطر البؤرة، أو يمر تحته خط قوي؟\n"
-         "وبجانب جاريه: هل يختلف من أين ننظر، وكم نقترب، وأين يقف النص؟")
+PAGE = 2      # scenes on a page, so that each is still seen
+ASKED = ("المشهد بجانب صورته: هل كل شيء فيه في موضعه منها وبحجمه، على ما يقف عليه وداخل ما هو داخله؟\n"
+         "ثم لحظاته: هل يحدث فيها «التحول» الذي تحتها؟ وهل يزاحم سطر البؤرة، أو يمر تحته خط قوي؟")
 
 
-def strip(plan, k: int):
-    """The scene in a few frames side by side, each at 1/k, over what is said in it and the change its card says."""
-    from lib import sheets, view
+def strip(plan):
+    """The scene's image beside the frame most like it, and its other frames small, over what is said in it and the change its card says."""
+    from PIL import ImageChops, ImageStat
+    from lib import guides, sheets, view
     from lib.frame import FPS
     from lib.script import field, scenes_of, shown
     from lib.stage import newest_script
-    sc = plan.scene
-    tiles = [sheets.Tile(sheets.framed(view.frame(plan, f), k, safe=False), f"{sc.sid}  {f / FPS:.2f} s") for f in plan.changes()]
+    sc, small = plan.scene, lambda im, k: sheets.framed(im, k, safe=False)
+    image, frames = guides.find(sc.video, sc.sid), {f: view.frame(plan, f) for f in plan.changes()}
+    whole = guides.fitted(image) if image else frames[0]
+    near = min(frames, key=lambda f: sum(ImageStat.Stat(ImageChops.difference(small(view.frame(plan, f, text=False), 8), small(whole, 8))).mean))
+    large = [sheets.Tile(small(whole, 3), f"{sc.sid}, its image")] if image else []
+    large.append(sheets.Tile(small(frames.pop(near), 3), f"{sc.sid}  {near / FPS:.2f} s"))
+    rows = [sheets.grid(large, cols=2, gap=10)]
+    if frames:
+        rows.append(sheets.grid([sheets.Tile(small(im, 6), f"{f / FPS:.2f} s") for f, im in frames.items()], cols=-(-len(frames) // 2) if len(frames) > 1 else 1, gap=10))
     said = [" ".join(shown(newest_script(sc.video).lines[x].text) for x in sc.lines), f"التحول: {field(scenes_of(sc.video).card(sc.sid), 'التحول') or ''}"]
-    return sheets.under(sheets.grid(tiles, cols=7, gap=10), said)
+    return sheets.under(guides.row(rows, 0), said)
 
 
 def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool]:
@@ -86,12 +93,12 @@ def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool]:
         return [f"{sid} line {n}: {why}" for n, why in plan.errors], None, False
     fails = [f"{sid}: no text line for {', '.join(silent)}"] if (silent := [lid for lid in sc.lines if lid not in {t["id"] for t in plan.texts}]) else []
     fails += [f"{sid} {why}" for why in view.unread(plan, lambda f: view.frame(plan, f, text=False))]
-    out = sheets.saved(strip(plan, 3), sc.dir / "board.png")
+    out = sheets.saved(strip(plan), sc.dir / "board.png")
     return fails, out, out in sheets.AS_BEFORE
 
 
 def pages(video: Path) -> dict[Path, list[str]]:
-    """The scenes in the reel's order, three on a page: the pages, and which scenes each holds."""
+    """The scenes in the reel's order, PAGE on a page: the pages, and which scenes each holds."""
     from lib import stage
     order = [sc.sid for sc in stage.scenes(video, [])]
     return {video / "scenes" / (f"board-p{k // PAGE + 1}.png" if k else "board.png"): order[k:k + PAGE] for k in range(0, len(order), PAGE)}
@@ -120,7 +127,7 @@ def make(video: Path, names: list[str]) -> int:
             for file in (video / "scenes" / sid / "board.png" for sid in held):
                 if file.is_file():
                     with Image.open(file) as im:
-                        rows.append(im.convert("RGB").resize((round(im.width * 0.7), round(im.height * 0.7)), Image.LANCZOS))
+                        rows.append(im.convert("RGB"))
             seen.append(sheets.saved(guides.column(rows, 24), page))
     if seen and sheets.together("the scenes composed", seen):
         print(ASKED)

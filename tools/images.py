@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The images the reel is made from: the four looks, the places, and the things that stand apart on one ground (stage 02), and an image
-as the drawing is made over it (stage 03). The choice is always made by looking.
+"""The images the reel is made from: the four looks, every scene whole, and the scenes' elements, places and things that stand apart on one
+ground (stage 02); and an image of elements as the drawing is made over it (stage 03). The choice is always made by looking.
 
-  python3 tools/images.py sheet <video>                             # the four looks side by side; then every image of the reel, each thing
-        outlined and named as its rows name it
+  python3 tools/images.py sheet <video>                             # the four looks side by side; then the scenes' images; then, beside each
+        of these, what was made from it, each thing outlined and named as its row names it
   python3 tools/images.py shapes <video> N01 N02                    # an image's flat shapes, each with its number, for the "part" lines of
         the drawing's script: the image beside its shapes, and the places where small ones crowd, larger. The parts that are found in
         it by the names its rows give them (tools/lib/named.py) are in their colours there, and begin the script if there is none
@@ -11,9 +11,10 @@ as the drawing is made over it (stage 03). The choice is always made by looking.
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500    # a part of the image under a numbered grid, beside the same part of the
         drawing once it is built, and its outlines over the image; without --at, the whole image
 
-The files, as the generator gives them (png, jpg or webp), in <video>/images/: look-1 … look-4, and N01, N02 … as «الصور» lists them.
-A place is seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image that is missing, one of things whose
-ground is not one flat colour, one on which fewer stand apart than its rows name, and images with no «الهوية» at the head of the scenes' file.
+The files, as the generator gives them (png, jpg or webp), in <video>/images/: look-1 … look-4, S01, S02 … by the scenes' names, and N01,
+N02 … as «العناصر» lists them. A scene and a place are seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image
+that is missing, one of things whose ground is not one flat colour, one on which fewer stand apart than its rows name, and images of the
+scenes with no «الهوية» at the head of their file.
 """
 from __future__ import annotations
 
@@ -23,8 +24,13 @@ from pathlib import Path
 from lib import paths, record
 
 
-ASKED = ("هل كل شيء كامل وعليه اسمه الصحيح، وفي وضعيته التي يطلبها المشهد، ومن الجهة التي ننظر منها فيه، وما سيتحرك منه بارز عن بقيته؟ وهل المكان فارغ يصلح أن يقف فيه ما سيقف؟\n"
-         "هل الشخص هو نفسه في كل صوره، والمعروف بعينه يُعرف من أول نظرة، وهل يد واحدة رسمتها كلها، بالألوان نفسها وحواف واضحة؟ وما خرج أصعب من أن يُرسم نظيفًا يُولَّد أبسط.")
+ASKED = {
+    "scenes": ("كل صورة وحدها أولًا: يُكتب في «الجولات» ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم تُقرأ بطاقتها: هل هو «ماذا نرى»؟\n"
+               "هل هي مشهد واحد: بؤرة تسبق إليها العين وإطار ممتلئ حولها، وكل من فيه وما فيه كامل في وضعية طبيعية وبحجمه من غيره، وما سيتحرك بارز عما حوله؟\n"
+               "ثم معًا: هل يختلف كل مشهد عن جاره: من أين ننظر، وكم نقترب، وأين يقف النص؟ هل الشخص هو نفسه حيث عاد، والمعروف بعينه يُعرف من أول نظرة، وهل يد واحدة رسمتها كلها، "
+               "بالألوان نفسها وحواف واضحة؟ وما خرج أصعب من أن يُرسم نظيفًا يُولَّد أبسط."),
+    "elements": ("كل عنصر بجانب صورة مشهده: هل بقي كما هو فيها، بوضعيته وزاويته وضوئه، وكل ما هو داخله أو عليه في موضعه منه؟ وهل هو كامل، وعليه اسمه الصحيح؟\n"
+                 "هل المكان هو نفسه، وقد خلا مما يترك موضعه واكتمل ما كان خلفه؟")}
 
 
 def looks(video: Path, version: int) -> list[str]:
@@ -63,25 +69,56 @@ def seen(video: Path, name: str):
 def sheet(video: Path, a) -> int:
     from lib import guides, sheets
     from lib.script import field, filled, scenes_of
-    scenes, tiles = scenes_of(video), []
-    fails = looks(video, paths.version(scenes.path))
-    if not [*(video / "images").glob("N*")]:      # the looks come first
-        print("\n".join(f"FAIL {f}" for f in fails))
-        return 1 if fails else 0
-    if not filled(field(scenes.head, "الهوية")):
-        fails.append(f"{scenes.path.name}: «الهوية» is empty at the head of the file: every image is described with it")
-    for name in scenes.images:
+    table, small = scenes_of(video), lambda im: sheets.framed(im, 3, safe=False)
+    version, fails = paths.version(table.path), looks(video, paths.version(table.path))
+    if [*(video / "images").glob("[SN][0-9]*")]:      # the looks come first
+        if not filled(field(table.head, "الهوية")):
+            fails.append(f"{table.path.name}: «الهوية» is empty at the head of the file: every image is described with it")
+        whole = {s.id: guides.fitted(file) for s in table.rows if (file := guides.find(video, s.id))}
+        fails += [f"{s.id}: no image of the scene in {video / 'images'}" for s in table.rows if s.id not in whole]
+        listed = {*table.images, *(s.id for s in table.rows)}
+        fails += [f"{f.name}: neither «العناصر» nor the scenes' table lists it" for f in sorted((video / "images").glob("[SN][0-9]*")) if f.is_file() and f.stem not in listed]
+        if whole:
+            sheets.together("the scenes, each whole", sheets.pages([sheets.Tile(sheets.framed(im, 3), sid) for sid, im in whole.items()], video / "images" / f"scenes-v{version}.png", cols=3, per=6), ASKED["scenes"])
+        fails += elements(video, table, {sid: small(im) for sid, im in whole.items()}, small)
+    print("\n".join(f"FAIL {f}" for f in fails) or "every image that was asked for is there, and holds what its rows name")
+    return 1 if fails else 0
+
+
+def elements(video: Path, table, whole: dict, small) -> list[str]:
+    """The board of every scene's image beside what was made from it, and what is wrong with that. Until one of it is there, nothing."""
+    from lib import guides, sheets
+    if not [*(video / "images").glob("N[0-9]*")]:
+        return []
+    fails, shown, bad = [], {}, set()
+    for name in table.images:
         try:
-            tiles.append(sheets.Tile(sheets.framed(seen(video, name), 3, safe=False), name))
+            shown[name] = small(seen(video, name))
         except paths.Fail as e:
             fails.append(str(e))
             if file := guides.find(video, name):
-                tiles.append(sheets.Tile(sheets.framed(guides.fitted(file), 3, safe=False), name, ok=False))
-    fails += [f"{f.name}: «الصور» lists no such image" for f in sorted((video / "images").glob("N*")) if f.is_file() and f.stem not in scenes.images]
-    print("\n".join(f"FAIL {f}" for f in fails) or "every image is there, and holds what its rows name")
+                shown[name] = small(guides.fitted(file))
+                bad.add(name)
+    rows = [([sid], [n for n, p in table.images.items() if n in shown and sid in p.scenes.values()]) for sid in whole]
+    rows += [([], [n]) for n in shown if not any(n in made for _, made in rows)]
+    tiles = [sheets.Tile(guides.row([*(whole[sid] for sid in of), *(shown[n] for n in made)]), "   ".join([*of, *made]), ok=not bad & {*made}) for of, made in rows if made]
+    sheets.together("the scenes' elements, each beside the image it is made from",
+                    sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(table.path)}.png", cols=1, per=3), ASKED["elements"])
+    return fails
+
+
+def ruled(video: Path) -> None:
+    """The scenes' images under a grid, three to a page: where everything stands in them, and how large, in the frame's own pixels."""
+    from lib import guides, sheets
+    from lib.frame import H, W
+    from lib.script import scenes_of
+    whole = (0, 0, W, H)
+    tiles = [sheets.Tile(guides.ruled(guides.part(guides.fitted(file), whole, 540), whole), s.id) for s in scenes_of(video).rows if (file := guides.find(video, s.id))]
     if tiles:
-        sheets.together("the images", sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(scenes.path)}.png", cols=4, per=8), ASKED)
-    return 1 if fails else 0
+        (video / "images" / "grid").mkdir(exist_ok=True)
+        pages = sheets.pages(tiles, video / "images" / "grid" / "scenes.png", cols=3, per=3)
+        sheets.AS_BEFORE.difference_update(pages)      # an opening shows them to eyes that have not seen them
+        sheets.together("the scenes' images under the frame's grid", pages)
 
 
 def region(text: str) -> tuple[int, ...]:
@@ -129,13 +166,13 @@ def around(video: Path, name: str, thing: str) -> tuple[int, ...]:
 def shapes(video: Path, a, opening: bool = False) -> int:
     """opening: every drawing's script begins, and the shapes are shown of the images alone in which something moves by itself."""
     import vectors
-    from lib import guides, named, sheets
+    from lib import guides, named, sheets, stage
     from lib import shapes as flat
     from lib.frame import H, W
     folder, made, said, whole, pictures = video / "images" / "grid", [], [], (0, 0, W, H), guides.pictures(video)
     folder.mkdir(exist_ok=True)
     if strange := [n for n in a.names if n not in pictures]:
-        raise paths.Fail(f"«الصور» lists no {', '.join(strange)}")
+        raise paths.Fail(f"«العناصر» lists no {', '.join(strange)}")
     images = {name: guides.named(video, name) for name in a.names}
     shown = [name for name in images if pictures[name].inner or not opening]
     seen = dict(zip(shown, flat.of_all([images[n] for n in shown])))
@@ -146,7 +183,7 @@ def shapes(video: Path, a, opening: bool = False) -> int:
         parts = [flat.part(d) for d in lines]
         at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
         if gone := sorted({*pictures[name].inner} - {p.name for p in parts}) if begun else []:
-            said.append(f"{name}: no line yet for {', '.join(gone)}: each takes an outline drawn around it on the picture, and its joint\n")
+            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture, and its joint\n")
         if opening and not pictures[name].place:      # of things apart, those alone in which something moves
             boxes = [around(video, name, thing) for thing, inner in pictures[name].things.items() if inner]
             made.append(folder / f"{name}-shapes.png")
@@ -165,6 +202,8 @@ def shapes(video: Path, a, opening: bool = False) -> int:
             made.append(folder / f"{name}-shapes.png")
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(images[name]), whole, 760), flat.numbered(found, whole, 760, large, at)[0])]).save(made[-1])
         made += near
+    if begun:
+        said += [f"{new} takes the place of {old} in a scene: \"pivot\" in its line too, at the same joint\n" for new, old in stage.in_place(video).items() if new.partition(".")[0] in images]
     sheets.together(f"the shapes of {' '.join(shown)}", made, vectors.WHOLE if any(d["shapes"] != "rest" for lines in begun.values() for d in lines) else "")
     if shown and not a.at:
         print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")

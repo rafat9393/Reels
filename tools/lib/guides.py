@@ -27,7 +27,7 @@ def find(video: Path, name: str) -> Path | None:
 
 def named(video: Path, name: str) -> Path:
     if not (file := find(video, name)):
-        raise Fail(f"no image {name} in {video / 'images'}: a drawing is made over its image (stage 02)")
+        raise Fail(f"no image {name} in {video / 'images'} (stage 02)")
     return file
 
 

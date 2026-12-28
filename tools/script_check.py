@@ -23,10 +23,11 @@ FAIL (exit 1). R1–R10 are the limits of skills/script-writing/SKILL.md, §1 an
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
-and once «الصور» is written:
+and once «العناصر» is written:
   reel        no scene in the «المشهد النموذج» line at the head of the file
-  images      a row that does not say how its place or thing is seen, or what moves by itself in it; a name that is not small Latin letters
-              and digits, with - or _ between them, or stands twice in its image; an image that is a place and holds things too
+  elements    a row that does not say what its place or thing is, what moves by itself in it, or which scene's image it is made from; a name
+              that is not small Latin letters and digits, with - or _ between them, or stands twice in its image; an image that is a
+              place and holds things too
 """
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ RUN = 5                    # R1: a shared run of this many words counts as copyi
 WORDS = (180, 210)         # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
 LINE_WORDS = 12            # R10: about 4 s of fast speech
 TYPES = ("نص", "اقتباس")
-ASKED = ("الأفكار متتالية كما سيراها المشاهد: هل نرى في كل منها ما يدور عنه الكلام، هو نفسه لا رمزًا له، فيُفهم من نظرة، ويبقى يحدث له ما يُرى ما دام الكلام؟ وهل يختلف كل مشهد عن جاره؟ "
+ASKED = ("الأفكار متتالية كما سيراها المشاهد: هل نرى في كل منها ما يدور عنه الكلام، هو نفسه لا رمزًا له، فيُفهم من نظرة، ويبقى يحدث له ما يُرى ما دام الكلام؟ وهل يختلف كل مشهد عن جاره: من أين ننظر، وكم نقترب، وأين يقف النص؟ "
          "وهل يُرسم كل منها نظيفًا؟")
 
 
@@ -162,10 +163,10 @@ class Check:
                     self.fail("picture", f"{s.id}: «{f}» is missing or empty")
             if s.card is None:
                 self.fail("picture", f"{s.id}: no scene card (### {s.id}: ...)")
-        self.images(scenes)
+        self.elements(scenes)
 
-    def images(self, scenes: Scenes) -> None:
-        """The reel's images, each a place or things apart; before they are listed, the ideas are what there is to read."""
+    def elements(self, scenes: Scenes) -> None:
+        """What the scenes are composed of, each image a place or things apart; before it is listed, the ideas are what there is to read."""
         if not scenes.images:
             self.report.append(ASKED)
             return
@@ -173,17 +174,20 @@ class Check:
             self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
         for name, p in scenes.images.items():
             if p.place and any(p.things):
-                self.fail("images", f"{name} is a place, in the row that names no thing, and holds {', '.join(filter(None, p.things))}: things stand on an image of their own")
+                self.fail("elements", f"{name} is a place, in the row that names no thing, and holds {', '.join(filter(None, p.things))}: things stand on an image of their own")
             for thing in p.twice:
-                self.fail("images", f"{name}: {thing} has two rows")
+                self.fail("elements", f"{name}: {thing} has two rows")
             for said in [x for x in p.things if x and not re.fullmatch(NAME, x)] + [x for x in p.inner if not re.fullmatch(PART, x)]:
-                self.fail("images", f"{name}: {said}: a name is small Latin letters and digits, with - or _ between them, and starts with a letter")
-            for cells, what in ((p.said, "how it is seen"), (p.moves, "what moves by itself in it: its parts by their names, or «لا شيء»")):
+                self.fail("elements", f"{name}: {said}: a name is small Latin letters and digits, with - or _ between them, and starts with a letter")
+            for cells, what in ((p.said, "what it is"), (p.moves, "what moves by itself in it: its parts by their names, or «لا شيء»")):
                 for thing, cell in cells.items():
                     if not words(re.sub(r"<[^>]*>", "", cell)):
-                        self.fail("images", f"{name}{'.' if thing else ''}{thing}: its row does not say {what}")
+                        self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say {what}")
+            for thing, sid in p.scenes.items():
+                if sid not in {s.id for s in scenes.rows}:
+                    self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say which scene's image it is made from")
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
-        self.report.append(f"{len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
+        self.report.append(f"the scenes' elements on {len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
 
 
 def time_scenes(video, scenes: Scenes) -> None:

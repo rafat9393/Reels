@@ -165,6 +165,12 @@ def used(scene: Scene) -> list[str]:
     return list(dict.fromkeys(n for n in names if DRAWING.match(n)))
 
 
+def in_place(video: Path) -> dict[str, str]:
+    """What the scenes put in the place of a part of something, N02.head-tense, and that part, N02.man.head."""
+    swaps = [(str(d["swap"]), str(d.get("to"))) for sc in scenes(video, []) if sc.script.is_file() for _, kind, d in lines_of(sc)[0] if kind == "swap"]
+    return {to: of for of, to in swaps if "." in re.sub(rf"^{DRAWING.pattern}\.", "", of)}
+
+
 # ---------- what stands on the stage ----------
 
 def turned(v: tuple, degrees: float, k: float = 1.0) -> tuple:
@@ -390,6 +396,11 @@ class Plan:
             out += [x for x in self.elements.values() if x.parent is e]
         return out
 
+    def own(self, e: Element) -> list[Element]:
+        """What moves by itself in what an element shows, and not what else was put in it."""
+        top = lambda x: top(x.root) if x.root else x
+        return [x for x in self.followed([e])[1:] if top(x) is top(e)]
+
     # ---------- the scene's own lines ----------
 
     def on_sound(self, n, d):
@@ -446,7 +457,9 @@ class Plan:
         if self.targets(base):
             raise Bad("the name is taken" + (' (what came with continue is on the stage already)' if self.continued else "") + ': another of it takes a name of its own with "as"')
         behind = d.get("behind")
-        before = (self.undrawn_in(str(behind)) or self.named(behind))[0].name if behind is not None else None
+        before = None
+        if behind is not None and not ((under := self.undrawn_in(str(behind))) and not under[0].piece.part):      # until a place is drawn, no part of it stands before the rest
+            before = (under or self.named(behind))[0].name
         if not {"x", "y", "in", "as"} & set(d) and (whole := self.targets(base.rpartition(".")[0])):
             for e in whole:
                 self.join(e, base.rpartition(".")[2], d)
@@ -653,9 +666,9 @@ class Plan:
         if f < e.busy and {"x", "y", "size"} & set(d):
             raise Bad("it goes on moving past that: x, y and size are for one that has come to rest")
         was = e.at(f)[1] if f < e.busy else e.state
-        old, now = [x for x in self.elements.values() if x.root is e], e.place(was)
+        old, now = self.own(e), e.place(was)
         for x in old:
-            if stays := [y for y in self.elements.values() if y.parent is x and y.root is None]:
+            if stays := [y for y in self.elements.values() if y.parent is x and y not in old]:
                 raise Bad(f"{stays[0].name} is in {x.name}, which leaves with the swap: put it in {e.name}")
             if x.busy > f or x.start >= f:
                 raise Bad(f"{x.name} enters or moves until {max(x.start, x.busy) / FPS:.2f} s")
