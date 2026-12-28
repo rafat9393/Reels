@@ -12,7 +12,7 @@ The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (too
   {"move": "camera", "at": 0, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
   {"move": "N02.head-calm", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
   {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
-  {"cmd": "layer.set_opacity", "params": {"layer": "@N02.man", "opacity": 60}}
+  {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}
 
 move    also of what moves by itself in a thing or a place, by its name and about its pivot; and of the camera: x, y, zoom (percent: 100 is
         the whole frame) and rotation. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
@@ -20,9 +20,9 @@ move    also of what moves by itself in a thing or a place, by its name and abou
         list of them; and one "at", from which each starts as the one before it ends, or a list. In a run "by" counts from where the line
         found the element, so {} is back there. A swap may stand where one of its moves ends and the next starts, in a line after it.
         An act of several is one line too: each by its name, with its own run of "by", on the times and easings of the line.
-add     also "depth": px behind the stage, so that it moves less under the camera, and is drawn behind what has less; "filters", "blend": as
-        AniCraft takes them; "svg": the path of another SVG of the video, in place of a thing; "without": ["hat"], what moves by itself in
-        it and does not come with it: {"add": "N02.man.hat", "at": 2} brings it in later, where it lies.
+add     also "depth": px behind the stage, so that it moves less under the camera, and is drawn behind what has less; "filters": as AniCraft
+        takes them; "without": ["hat"], what moves by itself in it and does not come with it: {"add": "N02.man.hat", "at": 2} brings it in
+        later, where it lies.
 cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its frames from 0. "@name" is the layer of an element, a text or
         the camera, "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first
         move or swap run when everything is placed and nothing has moved yet, the others last. What it changes is not carried over to a
@@ -156,7 +156,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
     else:
         fails.append(f"count: {len(frames)} frames, the voice gives {sc.frames}: a command made a layer longer")
     shutil.rmtree(tmp)
-    report = [f"{'FAIL' if fails else 'ok'} {sc.sid}", *(f"FAIL {f}" for f in fails)]
+    report = [f"FAIL {sc.sid}: {f}" for f in fails] or [f"ok {sc.sid}"]
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     sheets.together(sc.sid, [f for f in (qa / "look.png", qa / "motion.png", *(full[f] for f in looks)) if f.is_file()])
@@ -287,7 +287,7 @@ def export(video: Path, a) -> int:
     if bad:
         print("\n".join(bad))
         return 1
-    sound = media.voice(video, stage.timings(video))
+    sound = video / stage.timings(video)["audio"]["file"]
     for run in runs:
         first, last = run[0][0], run[-1][0]
         out = video / "renders" / (f"preview-v{a.version}.mp4" if a.version else f"preview-{first.sid}-{last.sid}.mp4") if first is not last else first.dir / "qa" / "preview.mp4"

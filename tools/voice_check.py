@@ -42,7 +42,7 @@ COLUMNS = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id
 
 def the_one(folder: Path, kinds: tuple, named: str | None, what: str, command: str) -> Path:
     if named:
-        found = [p for p in (folder / named, Path(named).expanduser()) if p.is_file()][:1]
+        found = [p for p in [folder / Path(named).name] if p.is_file()]
     else:
         found = [p for p in sorted(folder.glob("*")) if p.suffix.lower() in kinds and p.name != "voice-check.txt"]
     if len(found) != 1:
@@ -164,7 +164,7 @@ def check(video: Path, a) -> int:
     if not SECONDS[0] <= length <= SECONDS[1]:
         fails.append(f"the voice is {length:.2f} s; a reel is {SECONDS[0]}–{SECONDS[1]} s")
     report = [f"{audio.name}: {length:.2f} s; {len(cues)} timed cues for {len(script.order)} lines, the last ends at {end:.2f} s", ""]
-    data = {"audio": {"file": str(audio.relative_to(video)) if audio.is_relative_to(video) else str(audio), "length": round(length, 3)},
+    data = {"audio": {"file": str(audio.relative_to(video)), "length": round(length, 3)},
             "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in timed.items()}}
     report += [f"{lid} {c['start']:.2f}–{c['end']:.2f}: {script.lines[lid].text} [{'×'.join(map(str, cards.room(script.lines[lid])))}]" for lid, c in timed.items()]
     out = folder / "timings.json"

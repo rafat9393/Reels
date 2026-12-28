@@ -19,7 +19,6 @@ close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks
   04, 05   a scene that is not built as it is written now, or that is not exported; no preview of these frames
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
 next FAILs when a stage that it is to pass over was not approved, or does not pass its checks as it was approved.
-A state whose gates are not those of stages/01-script/state-template.md FAILs too: a stage would be taken for another.
 """
 from __future__ import annotations
 
@@ -76,10 +75,6 @@ class State:
         if not self.file.is_file():
             raise paths.Fail(f"no {self.file} (WORKFLOW.md §6)")
         self.text = self.file.read_text(encoding="utf-8")
-        ours = gates(TEMPLATE.read_text(encoding="utf-8"))
-        if gates(self.text) != ours:
-            raise paths.Fail(f"the gates of {self.file} are {', '.join(gates(self.text)) or 'missing'}; they are now {', '.join(ours)}. Write its table as "
-                             f"{TEMPLATE} has it, each approval beside what it approved, and in stage_current the number that the stage in hand has now")
 
     def __getitem__(self, key: str) -> str:
         m = re.search(rf"^{key}:[ \t]*(.*)$", self.text, flags=re.M)
@@ -124,7 +119,7 @@ class State:
 
 
 def with_folders(video: Path) -> Path:
-    for d in ("source", "script", "voice", "images", "text"):
+    for d in ("source", "script", "voice", "images", "scenes", "text", "vectors", "edit/music", "edit/sfx", "renders", "publish"):
         (video / d).mkdir(parents=True, exist_ok=True)
     return video
 

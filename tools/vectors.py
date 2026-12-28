@@ -217,7 +217,7 @@ def draw(video: Path, a) -> int:
         pair, parts, folder = [], [], whole / name
         try:
             draw_one(folder, pair, parts)
-            print(f"{name}: PASS", flush=True)
+            print(f"ok {name}", flush=True)
         except paths.Fail as e:
             print(f"FAIL {name}: {e}", flush=True)
             failed = 1

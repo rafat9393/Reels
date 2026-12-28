@@ -93,9 +93,9 @@ def check(stage: str | None = None) -> int:
     fails = 0
     for name in STAGES.get(stage, CHECKS):
         try:
-            print(f"ok    {name}: {CHECKS[name]()}")
+            print(f"ok {name}: {CHECKS[name]()}")
         except (paths.Fail, ImportError) as e:
-            print(f"FAIL  {name}: {e}")
+            print(f"FAIL {name}: {e}")
             fails += 1
     print(f"Result: {'FAIL' if fails else 'PASS'} ({fails} fail)" + (": bash tools/install_tools.sh" if fails else ""))
     return 1 if fails else 0

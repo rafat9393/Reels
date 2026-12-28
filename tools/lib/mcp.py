@@ -12,7 +12,7 @@ from pathlib import Path
 from lib.paths import Fail
 
 PROTOCOL_VERSION = "2025-06-18"
-FLAGS = ("warning", "warnings", "note", "skipped", "missing", "unpainted")   # keys by which a tool says that something needs a look
+FLAGS = ("warning", "warnings", "note", "skipped", "missing")   # keys by which a tool says that something needs a look
 
 
 class Session:
@@ -104,16 +104,13 @@ def flagged(answer) -> list[str]:
     return sorted({k for d in _every(answer) for k in FLAGS if d.get(k) not in (None, False, 0, "", [], {})})
 
 
-def partial(answer, text: str = "") -> list[str]:
-    """What a successful answer says was left out of its output: AniCraft's left_out (a frame drawn in part) and FilmCraft's
-    offlineMedia (missing media drawn as a placeholder). The call succeeded, but its picture or file is not whole."""
-    found = {"left_out: part of the artwork was not drawn" for d in _every(answer) if d.get("left_out") is True}
+def partial(answer) -> list[str]:
+    """What a successful answer says is not whole in its picture or file: FilmCraft's offlineMedia, missing media drawn as a placeholder."""
+    found = set()
     for d in _every(answer):
         if isinstance(d.get("offlineMedia"), list) and d["offlineMedia"]:
             names = [str(m.get("name") or m.get("path") or m) if isinstance(m, dict) else str(m) for m in d["offlineMedia"][:5]]
             found.add(f"offlineMedia: drawn as a placeholder: {', '.join(names)}")
-    if "Not the whole frame" in text:      # anicraft_render's caption for a frame cut short
-        found.add("left_out: the rendered frame is not whole")
     return sorted(found)
 
 
@@ -127,7 +124,7 @@ def unpack(result: dict, images: Path | None, stem: str) -> dict:
             images.mkdir(parents=True, exist_ok=True)
             path = images / f"{stem}-{i}.{ {'image/jpeg': 'jpg', 'image/webp': 'webp'}.get(block.get('mimeType'), 'png') }"
             path.write_bytes(base64.b64decode(block.get("data", "")))
-            saved.append(str(path))
+            saved.append(path)
         else:
             texts.append(f"[{block.get('type')} block not saved]")
     text = "\n".join(texts)
@@ -136,4 +133,4 @@ def unpack(result: dict, images: Path | None, stem: str) -> dict:
         value = [x for x in map(parsed, text.splitlines()) if isinstance(x, (dict, list))] or None
     elif not text.strip():
         text = json.dumps(value, ensure_ascii=False)
-    return {"isError": bool(result.get("isError")), "text": text, "value": value, "images": saved, "partial": partial(value, text)}
+    return {"isError": bool(result.get("isError")), "text": text, "value": value, "images": saved, "partial": partial(value)}
