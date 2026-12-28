@@ -46,8 +46,8 @@ AMMAN = timezone(timedelta(hours=3))
 START = "ما تبدأ منه المرحلة"
 MOTION = (("skills/anicraft-animation/SKILL.md", ""), ("rules/DESIGN.md", "§4"), ("tools/board.py", ""), ("tools/scene.py", ""), (START, ""))
 READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", ""), (START, "")),),
-         "02": ((("skills/scene-design/SKILL.md", "§1"), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), (START, "")),
-                (("skills/scene-design/SKILL.md", "§2 §3"),),
+         "02": ((("skills/scene-design/SKILL.md", "§0 §1"), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), (START, "")),
+                (("skills/scene-design/SKILL.md", "§0 §2 §3"),),
                 (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""))),
          "03": ((("skills/vectorcraft-drawing/SKILL.md", "§1"), ("tools/vectors.py", ""), (START, "")),
                 (("skills/vectorcraft-drawing/SKILL.md", "§1 §2"), ("tools/vectors.py", ""), (START, ""))),

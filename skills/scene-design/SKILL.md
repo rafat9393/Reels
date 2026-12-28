@@ -7,8 +7,32 @@ description: From the approved script and Rafat's recorded voice, split the reel
 
 من صوت رافت إلى بطاقات المشاهد في `script/scenes-v<k>.md`، ثم صورها في `images/`، ثم سكربت كل مشهد الذي يركّبه منها. البطاقات من القالب بعناوينه وجداوله كما هي لأن الأدوات تقرؤها.
 
+## 0. بماذا يُرسم المشهد ويتحرك
+
+الفكرة من معنى جملتها، وبهذا الأسلوب وهذه الحركة تُرى.
+
+**أسلوب الرسم** واحد في كل المواضيع، وهو وصف كل صورة كما يأخذه مولّد الصور، وما يخصها في مكان `<…>` يُكتب حين تُطلب:
+
+```text
+Scene: <…>
+
+Flat vector explainer illustration, vertical 9:16.
+Smooth stylized shapes with natural silhouettes and crisp edges, neither plain geometry nor intricate detail. No outlines. 2 to 3 flat tones per object.
+People have simple readable faces. Objects have no faces.
+<…>
+Vivid, harmonious colors with strong contrast, chosen to suit the subject: <الألوان>.
+No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, blur or transparency.
+```
+
+**الحركة:**
+
+- كل شيء، وكل جزء يُفصل منه أو من المكان، ينتقل ويدور حول مفصله ويكبر ويصغر ويتغير لونه، ويتبعه ما يحمله. وأجزاء الشيء تتحرك معًا، لكل منها حركته وحالاته المتتابعة، وما يكشفه جزء حين يبتعد يُكمَل رسمه في المرحلة 03.
+- الرسم يبقى بشكله: لا ينثني إلا عند مفاصل أجزائه، ولا يتغير شكله بالتدريج، ولا يُرى من جهة أخرى. فالشكل الآخر، والوجه بتعبير آخر، والوقفة التي لا تصل إليها الأجزاء، رسم آخر يحل محله في لحظة.
+- ما يتكرر يُرسم مرة، ولكل نسخة منه مكانها وحجمها ولحظتها.
+- الكاميرا تقترب من المكان وتنتقل فيه وتدور، والقريب يتحرك معها أكثر من البعيد. ولا ترى من المكان أبعد مما في صورته.
+
 **الصعوبة بقدر ما يُرسم**: عدد الأشكال ودقة أصغر الخطوط، والمظهر الاحترافي يصنعه التكوين واللون والضوء لا كثرتها.
-ففكرة يصعب رسمها، أو يقوم معناها على شفافية أو وهج، تحل محلها أخرى تقول المعنى نفسه بقوتها، لا أضعف منها. ومعروف بعينه يُبسَّط إلى ما يُعرف به، ولا يحل محله غيره.
+ففكرة يصعب رسمها، أو يقوم معناها على شفافية أو وهج أو ما لا تستطيعه الحركة، تحل محلها أخرى تقول المعنى نفسه بقوتها، لا أضعف منها. ومعروف بعينه يُبسَّط إلى ما يُعرف به، ولا يحل محله غيره.
 
 ## 1. الأفكار
 
@@ -32,7 +56,7 @@ python3 tools/script_check.py <video> --scenes     # البطاقات كاملة
 والصورة إما مكان وإما أشياء:
 
 - **المكان** وحده في صورته، `N01`: يملأ الإطار، وليس فيه من سيقف فيه ولا ما سيتحرك. ويخدم كل مشهد يقع فيه، فلكل مشهد قربه منه وموضعه فيه.
-- **الأشياء** معًا على صورة واحدة خلفيتها لون واحد، `N02`: كل من في المشاهد وكل ما ينتقل أو يدخل أو يخرج، كل منه كامل وبعيد عن غيره. ولكل شيء صف باسمه، واسمه في المشاهد `N02.<thing>`، بالإنجليزية وبحروف صغيرة وشرطات. وما يتكرر نسخ من صورة واحدة.
+- **الأشياء** معًا على صورة واحدة خلفيتها لون واحد، `N02`: كل من في المشاهد وكل ما ينتقل أو يدخل أو يخرج، كل منه كامل وبعيد عن غيره. ولكل شيء صف باسمه، واسمه في المشاهد `N02.<thing>`، بالإنجليزية وبحروف صغيرة وشرطات.
 - **الإنسان أو الكائن جسد واحد يتحرك بأجزائه**: ما يفعله في «التحول» يفعله رأسه ويداه وما يمسكه، وهو باقٍ أمامنا. فتُسمّى أجزاؤه هذه في «ما يتحرك وحده منه»، وتُرى في صورته بارزة عن بقيته.
 - **ما يتبدل شكله** صف لكل شكل، شيئًا كان أو وجه إنسان. والوجه يحمله الجسد ويتحرك معه، والجسد في صفه بلاه. ولا تُطلب للشخص وقفة كاملة ثانية إلا لما لا تصل إليه أجزاء الأولى، ولها أجزاؤها هي أيضًا.
 - **كل ما لشخص واحد على صورة واحدة**، فيبقى هو نفسه. وما بقي من أشياء الريل، ولو كانت لمشاهد مختلفة، يجتمع بقدر ما تتسع له الصورة، وما يكبر في مشهده يكبر فيها: ما كُبّر فوق ضعف حجمه خشنت حدوده.
@@ -41,17 +65,7 @@ python3 tools/script_check.py <video> --scenes     # البطاقات كاملة
 
 ## 3. الصور
 
-ملفاتها في `images/`، بصيغة png أو jpg أو webp. ووصف كل صورة هذا كاملًا، وفي مكان `<…>` أسطر نوعها:
-
-```text
-Scene: <…>
-
-Flat vector explainer illustration, vertical 9:16.
-Smooth stylized shapes with natural silhouettes and crisp edges, neither plain geometry nor intricate detail. No outlines. 2 to 3 flat tones per object.
-<…>
-Vivid, harmonious colors with strong contrast, chosen to suit the subject: <الألوان>.
-No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, blur or transparency.
-```
+ملفاتها في `images/`، بصيغة png أو jpg أو webp. ووصف كل صورة وصف §0 كاملًا، وفي مكان `<…>` أسطر نوعها:
 
 **النمط**:
 
@@ -59,13 +73,12 @@ No text, letters, numbers, icons or symbols. No texture, soft gradients, glow, b
 Scene: <المشهد النموذج في أقوى لحظاته، بتكوينه في هذا النمط>
 
 One clear focal subject, few supporting elements.
-People have simple readable faces. Objects have no faces.
 Moving parts clearly separated from each other and from the background.
 A large calm area of one flat color for text, placed where the composition suits it.
 Important elements away from the side edges and the bottom.
 ```
 
-**المكان**:
+**المكان**، بلا سطر الوجوه:
 
 ```text
 Scene: <المكان، ومن أين ننظر إليه>, empty: no people, and none of what will stand or move in it.
@@ -79,7 +92,6 @@ Few supporting elements, large simple areas.
 Scene: <العدد> separate items, in rows from left to right: 1. <كيف يُرى الأول>, with <ما يتحرك وحده منه> clearly separated from the rest of it. 2. <كيف يُرى الثاني>.
 
 Each item complete as described, well apart from the others and from the edges.
-People have simple readable faces. Objects have no faces.
 One flat plain <لون لا يوجد في شيء منها> background, with no shadow on it.
 ```
 
