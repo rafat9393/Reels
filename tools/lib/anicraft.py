@@ -10,7 +10,7 @@ from pathlib import Path
 from lib import bend, svg
 from lib.frame import FPS, H, W
 from lib.paths import Fail, program
-from lib.stage import REST, Element, Plan
+from lib.stage import NEAREST, REST, Element, Plan
 from lib.things import Piece
 
 
@@ -234,8 +234,8 @@ class Builder:
         elif "filters" in e.extra:
             a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
             a.run("element.set_filters", filters=e.extra["filters"])
-        if "depth" in e.extra:
-            a.run("layer.set_depth", layer=e.layer, depth=e.extra["depth"])
+        if e.depth:
+            a.run("layer.set_depth", layer=e.layer, depth=e.depth)
 
     def pivot(self, e: Element, s: dict, piece: Piece, always: bool = False) -> None:
         """The point it turns and grows about, where that stands in this state."""
@@ -304,6 +304,8 @@ class Builder:
             a.run("library.place", bitmap=it["bitmap"], x=t["x"], y=t["y"])
         if t["end"] < self.s.frames:
             a.run("timeline.insert_blank_keyframe", layer=t["layer"], frame=t["end"])
+        if any(e.depth < 0 for e in self.p.elements.values()):
+            a.run("layer.set_depth", layer=t["layer"], depth=NEAREST)      # AniCraft draws by depth what is fixed to the screen too
 
     def film(self) -> None:
         """The camera's layer, its first state, and the texts fixed to the screen."""

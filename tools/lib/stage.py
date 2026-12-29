@@ -15,6 +15,7 @@ from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
 from lib.script import DRAWING, TIME, Script
+from lib.shapes import PAST
 from lib.things import Held, Piece, held
 
 KEYS = {"continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
@@ -24,6 +25,7 @@ KEYS = {"continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
 PROPS, CAMERA = ("x", "y", "scale", "rotation", "alpha"), ("x", "y", "zoom", "rotation")
 REST = {"x": W / 2, "y": H / 2, "zoom": 100.0, "rotation": 0.0}
 FOCAL = 1000      # px: how far AniCraft's camera stands from the stage at 100% (its crates/doc, camera.rs)
+NEAREST, DEEPEST = -500, 10000      # px behind the stage: the depths AniCraft takes
 SWAPPING = "it moves then, and AniCraft holds a tween still when its drawing changes: swap where one of its moves ends and the next starts"
 
 
@@ -194,6 +196,11 @@ class Element:
         self.moves, self.swaps, self.busy, self.start, self.end, self.gone, self.extra, self.carried_over = [], [], 0, start, None, False, extra, False
         self.layer = self.symbol = None
 
+    @property
+    def depth(self) -> float:
+        """How far behind the stage it stands, in px; below 0, before it."""
+        return self.extra.get("depth", 0)
+
     def offset(self, piece: Piece | None = None) -> tuple:
         """From its middle to the point it turns about, as it was placed."""
         p = piece or self.piece
@@ -336,6 +343,7 @@ class Plan:
         self.elements: dict[str, Element] = {}      # from the back to the front
         self.texts, self.commands, self.names, self.continued, self.colours = [], [], {}, None, {}
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
+        self.later = {}      # while a place or a thing is not drawn, the depth of it and of its parts, by their names: until then it goes whole, with the nearest to the stage
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
         lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
         first_move = min((n for n, kind, _ in lines if kind in ("move", "swap")), default=0)
@@ -347,6 +355,7 @@ class Plan:
             if kind == "cmd":
                 self.attempt(n, kind, d, n < first_move)
         self.leave()
+        self.errors += self.uncovered()
         self.errors.sort(key=lambda e: e[0])
 
     def attempt(self, n: int, kind: str, d: dict, *more) -> None:
@@ -425,6 +434,7 @@ class Plan:
             gone |= more
         self.continued, self.camera, self.camera_first = d["continue"], dict(e["camera"]), dict(e["camera"])
         stays = [k for k in e["elements"] if k["name"] not in gone]
+        self.later = {name: px for name, px in e.get("later", {}).items() if any(f"{name}.".startswith(f"{k['name']}.") for k in stays)}
         for k in stays:
             el = Element(k["name"], self.piece(k["of"], k["part"]), tuple(k["home"][:2]), k["scale"], k["flip"], k["home"][2], **k["extra"])
             el.state, el.first, el.unit, el.carried_over = dict(k["state"]), dict(k["state"]), k["unit"], True
@@ -519,20 +529,33 @@ class Plan:
     def part(e: Element, whole: Piece, parent: Element, p: Piece, start: int) -> Element:
         """A part of what an element shows, as it lies in it. AniCraft measures it from where the element was placed."""
         at = apply(e.matrix(e.rest, e.first_piece), (p.centre[0] - whole.centre[0], p.centre[1] - whole.centre[1]))
-        made = Element(f"{e.name}.{p.part[len(whole.part):].lstrip('.')}", p, at, e.scale, e.flip, e.home[2], parent, start, e, **{k: v for k, v in e.extra.items()})
+        made = Element(f"{e.name}.{p.part[len(whole.part):].lstrip('.')}", p, at, e.scale, e.flip, e.home[2], parent, start, e, **{**e.extra, "depth": parent.depth})
         made.first["alpha"] = made.state["alpha"] = e.state["alpha"]
         return made
 
-    @staticmethod
-    def dress(family: list[Element], d: dict) -> None:
-        """What a line gives a thing with its parts: filters to each, and its depth, one for all or one for each that is named."""
-        depth, own = d.get("depth"), {e.name[len(family[0].name):].lstrip(".") or family[0].name: e for e in family}
-        if isinstance(depth, dict) and set(depth) - set(own):
-            raise Bad(f"depth: no {', '.join(sorted(set(depth) - set(own)))}; it has {', '.join(own)}")
+    def dress(self, family: list[Element], d: dict) -> None:
+        """What a line gives a thing with its parts: filters to each, and its depth, one for all or one for each that is named; what is not
+        named is as deep as what carries it."""
+        top = family[0]
+        own, waits = {e.name[len(top.name):].lstrip(".") or top.name: e for e in family}, set()
+        if not (h := held(self.scene.video, top.piece.of)).drawn:
+            waits = {x[len(top.piece.part):].lstrip(".") for x in pictures(self.scene.video)[top.piece.of].inner if x.startswith(f"{top.piece.part}." if top.piece.part else "")}
+        said = d.get("depth")
+        depths = said if isinstance(said, dict) else {} if said is None else {top.name: said}
+        if unknown := set(depths) - set(own) - waits:
+            raise Bad(f"depth: no {', '.join(sorted(unknown))}; it has {', '.join([*own, *sorted(waits)])}")
+        for px in depths.values():
+            if isinstance(px, bool) or not isinstance(px, (int, float)) or not NEAREST <= px <= DEEPEST:
+                raise Bad(f"depth is px behind the stage, from {NEAREST} to {DEEPEST}, not {px!r}")
+        if waits & set(depths):
+            depths = {top.name: top.parent.depth if top.parent else 0, **depths}
+            self.later |= {top.name if name == top.name else f"{top.name}.{name}": px for name, px in depths.items()}
+            depths = {top.name: min(depths.values(), key=abs)}
         for name, e in own.items():
             if "filters" in d:
                 e.extra["filters"] = d["filters"]
-            if px := depth.get(name) if isinstance(depth, dict) else depth:
+            e.extra.pop("depth", None)
+            if px := depths.get(name, e.parent.depth if e.parent else 0):
                 e.extra["depth"] = px
 
     def insert(self, made: list[Element], at: int) -> None:
@@ -775,6 +798,49 @@ class Plan:
             self.names[d["as"]] = n
         self.commands.append((n, early, d))
 
+    # ---------- the camera among what stands near and far ----------
+
+    def uncovered(self) -> list[tuple[int, str]]:
+        """The camera's moves that take it past a place: its image ends at the frame's edge, and what it cuts there goes on by PAST."""
+        out, frame = [], [(x, y) for x in (0, W) for y in (0, H)]
+        for n, f0, f1, *_ in self.camera_moves:
+            past = {}
+            for f, e in ((f, e) for f in (f0, f1) for e in self.elements.values()):
+                carrier = e
+                while carrier and not carrier.moves:      # what moves by itself is looked at
+                    carrier = carrier.parent
+                if carrier or e.piece.joint or not held(self.scene.video, e.piece.of).place or not (m := self.matrix(e, f)):
+                    continue
+                piece = e.at(f)[0]
+                seen = [tuple(v + c for v, c in zip(apply(inverse(m), p), piece.centre)) for p in frame]
+                for k, end in enumerate((W, H)):
+                    low, high = (piece.centre[k] + s * piece.size[k] / 2 for s in (-1, 1))
+                    past[max(-PAST - min(p[k] for p in seen) if low <= 0 else 0, max(p[k] for p in seen) - end - PAST if high >= end else 0)] = f, e
+            if past and (px := max(past)) > 1:
+                (f, e), c = past[px], self.camera_at(past[px][0])
+                z = c["zoom"] / 100
+                within = ("zoom in, or turn less" if c["rotation"] else "at zoom 100 the frame is all of its image" if z < 1 else
+                          f"at this zoom x {W / 2 / z:.0f}–{W - W / 2 / z:.0f}, y {H / 2 / z:.0f}–{H - H / 2 / z:.0f} is in its image")
+                out.append((n, f"move camera: at {f / FPS:.2f} s it sees {px:.0f} px past all that is drawn of {e.name}: {within}"))
+        return out
+
+    def distances(self) -> dict[float, list[str]]:
+        """What stands at each depth, the nearest first: things and places, and the parts of them that stand nearer or farther."""
+        stands, out = [(e.name, e.depth) for e in self.elements.values() if not e.piece.joint and not (e.parent and e.parent.depth == e.depth) and e.name not in self.later], {}
+        for name, px in [*stands, *self.later.items()]:
+            out.setdefault(px, {})[re.sub(r"[:~]\d+", "", name)] = None
+        return {px: list(out[px]) for px in sorted(out)}
+
+    def carried(self, depth: float, f0: int, f1: int) -> float:
+        """How far the camera takes what stands at this depth over the screen between two frames, in px: the frame's corners, on average."""
+        a, b = self.through(f0, depth), self.through(f1, depth)
+        return sum(math.dist(apply(a, p), apply(b, p)) for p in ((x, y) for x in (0, W) for y in (0, H))) / 4 if a and b else 0.0
+
+    def swept(self, depth: float) -> float:
+        """The farthest that it takes it in the scene, from one end of its moves to another."""
+        ends = sorted({f for _, f0, f1, *_ in self.camera_moves for f in (f0, f1)})
+        return max((self.carried(depth, a, b) for i, a in enumerate(ends) for b in ends[i + 1:]), default=0.0)
+
     # ---------- what is looked at, and what the next scene starts from ----------
 
     def camera_at(self, f: float) -> dict:
@@ -786,15 +852,16 @@ class Plan:
             c = {k: a[k] + (end[k] - a[k]) * t for k in a}
         return c
 
-    def matrix(self, e: Element, f: float) -> tuple | None:
-        """From what an element shows on a frame, about its middle, to the frame; None when nothing of it is there."""
+    def matrix(self, e: Element, f: float, camera: bool = True) -> tuple | None:
+        """From what an element shows on a frame, about its middle, to the frame, through the camera or as it stands on the stage; None when
+        nothing of it is there."""
         if not (now := e.at(f)):
             return None
         m, p = e.matrix(now[1], now[0]), e.parent
         while p:
             there = p.at(f) or (p.piece, p.state)
             m, p = mul(mul(p.matrix(there[1], there[0]), inverse(p.matrix(p.rest, p.first_piece))), m), p.parent
-        return (through := self.through(f, e.extra.get("depth", 0))) and mul(through, m)
+        return m if not camera else (through := self.through(f, e.depth)) and mul(through, m)
 
     def bent(self, e: Element, f: float, eased=lambda ease, t: t) -> tuple:
         """How far each joint of what an element shows has carried what it moves by a frame, as matrices in that drawing's own numbers; nothing
@@ -871,7 +938,7 @@ class Plan:
     def ends_as(self) -> dict:
         """What is on the stage on the last frame."""
         shown = [e for e in self.elements.values() if not e.gone and (e.end is None or e.end >= self.scene.frames)]
-        return {"scene": self.scene.sid, "camera": self.camera, "elements": [e.kept() for e in shown]}
+        return {"scene": self.scene.sid, "camera": self.camera, "elements": [e.kept() for e in shown], **({"later": self.later} if self.later else {})}
 
     def sources(self) -> dict[str, str]:
         """Every file, line of text and end of a scene that this one is built from, with what it says now."""

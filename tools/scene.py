@@ -9,21 +9,17 @@
 The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (tools/board.py --help) and with what moves it:
 
   {"move": "N02.man.arm", "at": 0.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
-  {"move": "camera", "at": 0, "for": 1.2, "to": {"zoom": 130, "x": 600, "y": 800}, "ease": "CubicInOut"}
   {"move": "N02.man.head", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
   {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
   {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}
 
-move    also of a joint, which bends the drawing there with all that lies beyond it, and of a part, about its pivot, each by its name; and of
-        the camera: x, y, zoom (percent: 100 is the whole frame) and rotation. "ease": a preset name or any easing AniCraft takes; without
-        it the move is linear.
+move    also of a joint, which bends the drawing there with all that lies beyond it, and of a part, about its pivot, each by its name.
         A run of moves is one line: "by" or "to" is a list of states, taken one after another, with one "for" and one "ease" for all or a
         list of them; and one "at", from which each starts as the one before it ends, or a list. In a run "by" counts from where the line
         found the element, so {} is back there. A swap may stand where one of its moves ends and the next starts, in a line after it.
         An act of several is one line too: each by its name, with its own run of "by", on the times and easings of the line.
-add     also "depth": px behind the stage, so that it moves less under the camera, and is drawn behind what has less; "filters": as AniCraft
-        takes them; "without": ["hat"], a part of it that does not come with it: {"add": "N02.man.hat", "at": 2} brings it in later, where
-        it lies.
+add     also "filters": as AniCraft takes them; "without": ["hat"], a part of it that does not come with it: {"add": "N02.man.hat", "at": 2}
+        brings it in later, where it lies.
 cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its frames from 0. "@name" is the layer of an element, a text or
         the camera, "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first
         move or swap run when everything is placed and nothing has moved yet, the others last. What it changes is not carried over to a
@@ -33,7 +29,8 @@ With the scenes named, one that was built before and continues one of them is bu
 
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
 its card says; then its other moments, never more than a second apart. And qa/motion.png, on one line of time: the scene's frames, what
-the voice says, how much of the picture changes, and what each element does: its moves, with how far each goes, and its swaps. And in
+the voice says, how much of the picture changes, and what each element does: its moves, with how far each goes, and its swaps; and how far
+the camera takes what stands at each depth, the nearest first. And in
 renders/, at full size: every moment of the model scene; of any other scene its start, its change (the moment least like the other two,
 the text aside) and its end. Those that are not as before are named apart.
 It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
@@ -194,7 +191,7 @@ def moments_asked(sc, text: str | None) -> list[int]:
 
 
 ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
-         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم الحركة على زمن الكلام: ماذا يحدث لموضوع المشهد مع كل سطر، وبأي مفاصله وأجزائه، وهل يُرى ذلك على هاتف؟ "
+         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم الحركة على زمن الكلام: ماذا يحدث لموضوع المشهد مع كل سطر، وبأي مفاصله وأجزائه، وكم يسبق القريب البعيد مع الكاميرا، وهل يُرى ذلك على هاتف؟ "
          "وأي كلام يمر ولا يحدث فيه شيء؟")
 
 
