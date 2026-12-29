@@ -14,15 +14,16 @@ The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (too
   {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
   {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}
 
-move    also of what moves by itself in a thing or a place, by its name and about its pivot; and of the camera: x, y, zoom (percent: 100 is
-        the whole frame) and rotation. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
+move    also of a joint, which bends the drawing there with all that lies beyond it, and of a part, about its pivot, each by its name; and of
+        the camera: x, y, zoom (percent: 100 is the whole frame) and rotation. "ease": a preset name or any easing AniCraft takes; without
+        it the move is linear.
         A run of moves is one line: "by" or "to" is a list of states, taken one after another, with one "for" and one "ease" for all or a
         list of them; and one "at", from which each starts as the one before it ends, or a list. In a run "by" counts from where the line
         found the element, so {} is back there. A swap may stand where one of its moves ends and the next starts, in a line after it.
         An act of several is one line too: each by its name, with its own run of "by", on the times and easings of the line.
 add     also "depth": px behind the stage, so that it moves less under the camera, and is drawn behind what has less; "filters": as AniCraft
-        takes them; "without": ["hat"], what moves by itself in it and does not come with it: {"add": "N02.man.hat", "at": 2} brings it in
-        later, where it lies.
+        takes them; "without": ["hat"], a part of it that does not come with it: {"add": "N02.man.hat", "at": 2} brings it in later, where
+        it lies.
 cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its frames from 0. "@name" is the layer of an element, a text or
         the camera, "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first
         move or swap run when everything is placed and nothing has moved yet, the others last. What it changes is not carried over to a
@@ -193,7 +194,7 @@ def moments_asked(sc, text: str | None) -> list[int]:
 
 
 ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
-         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم الحركة على زمن الكلام: ماذا يحدث لموضوع المشهد مع كل سطر، وبأي أجزائه، وهل يُرى ذلك على هاتف؟ "
+         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم الحركة على زمن الكلام: ماذا يحدث لموضوع المشهد مع كل سطر، وبأي مفاصله وأجزائه، وهل يُرى ذلك على هاتف؟ "
          "وأي كلام يمر ولا يحدث فيه شيء؟")
 
 
@@ -305,7 +306,7 @@ def export(video: Path, a) -> int:
 # ---------- what the opening of a stage gives ----------
 
 def brief(video: Path, names: list[str]) -> int:
-    """What each scene is built from: its card, its lines on its own time, what moves by itself in its things, and its script."""
+    """What each scene is built from: its card, its lines on its own time, the joints and parts of its things, and its script."""
     import board
     from lib import sheets, stage
     from lib.script import scenes_of
@@ -330,7 +331,7 @@ def of_scene(sc, table, asked: set[str]) -> list[str]:
         of, _, part = name.partition(".")
         whole, *inner = things.held(sc.video, of).whole(part)
         if inner:
-            out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + ("" if p.pivot == p.centre else " (at its joint)") for p in inner))
+            out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + (" (a joint)" if p.joint else "" if p.pivot == p.centre else " (at its pivot)") for p in inner))
     if (before := sc.before) and before.sid not in asked and before.script.is_file():
         e = stage.ended(sc.video, before.sid)
         show = lambda s: ", ".join(f"{k} {round(x, 2):g}" for k, x in s.items())

@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from PIL import Image
 
-from lib import cards, shapes, svg
+from lib import bend, cards, shapes, svg
 from lib.frame import CONTRAST, EDGE, FPS, H, W, contrasts, hexc, letters_mask, worst
 from lib.geometry import apply, mul
 from lib.stage import Plan, inverse
@@ -17,32 +17,35 @@ FINE = 2      # a drawing is drawn at up to so many times its size, for what is 
 
 
 @functools.lru_cache(64)
-def picture(file, when: float, size: tuple, k: float, whole: bool) -> tuple[Image.Image, float, float]:
-    """What a piece shows, k pixels to one of its image, and where its corner lies from its middle."""
+def picture(file, when: float, size: tuple, k: float, whole: bool, bent: tuple) -> tuple[Image.Image, float, float]:
+    """What a piece shows, k pixels to one of its image, and where its corner lies from its middle. bent: its joints (Plan.bent)."""
     if file.suffix != ".svg":
         with Image.open(file) as im:
             return im.convert("RGBA"), 0, 0
-    x, y, w, h = svg.box(file)
-    past = shapes.PAST if whole else 4      # a place goes on past the frame
-    left, top = -size[0] / 2 - past, -size[1] / 2 - past
-    return svg.region(file, (x + w / 2 + left, y + h / 2 + top, size[0] + 2 * past, size[1] + 2 * past), k), left, top
+    data, past = file.read_bytes(), shapes.PAST if whole else 4      # a place goes on past the frame
+    x, y, w, h = svg.box(data)
+    ends = [c + s * v / 2 for s in (-1, 1) for c, v in zip((x + w / 2, y + h / 2), size)]
+    if bent:
+        data, ends = bend.of(file, when).posed(dict(bent))
+    left, top = (v - past for v in ends[:2])
+    return svg.region(data, (left, top, ends[2] - left + past, ends[3] - top + past), k), left - x - w / 2, top - y - h / 2
 
 
-def put(frame: Image.Image, piece: Piece, m: tuple, alpha: float) -> None:
+def put(frame: Image.Image, piece: Piece, m: tuple, alpha: float, bent: tuple = ()) -> None:
     """Draws a piece on the frame; m: from its image's pixels, about its middle, to the frame's."""
     if alpha > 0 and (seen := on_frame(piece.file, piece.file.stat().st_mtime, tuple(piece.size), piece.corner and tuple(c - m for c, m in zip(piece.corner, piece.centre)),
-                                       not piece.part, tuple(round(v, 4) for v in m), alpha)):
+                                       not piece.part, tuple(round(v, 4) for v in m), alpha, bent)):
         frame.alpha_composite(*seen)
 
 
 @functools.lru_cache(16)      # what stands still is the same on the next frame
-def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, m: tuple, alpha: float) -> tuple[Image.Image, tuple] | None:
+def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, m: tuple, alpha: float, bent: tuple) -> tuple[Image.Image, tuple] | None:
     """What of a piece is on the frame, and where."""
     large = (m[0] ** 2 + m[1] ** 2) ** 0.5
     if large < 0.002:
         return None
     k = 1.0 if corner else 0.25 if large <= 0.25 else 0.5 if large <= 0.5 else 1.0 if large <= 1 else float(FINE)
-    im, left, top = picture(file, when, size, k, whole)
+    im, left, top = picture(file, when, size, k, whole, bent)
     if corner:
         left, top = corner
         while large * 2 <= 1 and min(im.size) > 3:      # so that none of its pixels is skipped
@@ -64,9 +67,9 @@ def frame(plan: Plan, f: int, text: bool = True) -> Image.Image:
     """The scene on a frame, each line of text there from its start, whole."""
     out, deepest = Image.new("RGBA", (W, H), "#FFFFFF"), sorted(plan.elements.values(), key=lambda e: -e.extra.get("depth", 0))
     for e in deepest:
-        if m := plan.matrix(e, f):
+        if not e.piece.joint and (m := plan.matrix(e, f)):
             piece, state = e.at(f)
-            put(out, piece, m, state["alpha"] if state["scale"] else 0)
+            put(out, piece, m, state["alpha"] if state["scale"] else 0, plan.bent(e, f))
     for t in plan.texts if text else ():
         if t["start"] <= f < t["end"]:
             with Image.open(t["card"]["dir"] / "card.png") as im:

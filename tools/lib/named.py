@@ -1,6 +1,6 @@
 """How a drawing's script begins (tools/images.py shapes): a line for the place or for each thing of its image, which takes all its
-shapes, and one for each part that its row says moves by itself in it. Where such a part is SAM 3 finds by its name, and the image's own
-shapes (lib/shapes.py) that lie there are its part; its outline serves only through a shape that two parts share.
+shapes, one for each joint that its row names, to be filled in, and one for each part. Where a part is SAM 3 finds by its name, and the
+image's own shapes (lib/shapes.py) that lie there are its part; its outline serves only through a shape that two parts share.
 
 It is asked at Roboflow, which the images are sent to, with the key in ROBOFLOW_API_KEY. The key is read when it is asked and is in no
 file and no message. Without it, or with no answer, the shapes of these parts are gathered by their numbers."""
@@ -158,7 +158,7 @@ def taken(shape: np.ndarray, part: np.ndarray, least: float) -> np.ndarray | Non
 
 
 def gather(found: shapes.Shapes, things: list[Thing], names: list[str], thing: str) -> list[dict]:
-    """The lines of the parts that move by themselves in a thing, or in a place, which has no name; the largest first."""
+    """The lines of the parts in a thing, or in a place, which has no name; the largest first."""
     ours = found.whose == found.things.index(thing) + 1 if thing else np.ones(len(found.sizes), bool)
     mine = ours[found.own]
     inner = [Thing(t.word, t.sure, t.at & mine) for t in things if (t.at & mine).sum() > 0.5 * t.at.sum()]
@@ -190,13 +190,13 @@ def gather(found: shapes.Shapes, things: list[Thing], names: list[str], thing: s
                                                                        contour.path(got, np.full((4, *got.shape), 0.5), x, y, SMOOTH))
     for p in where:
         if on := p.rpartition(".")[0]:
-            lines[p]["pivot"] = joint(where[p], where.get(on, mine))
+            lines[p]["pivot"] = axis(where[p], where.get(on, mine))
     return sorted((lines[p] for p in where if lines[p]["shapes"]), key=lambda d: d["part"].count("."))      # what a part is in stands before it
 
 
-def joint(m: np.ndarray, on: np.ndarray) -> list[int]:
+def axis(m: np.ndarray, on: np.ndarray) -> list[int]:
     """The point a part turns about in the one it is on: its own middle where that one is all around it. Where it hangs from it, the
-    joint is seen, not measured, and stays empty."""
+    point is seen, not measured, and stays empty."""
     rim = m & shapes.spread(~m, 1)
     if (rim & shapes.spread(on & ~m, 3)).sum() < 0.9 * rim.sum():
         return []
@@ -209,12 +209,14 @@ def line(d: dict) -> str:
 
 
 def begin(video: Path, images: dict[str, Path], found: dict[str, shapes.Shapes], pictures: dict) -> dict[str, list[dict]]:
-    """The part lines of each of these images. A drawing's script begins with them, unless it has one. found: the shapes of those in which
-    something moves by itself."""
-    out, answers = {}, ask(video, {n: f for n, f in images.items() if pictures[n].inner}, {n: p.inner for n, p in pictures.items()})
+    """The first lines of each of these images. A drawing's script begins with them, unless it has one. found: the shapes of those that
+    have parts."""
+    apart = {n: [x for parts in p.things.values() for x in parts] for n, p in pictures.items()}
+    out, answers = {}, ask(video, {n: f for n, f in images.items() if apart[n]}, apart)
     for n in images:
         things = [Thing(w, sure, at) for w, sure, outlines in answers.get(n, []) if (at := filled(outlines)).any()]
-        out[n] = [d for thing, inner in pictures[n].things.items() for d in ({"part": thing or "bg", "shapes": "rest"}, *(gather(found[n], things, inner, thing) if things and inner else ()))]
+        out[n] = [d for thing, parts in pictures[n].things.items() for d in ({"part": thing or "bg", "shapes": "rest"}, *(gather(found[n], things, parts, thing) if things and parts else ()),
+                                                                             *({"joint": j, "at": [], "to": []} for j in pictures[n].joints[thing]))]
         if not (script := video / "vectors" / n / "edit" / f"{n}.jsonl").is_file():
             script.parent.mkdir(parents=True, exist_ok=True)
             script.write_text("".join(map(line, out[n])), encoding="utf-8")

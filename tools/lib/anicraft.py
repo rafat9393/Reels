@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from lib import bend, svg
 from lib.frame import FPS, H, W
 from lib.paths import Fail, program
 from lib.stage import REST, Element, Plan
@@ -84,6 +85,18 @@ def shown(pieces: list[Piece], out: Path) -> dict[str, int]:
     return left
 
 
+def along(points: list[dict], t: float) -> float:
+    """How far a move is, so much of its time after it began, by the points of its easing's curve (ease.info)."""
+    a, b = next(((a, b) for a, b in zip(points, points[1:]) if t <= b["x"]), points[-2:])
+    x, y = ((a[k], a["out"][i], b["in"][i], b[k]) for i, k in enumerate("xy"))
+    at = lambda p, u: (1 - u) ** 3 * p[0] + 3 * (1 - u) ** 2 * u * p[1] + 3 * (1 - u) * u * u * p[2] + u ** 3 * p[3]
+    low, high = 0.0, 1.0
+    for _ in range(30):
+        u = (low + high) / 2
+        low, high = (u, high) if at(x, u) < t else (low, u)
+    return at(y, low)
+
+
 class Builder:
     """Every step of a plan. A step AniCraft refuses ends its line or its element alone, so that one build shows every fault."""
 
@@ -93,7 +106,10 @@ class Builder:
         self.refused: list[tuple[int, Refused]] = []
         self.lost: set[str] = set()      # elements a refused step left half made
         self.names: dict[str, dict] = {}
-        self.library: dict[Path, int] = {}
+        self.library: dict[tuple, int] = {}
+        self.eases: dict[str, list] = {}
+        self.poses = self.s.dir / "tmp" / "poses"      # of what bends, a file each until they are in the library
+        self.poses.mkdir(parents=True, exist_ok=True)
 
     def guard(self, line: int, name: str | None, step, *args) -> None:
         if name in self.lost:
@@ -112,7 +128,8 @@ class Builder:
         p, a = self.p, self.a
         a.run("file.new", width=W, height=H, fps=FPS)
         a.run("timeline.insert_frame", frame=self.s.frames - 1)      # every layer made after this one is as long as the scene
-        els = list(p.elements.values())
+        # a joint has a layer only where something lies on it, and goes with it
+        els = [e for e in p.elements.values() if not e.piece.joint or any(not x.piece.joint for x in p.followed([e]))]
         for e in els:
             self.guard(0, e.name, self.put, e)
         for e in sorted((e for e in els if e.parent), key=self.under):
@@ -150,16 +167,60 @@ class Builder:
         self.a.run("timeline.insert_keyframe", layer=layer, frame=frame)
         self.a.run("layer.select", layer=layer, select=True)
 
-    def symbol(self, piece: Piece) -> int:
-        """What a piece shows, in AniCraft's library, once for all its copies."""
-        if piece.file not in self.library:
-            self.library[piece.file] = self.a.run("file.import_to_library", path=str(piece.file), name=piece.name)["symbol"]
-        return self.library[piece.file]
+    def symbol(self, piece: Piece, bent: tuple = ()) -> int:
+        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies."""
+        if (piece.file, bent) not in self.library:
+            file, name = piece.file, piece.name
+            if piece.joint:
+                file, name = self.poses / "joint.svg", "joint"      # AniCraft carries by something that is there: put() hides it
+                file.write_text(f'<svg xmlns="{svg.NS}" viewBox="-5 -5 10 10" width="10" height="10"><path d="M-5 -5 L5 -5 L5 5 L-5 5 Z"/></svg>', encoding="utf-8")
+            elif bent:
+                file, name = self.poses / f"{len(self.library)}.svg", f"{name} {len(self.library)}"
+                file.write_bytes(bend.of(piece.file, piece.file.stat().st_mtime).posed(dict(bent))[0])
+            self.library[piece.file, bent] = self.a.run("file.import_to_library", path=str(file), name=name)["symbol"]
+        return self.library[piece.file, bent]
+
+    def eased(self, ease, t: float) -> float:
+        """How far a move with this easing is, as AniCraft has it."""
+        if not ease:
+            return t
+        if (key := json.dumps(ease)) not in self.eases:
+            self.a.run("ease.save", name="asked", easing=ease, replace=True)
+            self.eases[key] = self.a.run("ease.info", saved="asked")["points"]
+            self.a.run("ease.delete", name="asked")
+        return along(self.eases[key], t)
+
+    def showing(self, e: Element, start: int) -> int:
+        """What an element shows from a frame on, until it leaves or shows another drawing: the drawing, or, while its joints move, a clip of
+        its own with the drawing as they stand on every frame."""
+        a, end = self.a, min([w[1] for w in e.swaps if w[1] > start] + [e.end or self.s.frames])
+        piece = e.at(start)[0]
+        poses = [self.p.bent(e, f, self.eased) for f in range(start, end)]
+        if not any(poses):
+            return self.symbol(piece)
+        shown = [self.symbol(piece, bent) for bent in poses]
+        a.run("timeline.goto", frame=0)
+        scratch = a.run("layer.new", name="scratch")["layer"]
+        a.run("library.place", symbol=shown[0], x=0, y=0)
+        clip = a.run("modify.convert_to_symbol", name=f"{e.name} from {start}", kind="movie_clip")["symbol"]
+        inner = a.run("symbol.edit", symbol=clip)["layer"]
+        a.run("layer.select", layer=inner, select=True)
+        a.run("element.set_transform", x=0, y=0)      # the drawing's middle at the clip's own
+        if len(shown) > 1:
+            a.run("timeline.insert_frame", frame=len(shown) - 1)
+        for f, (was, now) in enumerate(zip(shown, shown[1:]), 1):
+            if now != was:
+                self.key(inner, f)
+                a.run("element.swap_symbol", symbol=now)
+        a.run("symbol.exit", all=True)
+        a.run("layer.delete", layer=scratch)
+        return clip
 
     def put(self, e: Element) -> None:
         """The element on a layer of its own, from the frame it enters, where it was placed."""
         a, at = self.a, e.place(e.rest, e.first_piece)
-        e.layer, e.symbol = self.layer(e.name), self.symbol(e.first_piece)
+        e.symbol = self.showing(e, e.start)
+        e.layer = self.layer(e.name)
         if e.start:
             a.run("timeline.insert_blank_keyframe", layer=e.layer, frame=e.start)
         a.run("timeline.goto", frame=e.start)
@@ -168,7 +229,9 @@ class Builder:
         if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
             a.run("element.set_transform", **at)
         self.pivot(e, e.rest, e.first_piece)
-        if "filters" in e.extra:
+        if e.piece.joint:
+            a.run("element.set_alpha", alpha=0)
+        elif "filters" in e.extra:
             a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
             a.run("element.set_filters", filters=e.extra["filters"])
         if "depth" in e.extra:
@@ -218,7 +281,7 @@ class Builder:
         self.a.run("timeline.create_tween", layer=e.layer, frame=f0, **({"easing": ease} if ease else {}))
 
     def swap(self, e: Element, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
-        symbol = self.symbol(piece)
+        symbol = self.showing(e, frame)
         self.key(e.layer, frame)
         self.a.run("element.swap_symbol", symbol=symbol)
         if e.place(state, piece) != e.place(was, before):

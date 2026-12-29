@@ -42,11 +42,11 @@ def far(ends: list[tuple], a, b) -> float:
 
 
 def rows(plan: Plan) -> dict[str, dict]:
-    """What each element does, copies together: when it is on the stage, its moves with how far each goes, and its swaps. A place that
-    does not move is left out."""
+    """What each element does, copies together: when it is on the stage, its moves with how far each goes, and its swaps. A place and a
+    joint that do not move are left out."""
     out: dict[str, dict] = {}
     for e in plan.elements.values():
-        if not e.piece.part and not e.moves and not e.parent:
+        if not e.moves and (e.piece.joint or not e.piece.part and not e.parent):
             continue
         r = out.setdefault(re.sub(r"[:~]\d+", "", e.name), {"on": [], "moves": [], "swaps": []})
         r["on"].append((e.start, e.end or plan.scene.frames))

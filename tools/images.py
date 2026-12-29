@@ -6,7 +6,8 @@ ground (stage 02); and an image of elements as the drawing is made over it (stag
         of these, what was made from it, each thing outlined and named as its row names it
   python3 tools/images.py shapes <video> N01 N02                    # an image's flat shapes, each with its number, for the "part" lines of
         the drawing's script: the image beside its shapes, and the places where small ones crowd, larger. The parts that are found in
-        it by the names its rows give them (tools/lib/named.py) are in their colours there, and begin the script if there is none
+        it by the names its rows give them (tools/lib/named.py) are in their colours there; these and the joints that its rows name
+        begin the script if there is none
   python3 tools/images.py shapes <video> N01 --at 320,900,400,500   # these parts of it larger instead: left, top, width, height
   python3 tools/images.py grid  <video> N01 --at 320,900,400,500    # a part of the image under a numbered grid, beside the same part of the
         drawing once it is built, and its outlines over the image; without --at, the whole image
@@ -26,7 +27,7 @@ from lib import paths, record
 
 ASKED = {
     "scenes": ("كل صورة وحدها أولًا: يُكتب في «الجولات» ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم تُقرأ بطاقتها: هل هو «ماذا نرى»؟\n"
-               "هل هي مشهد واحد: بؤرة تسبق إليها العين وإطار ممتلئ حولها، وكل من فيه وما فيه كامل في وضعية طبيعية وبحجمه من غيره، وما سيتحرك بارز عما حوله؟\n"
+               "هل هي مشهد واحد: بؤرة تسبق إليها العين وإطار ممتلئ حولها، وكل من فيه وما فيه كامل في وضعية طبيعية وبحجمه من غيره، وما سينثني أو يتحرك ظاهر كله، وبعيد عما خلفه ما أمكن؟\n"
                "ثم معًا: هل يختلف كل مشهد عن جاره: من أين ننظر، وكم نقترب، وأين يقف النص؟ هل الشخص هو نفسه حيث عاد، والمعروف بعينه يُعرف من أول نظرة، وهل يد واحدة رسمتها كلها، "
                "بالألوان نفسها وحواف واضحة؟ وما خرج أصعب من أن يُرسم نظيفًا يُولَّد أبسط."),
     "elements": ("كل عنصر بجانب صورة مشهده: هل بقي كما هو فيها، بوضعيته وزاويته وضوئه، وكل ما هو داخله أو عليه في موضعه منه؟ وهل هو كامل، وعليه اسمه الصحيح؟\n"
@@ -164,7 +165,8 @@ def around(video: Path, name: str, thing: str) -> tuple[int, ...]:
 
 
 def shapes(video: Path, a, opening: bool = False) -> int:
-    """opening: every drawing's script begins, and the shapes are shown of the images alone in which something moves by itself."""
+    """opening: every drawing's script begins, and the images alone are shown in which something moves by itself: under a grid, and with
+    their shapes where a part is made of these."""
     import vectors
     from lib import guides, named, sheets, stage
     from lib import shapes as flat
@@ -175,19 +177,25 @@ def shapes(video: Path, a, opening: bool = False) -> int:
         raise paths.Fail(f"«العناصر» lists no {', '.join(strange)}")
     images = {name: guides.named(video, name) for name in a.names}
     shown = [name for name in images if pictures[name].inner or not opening]
-    seen = dict(zip(shown, flat.of_all([images[n] for n in shown])))
+    cut = [name for name in shown if any(pictures[name].things.values()) or not opening]
+    seen = dict(zip(cut, flat.of_all([images[n] for n in cut])))
     begun = named.begin(video, images, seen, pictures) if not a.at else {}
     for name in shown:
-        (folder / f"{name}-shapes.txt").write_text("".join(f"{seen[name].said(n + 1)}\n" for n in range(len(seen[name].sizes))), encoding="utf-8")
-        found, lines = seen[name], [d for d in begun.get(name, []) if d["shapes"] != "rest"]
-        parts = [flat.part(d) for d in lines]
+        found, parts = seen.get(name), [flat.part(d) for d in begun.get(name, []) if d.get("shapes", "rest") != "rest"]
+        if found:
+            (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
         at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
-        if gone := sorted({*pictures[name].inner} - {p.name for p in parts}) if begun else []:
-            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture, and its joint\n")
+        if gone := sorted({x for of in pictures[name].things.values() for x in of} - {p.name for p in parts}) if begun else []:
+            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture, and its pivot\n")
         if opening and not pictures[name].place:      # of things apart, those alone in which something moves
-            boxes = [around(video, name, thing) for thing, inner in pictures[name].things.items() if inner]
+            rows = []
+            for thing, of in pictures[name].things.items():
+                if of or pictures[name].joints[thing]:
+                    box = around(video, name, thing)
+                    views = [guides.part(guides.fitted(images[name]), box, 700), *([flat.numbered(found, box, 700, parts=at)[0]] if of else [])]
+                    rows.append(guides.row([guides.ruled(im, box) for im in views]))
             made.append(folder / f"{name}-shapes.png")
-            guides.column([guides.row([guides.ruled(im, box) for im in (guides.part(guides.fitted(images[name]), box, 700), flat.numbered(found, box, 700, parts=at)[0])]) for box in boxes]).save(made[-1])
+            guides.column(rows).save(made[-1])
             continue
         places, near = [region(x) for x in a.at or []] or flat.crowded(found, held), []
         if places:
@@ -203,14 +211,14 @@ def shapes(video: Path, a, opening: bool = False) -> int:
             guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(images[name]), whole, 760), flat.numbered(found, whole, 760, large, at)[0])]).save(made[-1])
         made += near
     if begun:
-        said += [f"{new} takes the place of {old} in a scene: \"pivot\" in its line too, at the same joint\n" for new, old in stage.in_place(video).items() if new.partition(".")[0] in images]
-    sheets.together(f"the shapes of {' '.join(shown)}", made, vectors.WHOLE if any(d["shapes"] != "rest" for lines in begun.values() for d in lines) else "")
-    if shown and not a.at:
+        said += [f"{new} takes the place of {old} in a scene: \"pivot\" in its line too, at the same place\n" for new, old in stage.in_place(video).items() if new.partition(".")[0] in images]
+    sheets.together(f"the shapes of {' '.join(shown)}", made, vectors.WHOLE if any(d.get("shapes", "rest") != "rest" for lines in begun.values() for d in lines) else "")
+    if cut and not a.at:
         print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")
     if begun:
         print(f"every drawing has its script, {video / 'vectors' / 'N<nn>' / 'edit' / 'N<nn>.jsonl'}: a line for its place, or for each of its things, that takes all "
-              "its shapes; and for what moves by itself in them:")
-        found = {name: [d for d in lines if d["shapes"] != "rest"] for name, lines in begun.items()}
+              "its shapes; and for each of their joints, to be filled in, and of their parts:")
+        found = {name: [d for d in lines if d.get("shapes") != "rest"] for name, lines in begun.items()}
         print("".join([*(f"{name}:\n{''.join(map(named.line, lines))}" for name, lines in found.items() if lines), *said]) or "nothing", end="\n")
     return 0
 

@@ -22,15 +22,17 @@ REACH = 40                   # px: what lies farther than this from every thing,
 
 @dataclass
 class Piece:
-    """A place, a thing or a part, as a picture of its own. Where it lies is said in the pixels of its image."""
+    """A place, a thing or a part, as a picture of its own; or a joint, where one of them bends. Where it lies is said in the pixels of
+    its image."""
     of: str                  # N02
     part: str                # man, or man.head; "" for a place
     file: Path
     centre: tuple            # the middle of what it shows, which stands at its x, y on the stage
     size: tuple
     pivot: tuple             # what it turns and grows about
-    parent: str | None = None      # the part it follows
+    parent: str | None = None      # the part or the joint it follows
     corner: tuple | None = None    # of a picture cut from an image, where its corner lies
+    joint: bool = False            # it shows nothing itself: its middle and size are of what it moves, from the joint to the ends of all that it carries
 
     @property
     def name(self) -> str:
@@ -51,7 +53,7 @@ class Held:
 
 def kept(folder: Path, of: str, drawn: bool) -> Held:
     said = json.loads((folder / "split.json").read_text(encoding="utf-8"))
-    pieces = [Piece(of, p["part"], folder / p["file"], *map(tuple, (p["centre"], p["size"], p["pivot"])), p.get("parent"), p.get("corner") and tuple(p["corner"]))
+    pieces = [Piece(of, p["part"], folder / p["file"], *map(tuple, (p["centre"], p["size"], p["pivot"])), p.get("parent"), p.get("corner") and tuple(p["corner"]), "to" in p)
               for p in said["pieces"]]
     return Held(said["place"], drawn, {p.part: p for p in pieces})
 

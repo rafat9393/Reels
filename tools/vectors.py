@@ -6,20 +6,22 @@
 
 Each is built from an empty sheet of the frame's size by its script, vectors/N01/edit/N01.jsonl, one JSON object a line (# starts a
 comment). What stops one drawing does not stop the others. Its lines:
-  {"part": "man.arm", "shapes": "M… Z"}   one for each thing and part, from back to front: §1 of the skill
+  {"part": "outer", "shapes": "rest"}     one for each thing, and for each part that is drawn apart, from back to front: §1 of the skill
+  {"joint": "outer.near", "at": [430, 610], "to": [560, 740]}   one for each place where a thing or a part bends: §1 too
   {"command": ..., "params": {...}}       a step in VectorCraft. "as": "shape" names what it makes ("as": ["a", "b"] for several), and
                                           "@shape" is its id in any later step
-  {"shared-pivot": "one,two"}     parts that truly turn about one joint
+  {"shared-pivot": "one,two"}     parts that truly turn about one axis
   {"outside-pivot": "three"}      parts that turn about a point off themselves
 
 Its pictures, in the drawing's folder:
   look.png      the image, the drawing, pink where it is not as the image, and the two at arm's length; under them the image and the
                 drawing where they differ most, larger
-  parts.png     the drawing without each part that moves in a thing or a place, pink where nothing is left behind it; and the part turned
-                about its pivot, or, where it has none, in its colours on the drawing in grey
+  parts.png     what bends, bent each way at each of its joints; and the drawing without each part that is in a thing or a place, pink where
+                nothing is left behind it, and the part turned about its pivot, or, where it has none, in its colours on the drawing in grey
   drawing.png   the drawing at full size
-It FAILs a drawing that AniCraft draws otherwise than VectorCraft (arrived.png shows both), one without a thing or a part that its image's
-rows name, a pivot off its part, and a part in another with no pivot, or with one outside that other.
+It FAILs a drawing that AniCraft draws otherwise than VectorCraft (arrived.png shows both), one without a thing, a joint or a part that its
+image's rows name, a joint that does not part what it moves from the rest, a pivot off its part, and a part in another with no pivot, or with
+one outside that other.
 """
 from __future__ import annotations
 
@@ -41,7 +43,7 @@ class Script:
 
     def __init__(self, file: Path):
         from lib import craft
-        self.file, self.steps, self.lines, self.said, names, bad, read = file, [], [], {k: [] for k in SAID}, {}, [], []
+        self.file, self.steps, self.lines, self.said, self.joints, names, bad, read = file, [], [], {k: [] for k in SAID}, [], {}, [], []
 
         def ids(v):
             if isinstance(v, dict):
@@ -88,15 +90,29 @@ class Script:
             raise paths.Fail(f"{len(bad)} lines to correct in {file}; VectorCraft was not started\n" + "\n".join(bad))
 
     def traced(self, read: list[tuple[int, dict]], bad: list[str]) -> list[tuple[int, dict]]:
-        """The script's lines, each part line turned into the steps that draw the part from the shapes of the drawing's image."""
-        from lib import guides, shapes
-        parts, made = {}, {}
+        """The script's lines, each part line turned into the steps that draw the part from the shapes of the drawing's image, and the joints
+        taken out of them."""
+        from lib import bend, guides, shapes
+        from lib.script import within
+        parts, joints, made = {}, {}, {}
         for n, d in read:
-            if "part" in d:
-                try:
+            try:
+                if "part" in d:
                     parts[n] = shapes.part(d)
-                except paths.Fail as e:
-                    bad.append(f"line {n}: {e}")
+                elif "joint" in d:
+                    joints[n] = bend.joint(d)
+            except paths.Fail as e:
+                bad.append(f"line {n}: {e}")
+        drawn, bends, named = {p.name for p in parts.values()}, {j.name for j in joints.values()}, [x.name for x in (parts | joints).values()]
+        for n, x in (parts | joints).items():
+            up = x.name.rpartition(".")[0]
+            if up and up not in drawn | bends or n in joints and not up:
+                bad.append(f"line {n}: {x.name} is in {up or 'nothing'}, and no line is of that name: it begins with the name of what it is in")
+            if named.count(x.name) > 1:
+                bad.append(f"line {n}: another line is named {x.name} too: each part and each joint has a name of its own")
+            if n in parts:
+                x.parent = within(x.name, drawn)
+        self.joints = [j._replace(on=up if (up := within(j.name, drawn | bends)) in bends else None) for j in joints.values()]
         if any(p.shapes or p.but is not None for p in parts.values()) and not bad:
             try:
                 found = shapes.of(guides.named(paths.video(self.file), self.file.stem))
@@ -106,7 +122,7 @@ class Script:
             else:
                 if left:
                     print(f"{self.file.stem}: shapes in no part: {'; '.join(map(found.said, left))}", flush=True)
-        return [(n, one) for n, d in read if "part" not in d or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
+        return [(n, one) for n, d in read if not {"part", "joint"} & set(d) or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
 
     def refuse(self, command: str, params, message: str) -> None:
         record.failed(paths.video(self.file), "VectorCraft", command, params, message, self.file.stem)
@@ -138,7 +154,7 @@ def as_animated(folder: Path) -> str:
     name = folder.name
     ours, theirs = folder / "edit" / "vectorcraft.png", folder / "edit" / "anicraft.png"
     craft.picture(folder / "edit" / f"{name}.vectorcraft", ours)
-    left = shown(list(things.kept(folder / "rig", name, True).pieces.values()), theirs)
+    left = shown([p for p in things.kept(folder / "rig", name, True).pieces.values() if not p.joint], theirs)
     with Image.open(ours) as a, Image.open(theirs) as b:
         a, b = (Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA")) for im in (a, b))      # around things apart is nothing
         share, box = unlike(a, b)
@@ -153,7 +169,7 @@ def missing(video: Path, name: str, pieces) -> list[str]:
     """What an image's rows name in it and its drawing has not."""
     from lib import guides
     asked = guides.pictures(video)[name]
-    return [f"no part {p}, which its rows name; it has {', '.join(filter(None, pieces))}" for p in [*filter(None, asked.things), *asked.inner] if p not in pieces]
+    return [f"no {p}, which its rows name; it has {', '.join(filter(None, pieces))}" for p in [*filter(None, asked.things), *asked.inner] if p not in pieces]
 
 
 def draw_one(folder: Path, pair: list, parts: list) -> None:
@@ -173,7 +189,7 @@ def draw_one(folder: Path, pair: list, parts: list) -> None:
     pair += [under, im]
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
     box = lambda p: (p.centre[0] - p.size[0] / 2, p.centre[1] - p.size[1] / 2, p.centre[0] + p.size[0] / 2, p.centre[1] + p.size[1] / 2)
-    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")), apart and {n: box(p) for n, p in apart.items()})
+    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")), script.joints, apart and {n: box(p) for n, p in apart.items()})
     parts += tiles
     if fails := fails or missing(video, name, things.kept(folder / "rig", name, True).pieces):
         raise paths.Fail("\n  ".join(fails))
@@ -196,8 +212,9 @@ def due(video: Path) -> dict[str, bool]:
 
 
 WHOLE = "هل في كل جزء كل ما هو منه، ولا شيء من غيره؟"
+BENT = "عند كل مفصل: هل تحرك ما بعده كله وحده، وبقي ما حوله كما رُسم؟"
 ASKED = {"look": "أين الرسم أضعف من صورته: شيء ناقص، أو شيئان التصقا، أو خط شارد أو منقطع؟ ومن بعيد: هل يُعرف كل شيء فيه كما في صورته، وتسبق العين إلى ما تسبق إليه فيها؟",
-         "parts": f"{WHOLE} وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته؟"}
+         "parts": f"{BENT} {WHOLE} وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته؟"}
 
 
 def draw(video: Path, a) -> int:
@@ -224,7 +241,7 @@ def draw(video: Path, a) -> int:
         seen = [sheets.saved(guides.beside(*pair, 2), folder / "look.png")] if pair else []
         if parts:
             seen += sheets.pages(parts, folder / "parts.png", cols=6, per=18)
-        opened |= {f.stem.partition("-")[0] for f in sheets.together(f"{name} beside its image, and its parts", seen)}
+        opened |= {f.stem.partition("-")[0] for f in sheets.together(f"{name} beside its image, and what moves in it", seen)}
     if opened:
         print("\n".join(f"{of}.png: {said}" for of, said in ASKED.items() if of in opened))
     return failed

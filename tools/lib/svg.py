@@ -41,14 +41,14 @@ def draw(data: bytes, width: int) -> Image.Image:
     return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=data, output_width=width))).convert("RGBA")
 
 
-def box(file: Path) -> tuple[float, float, float, float]:
+def box(data: bytes) -> tuple[float, float, float, float]:
     """Where an SVG's artboard lies in its own units: x, y, width and height."""
-    return tuple(map(float, ET.fromstring(file.read_bytes()).get("viewBox").split()))
+    return tuple(map(float, ET.fromstring(data).get("viewBox").split()))
 
 
-def region(file: Path, at: tuple[float, float, float, float], k: float) -> Image.Image:
+def region(data: bytes, at: tuple[float, float, float, float], k: float) -> Image.Image:
     """A part of an SVG (left, top, width, height in its own units), k pixels to a unit."""
-    top = ET.fromstring(file.read_bytes())
+    top = ET.fromstring(data)
     wide, high = max(round(at[2] * k), 1), max(round(at[3] * k), 1)
     top.set("viewBox", f"{at[0]:g} {at[1]:g} {at[2]:g} {at[3]:g}")
     top.set("width", str(wide))
