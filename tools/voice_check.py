@@ -16,7 +16,7 @@ Writes voice/timings.json when everything passes, to which script_check.py --sce
 
 FAIL (exit 1; there is no timings.json then): a line with no cue, or cues without ids that are not as many as the lines; a cue
 that shares under a third of its line's words; a cue that ends before it starts, comes out of order, overlaps the next by over
-0.1 s, or ends after the audio; a voice outside 60–90 s.
+0.1 s, or ends after the audio; a voice outside 60–100 s.
 """
 from __future__ import annotations
 

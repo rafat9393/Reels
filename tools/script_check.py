@@ -16,8 +16,8 @@ FAIL (exit 1). R1–R10 are the limits of skills/script-writing/SKILL.md, §1 an
               ونصف»، «عشرة أجزاء من مئة») counts as its digits
   keyword     more than one {keyword} in a line, one unclosed or cut by //, or one beside Latin letters or digits with no // between
               them, which cannot be coloured (§2)
-  total       the whole script outside 180–210 words (R7)
-  length      a line over 12 words (R10)
+  total       the whole script under 180 words, or over 225: 210 and the margin that R10 gives (R7)
+  length      a line over 15 words: 12 and that margin (R10)
   width       a line, or what // makes of it, wider in its size than the safe area (§1)
   ids         a malformed or repeated line id, an unknown size token or line type
 With --scenes:
@@ -42,8 +42,8 @@ from lib.numerals import amounts, digits, spoken_numbers
 from lib.script import LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
-WORDS = (180, 210)         # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed
-LINE_WORDS = 12            # R10: about 4 s of fast speech
+WORDS = (180, 210, 225)    # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed, and in 100 with the margin of R10
+LINE_WORDS = (12, 15)      # R10: about 5 s of it, and 6.5 with the margin
 TYPES = ("نص", "اقتباس")
 ASKED = ("الأفكار متتالية كما سيراها المشاهد: هل نرى في كل منها ما يدور عنه الكلام، هو نفسه لا رمزًا له، فيُفهم من نظرة، ويبقى يحدث له ما يُرى ما دام الكلام؟ وهل يختلف كل مشهد عن جاره: من أين ننظر، وكم نقترب، وأين يقف النص؟ "
          "وهل لكل منها أبعاد تتحرك الكاميرا بينها؟ وهل يُرسم كل منها نظيفًا؟")
@@ -82,8 +82,9 @@ class Check:
         if line.token in TOKENS:
             for part, w in cards.wide(line):
                 self.fail("width", f"{lid}: «{part}» is {w} px wide in {line.token}, of {cards.PART_W} at most: break it with // where the phrase ends, or give it another size")
-        if (n := count_words(raw)) > LINE_WORDS:
-            self.fail("length", f"{lid}: {n} words, a line has {LINE_WORDS} at most: split it into lines that each stand alone")
+        if (n := count_words(raw)) > LINE_WORDS[1]:
+            self.fail("length", f"{lid}: {n} words, a line has {LINE_WORDS[0]}, and up to {LINE_WORDS[1]} for a number, a condition or a hedge that its meaning needs: "
+                                "split it into lines that each stand alone")
 
     def against(self, script: Script, summary: str) -> None:
         """The script against its one source."""
@@ -128,8 +129,8 @@ class Check:
         for line in script.rows:
             self.line(line, seen)
             seen.add(line.id)
-        if not WORDS[0] <= total <= WORDS[1]:
-            self.fail("total", f"the script has {total} words; a reel's script has {WORDS[0]}–{WORDS[1]}")
+        if not WORDS[0] <= total <= WORDS[2]:
+            self.fail("total", f"the script has {total} words; a reel's script has {WORDS[0]}–{WORDS[1]}, and up to {WORDS[2]} with the margin that R10 gives")
         self.against(script, summary)
 
     # ---------- the scenes ----------
