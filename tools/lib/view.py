@@ -9,8 +9,8 @@ from PIL import Image
 
 from lib import bend, cards, shapes, svg
 from lib.frame import CONTRAST, EDGE, FPS, H, W, contrasts, hexc, letters_mask, worst
-from lib.geometry import apply, mul
-from lib.stage import Plan, inverse
+from lib.geometry import apply, inverse, mul
+from lib.stage import Plan
 from lib.things import Piece
 
 FINE = 2      # a drawing is drawn at up to so many times its size, for what is shown larger

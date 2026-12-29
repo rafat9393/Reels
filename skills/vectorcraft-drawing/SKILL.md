@@ -17,7 +17,7 @@ python3 tools/images.py shapes <video> N03
 python3 tools/images.py shapes <video> N03 --at 320,900,400,500     # يسار، أعلى، عرض، ارتفاع
 ```
 
-لكل شيء وكل مفصل وكل جزء سطر، والأجزاء من الخلف إلى الأمام:
+لكل شيء وكل مفصل وكل جزء سطر، والمفاصل والأجزاء من الخلف إلى الأمام:
 
 ```json
 {"part": "outer", "shapes": "rest"}

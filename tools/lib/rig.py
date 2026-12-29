@@ -70,7 +70,7 @@ class Rig:
 
 
 def style_of(el) -> dict:
-    style = {k: el.get(k) for k in ("fill", "stroke", "stroke-width", "opacity", "display", "visibility", "filter") if el.get(k) is not None}
+    style = {k: el.get(k) for k in ("fill", "stroke", "stroke-width", "stroke-linecap", "opacity", "display", "visibility", "filter") if el.get(k) is not None}
     for one in (el.get("style") or "").split(";"):
         name, colon, value = one.partition(":")
         if colon:
