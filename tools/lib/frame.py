@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 W, H, FPS = 1080, 1920, 30
-SECONDS = (60, 90)             # a reel's length (WORKFLOW.md)
+SECONDS = (60, 100)            # a reel's length: up to 90, and what the margin of its script takes (WORKFLOW.md)
 SAFE = (150, 220, 930, 1480)   # where text may stand: x0, y0, x1, y1
 CONTRAST = 4.5
 TYPED_S = 0.8                  # a line is typed in this time at most, one frame at least a step
