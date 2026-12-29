@@ -27,11 +27,11 @@ from lib import paths, record
 
 ASKED = {
     "scenes": ("كل صورة وحدها أولًا: يُكتب في «الجولات» ما يُرى فيها، كل شيء بالاسم الذي يعطيه له من لم يقرأ الاسكربت. ثم تُقرأ بطاقتها: هل هو «ماذا نرى»؟\n"
-               "هل هي مشهد واحد: بؤرة تسبق إليها العين وإطار ممتلئ حولها، وكل من فيه وما فيه كامل في وضعية طبيعية وبحجمه من غيره، وما سينثني أو يتحرك ظاهر كله، وبعيد عما خلفه ما أمكن؟\n"
+               "هل هي مشهد واحد: بؤرة تسبق إليها العين وإطار ممتلئ حولها، وأبعاده كما في بطاقته، وكل من فيه وما فيه كامل في وضعية طبيعية وبحجمه من غيره، وما سينثني أو يتحرك ظاهر كله، وبعيد عما خلفه ما أمكن؟\n"
                "ثم معًا: هل يختلف كل مشهد عن جاره: من أين ننظر، وكم نقترب، وأين يقف النص؟ هل الشخص هو نفسه حيث عاد، والمعروف بعينه يُعرف من أول نظرة، وهل يد واحدة رسمتها كلها، "
                "بالألوان نفسها وحواف واضحة؟ وما خرج أصعب من أن يُرسم نظيفًا يُولَّد أبسط."),
     "elements": ("كل عنصر بجانب صورة مشهده: هل بقي كما هو فيها، بوضعيته وزاويته وضوئه، وكل ما هو داخله أو عليه في موضعه منه؟ وهل هو كامل، وعليه اسمه الصحيح؟\n"
-                 "هل المكان هو نفسه، وقد خلا مما يترك موضعه واكتمل ما كان خلفه؟")}
+                 "هل المكان هو نفسه، وقد خلا من أشيائه واكتمل ما كان خلفها؟")}
 
 
 def looks(video: Path, version: int) -> list[str]:
@@ -186,7 +186,7 @@ def shapes(video: Path, a, opening: bool = False) -> int:
             (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
         at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
         if gone := sorted({x for of in pictures[name].things.values() for x in of} - {p.name for p in parts}) if begun else []:
-            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture, and its pivot\n")
+            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture{', and its pivot' if any('.' in x for x in gone) else ''}\n")
         if opening and not pictures[name].place:      # of things apart, those alone in which something moves
             rows = []
             for thing, of in pictures[name].things.items():

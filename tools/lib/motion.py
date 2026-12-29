@@ -43,7 +43,7 @@ def far(ends: list[tuple], a, b) -> float:
 
 def rows(plan: Plan) -> dict[str, dict]:
     """What each element does, copies together: when it is on the stage, its moves with how far each goes, and its swaps. A place and a
-    joint that do not move are left out."""
+    joint that do not move are left out. And how far the camera takes what stands at each depth, the nearest first."""
     out: dict[str, dict] = {}
     for e in plan.elements.values():
         if not e.moves and (e.piece.joint or not e.piece.part and not e.parent):
@@ -56,9 +56,10 @@ def rows(plan: Plan) -> dict[str, dict]:
             w, h = piece.size[0] / 2, piece.size[1] / 2
             r["moves"].append((f0, f1, far([(x, y) for x in (-w, w) for y in (-h, h)], e.matrix(start, piece), e.matrix(end, piece))))
     if plan.camera_moves:
-        r = out["camera"] = {"on": [(0, plan.scene.frames)], "moves": [], "swaps": []}
-        for _, f0, f1, *_ in plan.camera_moves:
-            r["moves"].append((f0, f1, far([(x, y) for x in (0, W) for y in (0, H)], *(plan.through(f) for f in (f0, f1)))))
+        stands = plan.distances()
+        for px, names in stands.items():
+            out[f"camera: {', '.join(names)}" if len(stands) > 1 else "camera"] = {
+                "on": [(0, plan.scene.frames)], "moves": [(f0, f1, plan.carried(px, f0, f1)) for _, f0, f1, *_ in plan.camera_moves], "swaps": []}
     return out
 
 

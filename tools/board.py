@@ -8,13 +8,14 @@ drawings that are made over these (stage 03). The choice is always made by looki
 The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). It is written once, and gains the rest of its motion in
 AniCraft.
 
-  {"add": "N01"}
+  {"add": "N01", "depth": {"N01": <px>, "floor": <px>}}
   {"add": "N02.man", "x": 560, "y": 1380, "size": 900}
   {"add": "N03.bird", "x": [120, 540, 900], "y": [300, 220, 410], "size": [90, 130, 80], "at": 0.4, "each": 0.1}
   {"text": "L01-01", "x": 540, "y": 420, "ink": "#rrggbb", "accent": "#rrggbb"}
   {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}}
   {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}}
   {"swap": "N02.man.head", "to": "N02.head-tense", "at": "L01-02"}
+  {"move": "camera", "at": 0, "for": 2.8, "from": {"x": <px>, "zoom": <%>}, "to": {"x": <px>, "zoom": <%>}, "ease": "SineInOut"}
   {"sound": "<what is heard>", "at": 2.1}
   {"remove": "N03.bird", "at": 3.4}
   {"continue": "S02", "drop": ["N07.cup"]}
@@ -26,12 +27,19 @@ add     a place, N01, which fills the frame, or a thing of an image, N02.man, wi
         the other way.
         "behind": what it goes under; the first added is at the back. "in": what carries it from then on, a thing, a part or a joint: it
         moves, turns and grows with that. "as": a name of its own, for one more of the same thing.
+        "depth": px behind the stage, 0 unless it is said, up to 10000; below 0, down to -500, it stands before the stage. While the camera
+        rests everything is as it was placed; as it moves, what is deeper goes and grows less: at 1000 half as far as at 0, at -500 twice as
+        far. The nearer covers the deeper. One number is for all of it; else each has its own by its name, and what is not named is as deep
+        as what it is in. What stands on something, or touches it, is as deep as that. A place that is not drawn yet goes whole, behind the
+        rest, with what of it is nearest the stage.
         A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
 continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop".
 move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees) and alpha (0–1). "to" is where it ends, "by" how far it goes
         from where it is (scale and alpha times so much). "from" is where it starts, and where an element added in this scene stands until
         its first move. What ends at scale 0 or alpha 0 has left the stage. The numbers of what is in another are said as that one was
-        placed, wherever it has gone since.
+        placed, wherever it has gone since. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
+        The camera's: x, y (where on the stage it looks), zoom (percent: 100 is the whole frame) and rotation. The closer it is, the farther
+        it can go within the place's image.
 swap    it shows another thing from then on, in its place, pivot on pivot where both are drawn with one, at its scale and as it is turned, or
         at "x", "y", "size"; it keeps its name.
 remove  it leaves the stage, with what is in it.
@@ -42,11 +50,12 @@ text    the line's card, typed from the start of the line in the voice, on top o
         they stay for the lines after it. "type": "letter" types it by letters, not words; "align": "right".
 sound   what is heard then, for stage 06.
 
-It draws scenes/S03/board.png: large, the scene's image (images/S03.png) beside the frame of the scene that is most like it; then its other
-frames, how it starts, what has changed once each change has settled, and how it ends; over what its card says. And of several scenes, two to
-a page, scenes/board.png, board-p2.png …
-It FAILs a line of a script that cannot be, a scene without all its lines of text, one of them outside the safe area, or under 4.5:1 on what
-is behind it at any moment while it is up, with the nearest place where it stands.
+It draws scenes/S03/board.png: large, the scene's image (images/S03.png) beside the frame of the scene that is most like it, first as it was
+placed where the camera has moved; then its other frames, how it starts, what has changed once each change has settled, and how it ends; over
+what its card says, and how far the camera takes what stands at each depth over the screen, the nearest first. And of several scenes, two to a
+page, scenes/board.png, board-p2.png …
+It FAILs a line of a script that cannot be, a camera that sees past all that is drawn of a place, a scene without all its lines of text, one of
+them outside the safe area, or under 4.5:1 on what is behind it at any moment while it is up, with the nearest place where it stands.
 """
 from __future__ import annotations
 
@@ -61,7 +70,7 @@ from lib import paths, record
 
 PAGE = 2      # scenes on a page, so that each is still seen
 ASKED = ("المشهد بجانب صورته: هل كل شيء فيه في موضعه منها وبحجمه، على ما يقف عليه وداخل ما هو داخله؟\n"
-         "ثم لحظاته: هل يحدث فيها «التحول» الذي تحتها؟ وهل يزاحم سطر البؤرة، أو يمر تحته خط قوي؟")
+         "ثم لحظاته: هل يحدث فيها «التحول» الذي تحتها؟ وهل يسبق القريب البعيد بما يُرى على هاتف، ويبقى كل شيء على ما يقف عليه؟ وهل يزاحم سطر البؤرة، أو يمر تحته خط قوي؟")
 
 
 def strip(plan):
@@ -70,17 +79,22 @@ def strip(plan):
     from lib import guides, sheets, view
     from lib.frame import FPS
     from lib.script import field, scenes_of, shown
-    from lib.stage import newest_script
+    from lib.stage import REST, newest_script
     sc, small = plan.scene, lambda im, k: sheets.framed(im, k, safe=False)
     image, frames = guides.find(sc.video, sc.sid), {f: view.frame(plan, f) for f in plan.changes()}
     whole = guides.fitted(image) if image else frames[0]
-    near = min(frames, key=lambda f: sum(ImageStat.Stat(ImageChops.difference(small(view.frame(plan, f, text=False), 8), small(whole, 8))).mean))
+    placed = {f: view.frame(plan, f, text=False, camera=False) for f in frames}
+    near = min(frames, key=lambda f: sum(ImageStat.Stat(ImageChops.difference(small(placed[f], 8), small(whole, 8))).mean))
     large = [sheets.Tile(small(whole, 3), f"{sc.sid}, its image")] if image else []
+    if plan.camera_at(near) != REST:
+        large.append(sheets.Tile(small(placed[near], 3), "as it was placed"))
     large.append(sheets.Tile(small(frames.pop(near), 3), f"{sc.sid}  {near / FPS:.2f} s"))
-    rows = [sheets.grid(large, cols=2, gap=10)]
+    rows = [sheets.grid(large, cols=3, gap=10)]
     if frames:
         rows.append(sheets.grid([sheets.Tile(small(im, 6), f"{f / FPS:.2f} s") for f, im in frames.items()], cols=-(-len(frames) // 2) if len(frames) > 1 else 1, gap=10))
     said = [" ".join(shown(newest_script(sc.video).lines[x].text) for x in sc.lines), f"التحول: {field(scenes_of(sc.video).card(sc.sid), 'التحول') or ''}"]
+    if plan.camera_moves:
+        said.append("الكاميرا تنقل على الشاشة: " + "؛ ".join(f"{'، '.join(names)} {plan.swept(px):.0f} px" for px, names in plan.distances().items()))
     return sheets.under(guides.row(rows, 0), said)
 
 

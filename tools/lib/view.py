@@ -63,11 +63,11 @@ def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, 
     return out, (x0, y0)
 
 
-def frame(plan: Plan, f: int, text: bool = True) -> Image.Image:
-    """The scene on a frame, each line of text there from its start, whole."""
-    out, deepest = Image.new("RGBA", (W, H), "#FFFFFF"), sorted(plan.elements.values(), key=lambda e: -e.extra.get("depth", 0))
+def frame(plan: Plan, f: int, text: bool = True, camera: bool = True) -> Image.Image:
+    """The scene on a frame, each line of text there from its start, whole; or, with no camera, as its elements were placed."""
+    out, deepest = Image.new("RGBA", (W, H), "#FFFFFF"), sorted(plan.elements.values(), key=lambda e: -plan.later.get(e.name, e.depth))
     for e in deepest:
-        if not e.piece.joint and (m := plan.matrix(e, f)):
+        if not e.piece.joint and (m := plan.matrix(e, f, camera)):
             piece, state = e.at(f)
             put(out, piece, m, state["alpha"] if state["scale"] else 0, plan.bent(e, f))
     for t in plan.texts if text else ():
