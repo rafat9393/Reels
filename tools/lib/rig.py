@@ -4,7 +4,8 @@ AniCraft. tools/vectors.py runs it with every build, and the scenes are built fr
 A part line of the drawing's script (lib/shapes.py, steps) comes here as:
   part-<name>   a layer that moves as one piece; part-man.head lies in part-man, and follows it
   pivot-<name>  a small circle inside part-<name>; its centre is the part's rotation and scale point. A part in no other may
-                go without one: it turns at no joint, so its pivot is its centre"""
+                go without one: it turns about its middle
+A joint line (lib/bend.py) is no layer: the part that it is in stays one piece, and bends there."""
 from __future__ import annotations
 
 import copy
@@ -16,14 +17,17 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lib import sheets, svg
+import numpy as np
+
+from lib import bend, sheets, svg
 from lib.geometry import IDENT, SHAPES, apply, box, mul, nums, parse_transform, shape_points
-from lib.script import PART as NAME
+from lib.paths import Fail
+from lib.script import PART as NAME, within
 
 PART = re.compile(rf"part-({NAME})")
 DRAWN = SHAPES | {"use"}      # VectorCraft writes a symbol instance as <use>: it belongs to its part like a shape
 HELD = {"defs", "symbol", "clipPath", "mask", "linearGradient", "radialGradient"}      # what they hold is not drawn where it stands
-ANGLE = 15      # how far the pose sheet turns every part
+ANGLE, BEND = 15, 30      # how far the pose sheet turns every part, and bends every joint
 
 
 def tag(el) -> str:
@@ -60,6 +64,7 @@ class Part:
 class Rig:
     root: ET.Element
     size: tuple           # the artboard's x, y, width and height
+    joints: list[bend.Joint] = field(default_factory=list)
     parts: list[Part] = field(default_factory=list)
     fails: list[str] = field(default_factory=list)
 
@@ -138,7 +143,7 @@ def parts_of(nodes: list[Node], fail) -> list[Part]:
         mine = [(s.part == name, reach(s)) for s in shapes if n.el in s.above]
         whole = box([p for _, points in mine for p in points])
         if name not in pivots and parent:
-            fail(f"{name} hangs from {parent}, and its line has no pivot: the joint it turns about")
+            fail(f"{name} is in {parent}, and its line has no pivot: the axis it turns about")
         elif whole is None:
             fail(f"{name} draws nothing")
         else:
@@ -152,8 +157,8 @@ def inside(at, b, margin: float = 0) -> bool:
     return b[0] - margin <= at[0] <= b[2] + margin and b[1] - margin <= at[1] <= b[3] + margin
 
 
-def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
-    """A pivot stands at its part's joint: two at one point, one off its part, or a child's outside either of the two fail."""
+def pivots(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
+    """A pivot stands on its part's axis: two at one point, one off its part, or a child's outside either of the two fail."""
     by, side = {p.name: p for p in rig.parts}, max(rig.size[2:])
     for name in sorted(outside.union(*shared) - set(by)):
         fail(f"shared-pivot or outside-pivot names {name}, which is no part of this drawing")
@@ -161,7 +166,7 @@ def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
     for i, a in enumerate(drawn):
         for b in drawn[i + 1:]:
             if math.dist(a.pivot, b.pivot) < 0.015 * side and not any({a.name, b.name} <= group for group in shared):      # closer is the same point
-                fail(f"the pivots of {a.name} and {b.name} stand at one point ({a.pivot[0]:g},{a.pivot[1]:g}): each at its own joint; parts that truly "
+                fail(f"the pivots of {a.name} and {b.name} stand at one point ({a.pivot[0]:g},{a.pivot[1]:g}): each at its own axis; parts that truly "
                      'turn about one take {"shared-pivot": "<their names>"} in the drawing\'s script')
     for p in rig.parts:
         at = f"the pivot of {p.name}, {p.pivot[0]:g},{p.pivot[1]:g},"
@@ -169,21 +174,21 @@ def joints(rig: Rig, shared: list[set[str]], outside: set[str], fail) -> None:
             continue
         if p.parent in by:
             if not (inside(p.pivot, p.own) and inside(p.pivot, by[p.parent].own)):
-                fail(f"{at} is not inside both it and {p.parent}, which it hangs from: a turn opens a gap there. Put it at the joint, on a "
-                     "round overlap of the two, or take the part out of a parent it does not hang from")
+                fail(f"{at} is not inside both it and {p.parent}, which it is in: a turn opens a gap there. Put it where the two overlap, or "
+                     "take the part out of a parent that does not carry it")
         elif not inside(p.pivot, p.own, max(0.12 * math.dist(p.own[:2], p.own[2:]), 0.01 * side)):
             fail(f"{at} is outside its own shapes: put it where the part is attached; a part that truly turns about a point off itself, "
                  'takes {"outside-pivot": "<its name>"} in the drawing\'s script')
 
 
-def read(file: Path, shared: list[set[str]], outside: set[str]) -> Rig:
+def read(file: Path, shared: list[set[str]], outside: set[str], joints: list[bend.Joint]) -> Rig:
     root = ET.fromstring(file.read_bytes())
-    rig = Rig(root, tuple(nums(root.get("viewBox"))))
+    rig = Rig(root, tuple(nums(root.get("viewBox"))), joints)
     fail = lambda message: rig.fails.append(message) if message not in rig.fails else None
     nodes = walk(root)
     foreign(nodes, fail)
     rig.parts = parts_of(nodes, fail)
-    joints(rig, shared, outside, fail)
+    pivots(rig, shared, outside, fail)
     paints(nodes, fail)
     return rig
 
@@ -237,6 +242,47 @@ def poses(rig: Rig, parts: list[Part]) -> list[sheets.Tile]:
     return tiles
 
 
+def bends(rig: Rig, held: dict[str, bend.Bent], place: bool) -> list[sheets.Tile]:
+    """Each joint bent each way, with all that lies on it, and what is around it as it is. held: every part that has joints."""
+    from PIL import Image
+    cell, (x0, y0, w, h), tiles, mark = 320, rig.size, [], "#E84A7F"
+    own = {None: ET.tostring(only(rig.root, None)), **{p.name: ET.tostring(only(rig.root, p.name)) for p in rig.parts}}
+    for part, bent in held.items():
+        for j in bent.joints:
+            turned = [turn_about(j.at, by) for by in (-BEND, BEND)]
+            ends = np.concatenate([bent.moves(j.name) @ np.array([m[:2], m[2:4]]) + m[4:] for m in (IDENT, *turned)])
+            (left, top), (right, low) = ends.min(0), ends.max(0)
+            wide = max(right - left, (low - top) * w / h, 0.2 * w) * 1.25
+            near = (left + right - wide) / 2, (top + low - wide * h / w) / 2, wide, wide * h / w
+            for m, by in zip(turned, (-BEND, BEND)):
+                im = Image.new("RGBA", (cell, round(cell * h / w)), mark)
+                for name in own if place else [name for name in own if name and name.partition(".")[0] == part.partition(".")[0]]:
+                    data = own[name]
+                    if name == part:
+                        data, _ = bent.posed({k.name: m for k in bent.joints if f"{k.name}.".startswith(f"{j.name}.")})
+                    elif name and name.startswith(f"{j.name}."):
+                        data = moved(data, m)
+                    im.alpha_composite(svg.region(data, near, cell / wide).resize(im.size))
+                tiles.append(sheets.Tile(im, f"{j.name} {by:+g}°"))
+    return tiles
+
+
+def turn_about(at: tuple, by: float) -> tuple:
+    c, s = math.cos(math.radians(by)), math.sin(math.radians(by))
+    return c, s, -s, c, at[0] - c * at[0] + s * at[1], at[1] - s * at[0] - c * at[1]
+
+
+def moved(data: bytes, m: tuple) -> bytes:
+    """An SVG with all that it draws moved by a matrix."""
+    root = ET.fromstring(data)
+    held = ET.Element(f"{{{svg.NS}}}g", {"transform": f"matrix({' '.join(f'{v:g}' for v in m)})"})
+    for el in list(root):
+        root.remove(el)
+        held.append(el)
+    root.append(held)
+    return ET.tostring(root)
+
+
 def only(root: ET.Element, wanted: str | None) -> ET.Element:
     """A copy that draws one part's own shapes alone, or what lies in no part."""
     out = unmarked(root)
@@ -268,6 +314,7 @@ def split(rig: Rig, folder: Path, things: dict[str, tuple] | None) -> None:
         pieces.append({"part": part, "file": f"{part or 'place'}.svg", "centre": [round(cx, 2), round(cy, 2)], "size": [round(b[2] - b[0], 2), round(b[3] - b[1], 2)] if b else [w, h],
                        "pivot": [round(v, 2) for v in pivot or (cx, cy)], "parent": parent})
     ground = "" if things is None else None      # what stands in a place and in no other part of it follows the place
+    names = {p.name for p in rig.parts} | {j.name for j in rig.joints}
     if things is None and loose(rig):
         save(only(rig.root, None), "", None)
     for p in sorted(rig.parts, key=lambda p: p.first):
@@ -275,7 +322,11 @@ def split(rig: Rig, folder: Path, things: dict[str, tuple] | None) -> None:
             save(only(rig.root, p.name), "", None)
         else:
             b = (things or {}).get(p.name, p.whole)
-            save(only(rig.root, p.name), p.name, b, p.pivot if p.drawn else None, p.parent or ground)
+            save(only(rig.root, p.name), p.name, b, p.pivot if p.drawn else None, within(p.name, names) or ground)
+        for j in sorted((j for j in rig.joints if within(j.name, {q.name for q in rig.parts}) == p.name), key=lambda j: j.name.count(".")):
+            x0, y0, x1, y1 = box([j.at, *(k.to for k in rig.joints if f"{k.name}.".startswith(f"{j.name}."))])
+            pieces.append({"part": j.name, "file": "split.json", "centre": [(x0 + x1) / 2, (y0 + y1) / 2], "size": [x1 - x0, y1 - y0],
+                           "pivot": [*j.at], "to": [*j.to], "parent": within(j.name, names)})
     (folder / "split.json").write_text(json.dumps({"place": things is None, "pieces": pieces}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -284,16 +335,26 @@ def loose(rig: Rig) -> bool:
     return any(tag(n.el) in DRAWN and not any(tag(x) in HELD for x in n.above) for n in walk(only(rig.root, None)))
 
 
-def check(file: Path, out: Path, shared: list[set[str]], outside: set[str], things: dict[str, tuple] | None) -> tuple[list[str], list[sheets.Tile]]:
+def check(file: Path, out: Path, shared: list[set[str]], outside: set[str], joints: list[bend.Joint], things: dict[str, tuple] | None) -> tuple[list[str], list[sheets.Tile]]:
     """Checks a drawing, draws what moves in it, and when nothing fails splits it. things: the box of each thing of an image that holds
     things apart; None for a place. Answers what fails, and the pictures."""
     shutil.rmtree(out, ignore_errors=True)      # an earlier split never outlives a failed check
-    rig = read(file, shared, outside)
+    rig = read(file, shared, outside, joints)
     if things is not None and loose(rig):
         rig.fails.append("something is drawn in no part, and its image holds things apart: each shape is in the thing it is of")
     lowest = min(rig.parts, key=lambda p: p.first, default=None)
     moving = [p for p in rig.parts if p.parent or things is None and (p is not lowest or loose(rig))]
-    tiles = poses(rig, moving)
+    held = {}
+    for p in rig.parts:
+        if mine := [j for j in joints if within(j.name, {q.name for q in rig.parts}) == p.name]:
+            if things is None and p not in moving:
+                rig.fails.append(f"joint {mine[0].name}: a place stays as it is, and what bends in it is a part of its own")
+                continue
+            try:
+                held[p.name] = bend.Bent(ET.tostring(only(rig.root, p.name)), mine)
+            except Fail as e:
+                rig.fails.append(str(e))
+    tiles = bends(rig, held, things is None) + poses(rig, moving)
     if not rig.fails:
         split(rig, out, things)
     return rig.fails, tiles

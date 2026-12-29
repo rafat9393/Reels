@@ -226,10 +226,11 @@ def to_draw(video: Path) -> str:
     import vectors
     from lib import guides
     table, due = scenes_of(video), vectors.due(video)
-    rows = [f"{f'{name}.{thing}' if thing else name}: {p.said[thing]}" + (f" [{', '.join(x[len(thing) + 1 if thing else 0:] for x in inner)}]" if inner else "")
-            for name, p in table.images.items() for thing, inner in p.things.items()]
+    short = lambda thing, names: ", ".join(x[len(thing) + 1 if thing else 0:] for x in names)
+    rows = [f"{f'{name}.{thing}' if thing else name}: {p.said[thing]}" + "".join(f" [{what}: {short(thing, x)}]" for what, x in (("مفاصله", p.joints[thing]), ("أجزاؤه", parts)) if x)
+            for name, p in table.images.items() for thing, parts in p.things.items()]
     new = [name for name in table.images if name not in due]
-    out = [shared(table), "", "the images, and in brackets what moves by itself in each thing:", *rows]
+    out = [shared(table), "", "the images, and in brackets the joints and the parts of each:", *rows]
     if done := [name for name, still in due.items() if not still]:
         out += ["", f"drawn: {', '.join(done)}"]
     if again := [name for name, still in due.items() if still]:

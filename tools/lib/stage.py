@@ -35,6 +35,9 @@ class Undrawn(Bad):
     """What moves by itself in a thing, by the name its row gives it, before the thing is drawn: its line waits until then."""
 
 
+JOINT = "it is where a drawing bends, and nothing that is seen by itself: a joint only moves"
+
+
 # ---------- what a scene is given ----------
 
 @functools.cache
@@ -185,8 +188,8 @@ def inverse(m: tuple) -> tuple:
 
 
 class Element:
-    """One layer of the scene: a place, a thing or a part of one. What it is in carries it, so its states are said as that one stood when
-    the scene took it in, and AniCraft does the rest."""
+    """One layer of the scene: a place, a thing or a part of one; or a joint, which moves as they do, and bends what it is in. What it is in
+    carries it, so its states are said as that one stood when the scene took it in, and AniCraft does the rest."""
 
     def __init__(self, name: str, piece: Piece, at: tuple, scale: float, flip: bool = False, rotation: float = 0.0, parent: Element | None = None,
                  start: int = 0, root: Element | None = None, **extra):
@@ -221,8 +224,9 @@ class Element:
         (a, b), (c, d) = turned((1, 0), p["rotation"], p["sx"]), turned((0, 1), p["rotation"], p["sy"])
         return a, b, c, d, p["x"], p["y"]
 
-    def at(self, f: float) -> tuple[Piece, dict] | None:
-        """What it shows on a frame, and how it stands; None while it is not on the stage. Between a move's ends it goes evenly."""
+    def at(self, f: float, eased=lambda ease, t: t) -> tuple[Piece, dict] | None:
+        """What it shows on a frame, and how it stands; None while it is not on the stage. Between a move's ends it goes evenly, or as eased
+        says: how far a move with this easing is, so much of its time after it began."""
         if f < self.start or self.end is not None and f >= self.end:
             return None
         piece, s = self.first_piece, self.first
@@ -232,8 +236,8 @@ class Element:
             if len(step) == 4:
                 piece, s = step[2], step[3]
                 continue
-            _, f0, f1, start, end, _ = step
-            t = min((f - f0) / (f1 - f0), 1)
+            _, f0, f1, start, end, ease = step
+            t = eased(ease, min((f - f0) / (f1 - f0), 1))
             s = {k: start[k] + (end[k] - start[k]) * t for k in start}
         return piece, s
 
@@ -250,6 +254,11 @@ class Element:
         """What is kept of it for the scene that continues this one."""
         return {"name": self.name, "of": self.piece.of, "part": self.piece.part, "home": self.home, "scale": self.scale, "flip": self.flip, "unit": self.unit,
                 "parent": self.parent and self.parent.name, "root": self.root and self.root.name, "state": self.state, "extra": self.extra}
+
+
+def bends(joint: Element) -> Element:
+    """What a joint is in, through the joints that carry it."""
+    return bends(joint.parent) if joint.parent.piece.joint else joint.parent
 
 
 def turn(a: dict, b: dict) -> None:
@@ -373,8 +382,11 @@ class Plan:
             return [self.elements[name]]
         return [e for e in self.elements.values() if re.sub(r":\d+", "", e.name) == name]
 
-    def named(self, name) -> list[Element]:
+    def named(self, name, seen: bool = False) -> list[Element]:
+        """seen: they are to be something that is seen by itself."""
         if els := self.targets(str(name)):
+            if seen and els[0].piece.joint:
+                raise Bad(JOINT)
             return els
         if self.undrawn_in(str(name)):
             raise Undrawn(str(name))
@@ -459,7 +471,7 @@ class Plan:
         behind = d.get("behind")
         before = None
         if behind is not None and not ((under := self.undrawn_in(str(behind))) and not under[0].piece.part):      # until a place is drawn, no part of it stands before the rest
-            before = (under or self.named(behind))[0].name
+            before = (under or self.named(behind, True))[0].name
         if not {"x", "y", "in", "as"} & set(d) and (whole := self.targets(base.rpartition(".")[0])):
             for e in whole:
                 self.join(e, base.rpartition(".")[2], d)
@@ -471,6 +483,8 @@ class Plan:
         h, part = self.held(str(d["add"]))
         pieces = h.whole(part)
         top, (start, end) = pieces[0], self.stay(d, late)
+        if top.joint:
+            raise Bad(JOINT)
         if not (h.place and not top.part) and not {"x", "y"} <= set(d):
             raise Bad("x and y say where its middle stands")
         if "scale" in d and "size" in d:
@@ -604,12 +618,13 @@ class Plan:
         """base: the state that "by" counts from, where that is not the one the move starts from."""
         f0, f1 = self.span(d, e.busy, late)
         sized = lambda said: {k: v * e.unit if k == "scale" else v for k, v in said.items()} if isinstance(said, dict) else said
-        frm = numbers(sized(d.get("from")), PROPS, "from")
+        moves = PROPS[:-1] if e.piece.joint else PROPS      # it shows nothing that could fade
+        frm = numbers(sized(d.get("from")), moves, "from")
         start = {**e.state, **frm}
-        end = by_and_to(base or start, {"to": sized(d.get("to")), "by": d.get("by")}, PROPS, base is not None)
+        end = by_and_to(base or start, {"to": sized(d.get("to")), "by": d.get("by")}, moves, base is not None)
         self.move_one(e, n, f0, f1, start, end, d.get("ease"), bool(frm))
         if start["alpha"] != end["alpha"] or "alpha" in frm:      # a layer's alpha is its own: what is in it fades with it
-            for x in (x for x in self.followed([e])[1:] if x.start <= f0 and (x.end is None or x.end > f0)):
+            for x in (x for x in self.followed([e])[1:] if not x.piece.joint and x.start <= f0 and (x.end is None or x.end > f0)):
                 if f0 < x.busy:
                     raise Bad(f"{x.name}, which is in it, moves until {x.busy / FPS:.2f} s: it fades after that")
                 now = {**x.state, **({"alpha": frm["alpha"]} if "alpha" in frm else {})}
@@ -646,17 +661,19 @@ class Plan:
         e.state, e.busy = end, f1
 
     def on_swap(self, n, d):
-        els = self.named(d["swap"])
+        els = self.named(d["swap"], True)
         for i, (e, one) in enumerate(zip(els, self.each(d, len(els)))):
             f = self.scene.frame(one.get("at")) + round(i * float(d.get("each", 0)) * FPS)
             self.swap_one(e, n, f, one, *self.held(str(one.get("to"))))
 
     def swap_one(self, e: Element, n: int, f: int, d: dict, h: Held, part: str) -> None:
-        """The element shows another thing at its scale and as it is turned, unless the line says otherwise: its joint where that of the last
+        """The element shows another thing at its scale and as it is turned, unless the line says otherwise: its pivot where that of the last
         one stood, or its middle where one of them has none. The parts of the last leave with it, and the new one's come. The moves of a run
         that goes on past it are the new one's."""
         if h.place and not part:
             raise Bad("a place is no thing: it leaves with remove, and the other is added")
+        if h.pieces[part].joint:
+            raise Bad(JOINT)
         if f <= e.start or e.end is not None and f >= e.end:
             raise Bad(f"{e.name} is on the stage {f'from {e.start / FPS:.2f} s' if f <= e.start else f'until {e.end / FPS:.2f} s'}, and it is swapped at {f / FPS:.2f} s")
         if e.swaps and f <= e.swaps[-1][1]:
@@ -674,10 +691,10 @@ class Plan:
                 raise Bad(f"{x.name} enters or moves until {max(x.start, x.busy) / FPS:.2f} s")
         pieces = h.whole(part)
         k, at = d["size"] / max(pieces[0].size) / e.scale if "size" in d else was["scale"], (float(d.get("x", now["x"])), float(d.get("y", now["y"])))
-        (x0, y0), joints = e.offset(), all(p.pivot != p.centre for p in (e.piece, pieces[0]))
+        (x0, y0), pivots = e.offset(), all(p.pivot != p.centre for p in (e.piece, pieces[0]))
         e.piece, e.unit = pieces[0], k if "size" in d else e.unit
         x1, y1 = e.offset()
-        new = {**was, "scale": k, **({"x": was["x"] + x0 - x1, "y": was["y"] + y0 - y1} if joints and not {"x", "y"} & set(d) else e.standing(at, k, was["rotation"]))}
+        new = {**was, "scale": k, **({"x": was["x"] + x0 - x1, "y": was["y"] + y0 - y1} if pivots and not {"x", "y"} & set(d) else e.standing(at, k, was["rotation"]))}
         on = lambda s: {**s, "x": s["x"] + new["x"] - was["x"], "y": s["y"] + new["y"] - was["y"]}
         e.moves = [(*m[:2], m[2] - (m[2] == f), *m[3:]) if m[1] < f else (*m[:3], on(m[3]), on(m[4]), m[5]) for m in e.moves]      # one that ends there ends a frame sooner, in its own drawing
         e.state = new if f >= e.busy else on(e.state)
@@ -692,7 +709,7 @@ class Plan:
         self.insert(new, last + 1)
 
     def on_remove(self, n, d):
-        for i, e in enumerate(self.named(d["remove"])):
+        for i, e in enumerate(self.named(d["remove"], True)):
             f = self.scene.frame(d.get("at")) + round(i * float(d.get("each", 0)) * FPS)
             for x in (x for x in self.followed([e]) if x.end is None or x.end > f):
                 if f <= x.start or f < x.busy:
@@ -702,7 +719,7 @@ class Plan:
     def leave(self) -> None:
         """What ended at scale 0 or alpha 0 is taken off the stage, with what is in it."""
         for e in self.elements.values():
-            if e.end is None and e.moves and not (e.state["scale"] and e.state["alpha"]):
+            if e.end is None and e.moves and not e.piece.joint and not (e.state["scale"] and e.state["alpha"]):
                 family = self.followed([e])
                 if all(max(x.start, x.busy) <= e.busy and not any(w[1] > e.busy for w in x.swaps) for x in family):
                     for x in family:
@@ -756,6 +773,8 @@ class Plan:
             if isinstance(v, str) and v.startswith("@"):
                 yield v[1:].partition("#")[0]
         for name in names(d.get("params", {})):
+            if name in self.elements and self.elements[name].piece.joint:
+                raise Bad(f"{name}: {JOINT}")
             if name not in {*self.elements, *self.names, *(t["id"] for t in self.texts), "camera"}:
                 raise Undrawn(name) if self.undrawn_in(name) else Bad(f"nothing is called {name}")
         if d.get("as"):
@@ -782,6 +801,23 @@ class Plan:
             there = p.at(f) or (p.piece, p.state)
             m, p = mul(mul(p.matrix(there[1], there[0]), inverse(p.matrix(p.rest, p.first_piece))), m), p.parent
         return (through := self.through(f, e.extra.get("depth", 0))) and mul(through, m)
+
+    def bent(self, e: Element, f: float, eased=lambda ease, t: t) -> tuple:
+        """How far each joint of what an element shows has carried what it moves by a frame, as matrices in that drawing's own numbers; nothing
+        while it is as it was drawn."""
+        if not (now := e.at(f)):
+            return ()
+        stands = lambda x: (x.at(f, eased) or (x.piece, x.rest))[1]
+        joints = [x for x in self.elements.values() if x.piece.joint and bends(x) is e and x.at(f)]
+        if all(stands(x)[k] == x.rest[k] for x in joints for k in PROPS[:-1]):
+            return ()
+        home, out = mul(e.matrix(e.rest, e.first_piece), (1, 0, 0, 1, *(-v for v in now[0].centre))), []      # from the drawing to the stage
+        for x in joints:
+            m, p = (1, 0, 0, 1, 0, 0), x
+            while p is not e:
+                m, p = mul(mul(p.matrix(stands(p)), inverse(p.matrix(p.rest))), m), p.parent
+            out.append((x.piece.part, tuple(round(v, 5) for v in mul(mul(inverse(home), m), home))))
+        return tuple(out)
 
     def through(self, f: float, depth: float = 0) -> tuple | None:
         """From the stage to the frame, as AniCraft's camera has it: what is deeper moves less under it."""

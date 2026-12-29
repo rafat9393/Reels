@@ -25,9 +25,9 @@ With --scenes:
   picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
 and once «العناصر» is written:
   reel        no scene in the «المشهد النموذج» line at the head of the file
-  elements    a row that does not say what its place or thing is, what moves by itself in it, or which scene's image it is made from; a name
-              that is not small Latin letters and digits, with - or _ between them, or stands twice in its image; an image that is a
-              place and holds things too
+  elements    a row that does not say what its place or thing is, its joints and its parts, or which scene's image it is made from; a name
+              that is not small Latin letters and digits, with - or _ between them, or stands twice in its image, or lies in what its row
+              does not name; an image that is a place and holds things too
 """
 from __future__ import annotations
 
@@ -179,10 +179,13 @@ class Check:
                 self.fail("elements", f"{name}: {thing} has two rows")
             for said in [x for x in p.things if x and not re.fullmatch(NAME, x)] + [x for x in p.inner if not re.fullmatch(PART, x)]:
                 self.fail("elements", f"{name}: {said}: a name is small Latin letters and digits, with - or _ between them, and starts with a letter")
-            for cells, what in ((p.said, "what it is"), (p.moves, "what moves by itself in it: its parts by their names, or «لا شيء»")):
-                for thing, cell in cells.items():
+            for thing, said in p.said.items():
+                for cell, what in zip((said, *p.moves[thing]), ("what it is", "its joints, where it bends, by their names, or «لا شيء»", "its parts, what is drawn apart in it, by their names, or «لا شيء»")):
                     if not words(re.sub(r"<[^>]*>", "", cell)):
                         self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say {what}")
+                for x in (*p.joints[thing], *p.things[thing]):
+                    if (up := x.rpartition(".")[0]) not in {thing, *p.joints[thing], *p.things[thing]} or not up and x in p.joints[thing]:
+                        self.fail("elements", f"{name}: {x} lies in {up or 'the place itself, which does not bend'}: its row names no such joint or part")
             for thing, sid in p.scenes.items():
                 if sid not in {s.id for s in scenes.rows}:
                     self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say which scene's image it is made from")

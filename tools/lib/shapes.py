@@ -94,10 +94,7 @@ class Part:
     fill: dict[int, dict]
     but: set[int] | None = None      # it takes what no other part has whole, but these: the rest, or what lies in an outline
     outline: str | None = None       # drawn around them
-
-    @property
-    def parent(self) -> str | None:
-        return self.name.rpartition(".")[0] or None
+    parent: str | None = None        # the part that it stands in
 
 
 def part(d: dict) -> Part:
@@ -720,8 +717,6 @@ def stood(parts: list[Part]) -> list[Part]:
     """The parts from back to front: a part stands in its parent, over what the parent holds by then."""
     out = []
     for p in parts:
-        if p.name in {q.name for q in out}:
-            raise Fail(f"two part lines are named {p.name}: a part has one line")
         if p.parent is None:
             out.append(p)
             continue

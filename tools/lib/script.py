@@ -117,17 +117,18 @@ class Picture:
     """An image of what the scenes are composed of, from its rows under «العناصر»: a place, or things apart on one ground in the order they
     are asked for."""
     name: str
-    things: dict[str, list[str]] = made(default_factory=dict)      # each with the parts that move by themselves in it, man: [man.head]; a place is ""
+    things: dict[str, list[str]] = made(default_factory=dict)      # each with the parts of it that are drawn apart, man: [man.head]; a place is ""
+    joints: dict[str, list[str]] = made(default_factory=dict)      # and with those where it bends, man: [man.arm, man.arm.hand]
     said: dict[str, str] = made(default_factory=dict)              # what each is
-    moves: dict[str, str] = made(default_factory=dict)             # what its row says of what moves in it, its parts or that nothing does
+    moves: dict[str, tuple] = made(default_factory=dict)           # what its row says of its joints and of its parts, or that it has none
     scenes: dict[str, str] = made(default_factory=dict)            # the scene whose image each is made from
     place: bool = False
     twice: list[str] = made(default_factory=list)
 
     @property
     def inner(self) -> list[str]:
-        """What moves by itself in what it holds."""
-        return [p for parts in self.things.values() for p in parts]
+        """What moves by itself in what it holds, joints and parts."""
+        return [p for thing, parts in self.things.items() for p in (*self.joints[thing], *parts)]
 
 
 @dataclass
@@ -137,6 +138,14 @@ class SceneRow:
     lines: list[str] | None      # None: a range that does not run forward through the script
     said: str
     card: str | None = None
+
+
+def within(name: str, names) -> str | None:
+    """The nearest of these names that one lies in: man.arm for man.arm.hand."""
+    while name := name.rpartition(".")[0]:
+        if name in names:
+            return name
+    return None
 
 
 def latin(cell: str) -> list[str]:
@@ -174,15 +183,16 @@ class Scenes:
                 said = next((x for x in c[1:] if LINE.match(x)), "")
                 self.rows.append(SceneRow(c[0], expand(said, order), said, cards.get(c[0])))
             elif DRAWING.fullmatch(c[0]):
-                self.picture(*(c + [""] * 4)[:5])
+                self.picture(*(([*c[:3], "", *c[3:]] if len(c) < 6 else c) + [""] * 5)[:6])      # a row with a cell short has none for its joints
         self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
 
-    def picture(self, name: str, thing: str, said: str, moves: str, scene: str) -> None:
+    def picture(self, name: str, thing: str, said: str, bends: str, parts: str, scene: str) -> None:
         """A row of «العناصر»."""
         p, thing = self.images.setdefault(name, Picture(name)), "".join(latin(thing)[:1])
         p.place = p.place or not thing
         p.twice += [thing or name] if thing in p.things else []
-        p.things[thing], p.said[thing], p.moves[thing], p.scenes[thing] = [f"{thing}.{x}" if thing else x for x in latin(moves)], said, moves, next(iter(SCENE.findall(scene)), "")
+        p.joints[thing], p.things[thing] = ([f"{thing}.{x}" if thing else x for x in latin(cell)] for cell in (bends, parts))
+        p.said[thing], p.moves[thing], p.scenes[thing] = said, (bends, parts), next(iter(SCENE.findall(scene)), "")
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""
