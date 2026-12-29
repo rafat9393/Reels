@@ -443,7 +443,7 @@ class Plan:
     def each(d: dict, count: int = 0) -> list[dict]:
         """A line for each of its copies: a list gives each its own value, and "each" makes it later than the one before it."""
         whole = ("filters", "without", "ease")      # a list of their own
-        lists = [v for x in (d, *(v for v in d.values() if isinstance(v, dict))) for k, v in x.items() if isinstance(v, list) and k not in whole]
+        lists = [v for x in (d, *(v for k, v in d.items() if isinstance(v, dict) and k not in whole)) for k, v in x.items() if isinstance(v, list) and k not in whole]
         count = count or max(map(len, lists), default=1)
         if wrong := {len(v) for v in lists} - {count}:
             raise Bad(f"a list of {min(wrong)} for {count} of it")
