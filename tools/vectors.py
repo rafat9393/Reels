@@ -7,7 +7,7 @@
 Each is built from an empty sheet of the frame's size by its script, vectors/N01/edit/N01.jsonl, one JSON object a line (# starts a
 comment). What stops one drawing does not stop the others. Its lines:
   {"part": "outer", "shapes": "rest"}     one for each thing, and for each part that is drawn apart, from back to front: §1 of the skill
-  {"joint": "outer.near", "at": [430, 610], "to": [560, 740]}   one for each place where a thing or a part bends: §1 too
+  {"joint": "outer.near", "at": [430, 610], "to": [560, 740]}   one for each place where a thing or a part bends, from back to front too
   {"command": ..., "params": {...}}       a step in VectorCraft. "as": "shape" names what it makes ("as": ["a", "b"] for several), and
                                           "@shape" is its id in any later step
   {"shared-pivot": "one,two"}     parts that truly turn about one axis

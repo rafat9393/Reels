@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lib import cards, craft, paths
 from lib.frame import FPS, TYPED_S, H, W, unsafe
-from lib.geometry import apply, mul
+from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
 from lib.script import DRAWING, TIME, Script
 from lib.things import Held, Piece, held
@@ -179,12 +179,6 @@ def in_place(video: Path) -> dict[str, str]:
 def turned(v: tuple, degrees: float, k: float = 1.0) -> tuple:
     a = math.radians(degrees)
     return k * (v[0] * math.cos(a) - v[1] * math.sin(a)), k * (v[0] * math.sin(a) + v[1] * math.cos(a))
-
-
-def inverse(m: tuple) -> tuple:
-    a, b, c, d, e, f = m
-    det = a * d - b * c
-    return d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det
 
 
 class Element:
