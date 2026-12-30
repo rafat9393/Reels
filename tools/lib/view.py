@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable
+from dataclasses import replace
 
 from PIL import Image
 
@@ -41,7 +42,7 @@ def put(frame: Image.Image, piece: Piece, m: tuple, alpha: float, bent: tuple = 
 @functools.lru_cache(16)      # what stands still is the same on the next frame
 def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, m: tuple, alpha: float, bent: tuple) -> tuple[Image.Image, tuple] | None:
     """What of a piece is on the frame, and where."""
-    large = (m[0] ** 2 + m[1] ** 2) ** 0.5
+    large = max((m[0] ** 2 + m[1] ** 2) ** 0.5, (m[2] ** 2 + m[3] ** 2) ** 0.5)
     if large < 0.002:
         return None
     k = 1.0 if corner else 0.25 if large <= 0.25 else 0.5 if large <= 0.5 else 1.0 if large <= 1 else float(FINE)
@@ -69,7 +70,9 @@ def frame(plan: Plan, f: int, text: bool = True, camera: bool = True) -> Image.I
     for e in deepest:
         if not e.piece.joint and (m := plan.matrix(e, f, camera)):
             piece, state = e.at(f)
-            put(out, piece, m, state["alpha"] if state["scale"] else 0, plan.bent(e, f))
+            put(out, piece, m, alpha := state["alpha"] if state["scale"] else 0, plan.bent(e, f))
+            if piece.still:
+                put(out, replace(piece, file=piece.still), plan.matrix(e, f, camera, True), alpha)
     for t in plan.texts if text else ():
         if t["start"] <= f < t["end"]:
             with Image.open(t["card"]["dir"] / "card.png") as im:

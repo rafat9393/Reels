@@ -18,11 +18,11 @@ Its pictures, in the drawing's folder:
   look.png      the image, the drawing, pink where it is not as the image, and the two at arm's length; under them the image and the
                 drawing where they differ most, larger
   parts.png     what bends, bent each way at each of its joints; and the drawing without each part that is in a thing or a place, pink where
-                nothing is left behind it, and the part turned about its pivot, or, where it has none, in its colours on the drawing in grey
+                nothing is left behind it, and the part turned about its axis, or, where it has none, in its colours on the drawing in grey
   drawing.png   the drawing at full size
 It FAILs a drawing that AniCraft draws otherwise than VectorCraft (arrived.png shows both), one without a thing, a joint or a part that its
-image's rows name, a joint that does not part what it moves from the rest, a pivot off its part, and a part in another with no pivot, or with
-one outside that other.
+image's rows name, a joint that does not part what it moves from the rest, a pivot off its part, and a part in another with no axis, or with
+a pivot outside that other.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Script:
 
     def __init__(self, file: Path):
         from lib import craft
-        self.file, self.steps, self.lines, self.said, self.joints, names, bad, read = file, [], [], {k: [] for k in SAID}, [], {}, [], []
+        self.file, self.steps, self.lines, self.said, self.joints, self.tilts, names, bad, read = file, [], [], {k: [] for k in SAID}, [], {}, {}, [], []
 
         def ids(v):
             if isinstance(v, dict):
@@ -93,7 +93,7 @@ class Script:
     def traced(self, read: list[tuple[int, dict]], bad: list[str]) -> list[tuple[int, dict]]:
         """The script's lines, each part line turned into the steps that draw the part from the shapes of the drawing's image, and the joints
         taken out of them."""
-        from lib import bend, guides, shapes
+        from lib import bend, guides, shapes, turning
         from lib.script import within
         parts, joints, made, there = {}, {}, {}, set()
         for n, d in read:
@@ -114,24 +114,30 @@ class Script:
             if n in parts:
                 x.parent = within(x.name, drawn)
         self.joints = [j._replace(on=up if (up := within(j.name, drawn | bends)) in bends else None) for j in joints.values()]
-        if any(p.shapes or p.but is not None for p in parts.values()) and not bad:
+        held = [*parts.values()]
+        if any(p.shapes or p.but is not None or p.turns for p in held) and not bad:
             try:
                 found = shapes.of(guides.named(paths.video(self.file), self.file.stem))
-                made, left = shapes.drawn(found, list(parts.values()))
+                held = turning.parts(found, held)
+                made, left = shapes.drawn(found, held)
             except paths.Fail as e:
                 bad.append(str(e))
             else:
                 if left:
                     print(f"{self.file.stem}: shapes in no part: {'; '.join(map(found.said, left))}", flush=True)
-        out, by = [], {p.name: p for p in parts.values()}
+        self.tilts, by, out, still = {p.name: p.circle.tilt for p in held if p.circle}, {p.name: p for p in held}, [], []
+
+        def laid(n: int, p: shapes.Part) -> list[tuple[int, dict]]:
+            new = shapes.opened(p, by, there)
+            there.update(q.name for q in new)
+            return [(n, one) for one in shapes.steps(p, made.get(p.name, []), new)]
         for n, d in read:
             if n in parts:
-                new = shapes.opened(parts[n], by, there)
-                there |= {p.name for p in new}
-                out += [(n, one) for one in shapes.steps(parts[n], made.get(parts[n].name, []), new)]
+                out += still + laid(n, by[parts[n].name])
+                still = laid(n, by[name]) if (name := parts[n].name + shapes.STILL) in by else []      # over all that is drawn on what turns
             elif not {"part", "joint"} & set(d):
                 out.append((n, d))
-        return out
+        return out + still
 
     def refuse(self, command: str, params, message: str) -> None:
         record.failed(paths.video(self.file), "VectorCraft", command, params, message, self.file.stem)
@@ -198,7 +204,7 @@ def draw_one(folder: Path, pair: list, parts: list) -> None:
     pair += [under, im]
     group = lambda key: [{x.strip() for x in d[key].split(",")} for d in script.said[key]]
     box = lambda p: (p.centre[0] - p.size[0] / 2, p.centre[1] - p.size[1] / 2, p.centre[0] + p.size[0] / 2, p.centre[1] + p.size[1] / 2)
-    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")), script.joints, apart and {n: box(p) for n, p in apart.items()})
+    fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")), script.joints, apart and {n: box(p) for n, p in apart.items()}, script.tilts)
     parts += tiles
     if fails := fails or missing(video, name, things.kept(folder / "rig", name, True).pieces):
         raise paths.Fail("\n  ".join(fails))
@@ -223,7 +229,7 @@ def due(video: Path) -> dict[str, bool]:
 WHOLE = "هل في كل جزء كل ما هو منه، ولا شيء من غيره؟"
 BENT = "عند كل مفصل: هل تحرك ما بعده كله وحده، وبقي ما حوله كما رُسم؟"
 ASKED = {"look": "أين الرسم أضعف من صورته: شيء ناقص، أو شيئان التصقا، أو خط شارد أو منقطع؟ ومن بعيد: هل يُعرف كل شيء فيه كما في صورته، وتسبق العين إلى ما تسبق إليه فيها؟",
-         "parts": f"{BENT} {WHOLE} وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته أو حركة الكاميرا؟\n"
+         "parts": f"{BENT} {WHOLE} وما يدور حول محوره: هل بقي داخل ميله؟ وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته أو حركة الكاميرا؟\n"
                   "وهل يفعل كل منها ما يطلبه منه «التحول» كما يتحرك في الحقيقة، وهو بألوان الصورة ويدها؟ وإلا يُعدَّل رسمه."}
 
 

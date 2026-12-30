@@ -191,7 +191,7 @@ def shapes(video: Path, a, opening: bool = False) -> int:
             (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
         at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
         if gone := sorted({x for of in pictures[name].things.values() for x in of} - {p.name for p in parts}) if begun else []:
-            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture{', and its pivot' if any('.' in x for x in gone) else ''}\n")
+            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture{', and its axis' if any('.' in x for x in gone) else ''}\n")
         if opening and not pictures[name].place:      # of things apart, those alone in which something moves
             rows = []
             for thing, of in pictures[name].things.items():
