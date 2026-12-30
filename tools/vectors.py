@@ -6,7 +6,8 @@
 
 Each is built from an empty sheet of the frame's size by its script, vectors/N01/edit/N01.jsonl, one JSON object a line (# starts a
 comment). What stops one drawing does not stop the others. Its lines:
-  {"part": "outer", "shapes": "rest"}     one for each thing, and for each part that is drawn apart, from back to front: §1 of the skill
+  {"part": "outer", "shapes": "rest"}     one for each thing, and for each part that is drawn apart, from back to front, so that what stands
+                                          behind what carries it comes before that: §1 of the skill
   {"joint": "outer.near", "at": [430, 610], "to": [560, 740]}   one for each place where a thing or a part bends, from back to front too
   {"command": ..., "params": {...}}       a step in VectorCraft. "as": "shape" names what it makes ("as": ["a", "b"] for several), and
                                           "@shape" is its id in any later step
@@ -94,7 +95,7 @@ class Script:
         taken out of them."""
         from lib import bend, guides, shapes
         from lib.script import within
-        parts, joints, made = {}, {}, {}
+        parts, joints, made, there = {}, {}, {}, set()
         for n, d in read:
             try:
                 if "part" in d:
@@ -122,7 +123,15 @@ class Script:
             else:
                 if left:
                     print(f"{self.file.stem}: shapes in no part: {'; '.join(map(found.said, left))}", flush=True)
-        return [(n, one) for n, d in read if not {"part", "joint"} & set(d) or n in parts for one in (shapes.steps(parts[n], made.get(parts[n].name, [])) if n in parts else [d])]
+        out, by = [], {p.name: p for p in parts.values()}
+        for n, d in read:
+            if n in parts:
+                new = shapes.opened(parts[n], by, there)
+                there |= {p.name for p in new}
+                out += [(n, one) for one in shapes.steps(parts[n], made.get(parts[n].name, []), new)]
+            elif not {"part", "joint"} & set(d):
+                out.append((n, d))
+        return out
 
     def refuse(self, command: str, params, message: str) -> None:
         record.failed(paths.video(self.file), "VectorCraft", command, params, message, self.file.stem)
@@ -214,7 +223,8 @@ def due(video: Path) -> dict[str, bool]:
 WHOLE = "هل في كل جزء كل ما هو منه، ولا شيء من غيره؟"
 BENT = "عند كل مفصل: هل تحرك ما بعده كله وحده، وبقي ما حوله كما رُسم؟"
 ASKED = {"look": "أين الرسم أضعف من صورته: شيء ناقص، أو شيئان التصقا، أو خط شارد أو منقطع؟ ومن بعيد: هل يُعرف كل شيء فيه كما في صورته، وتسبق العين إلى ما تسبق إليه فيها؟",
-         "parts": f"{BENT} {WHOLE} وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته أو حركة الكاميرا؟"}
+         "parts": f"{BENT} {WHOLE} وبلا الجزء: هل بقي مكانه شيء منه، وهل يقف خلفه ما ستكشفه حركته أو حركة الكاميرا؟\n"
+                  "وهل يفعل كل منها ما يطلبه منه «التحول» كما يتحرك في الحقيقة، وهو بألوان الصورة ويدها؟ وإلا يُعدَّل رسمه."}
 
 
 def draw(video: Path, a) -> int:

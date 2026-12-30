@@ -221,16 +221,19 @@ def shared(table) -> str:
 
 
 def to_draw(video: Path) -> str:
-    """The reel's images as their rows list them, how far each is, and how the drawings begin of those that are not drawn as they are now."""
+    """The reel's images as their rows list them, and what the scenes that take from them ask of it; how far each is, and how the drawings
+    begin of those that are not drawn as they are now."""
     import images
     import vectors
-    from lib import guides
+    from lib import guides, stage
+    from lib.script import field
     table, due = scenes_of(video), vectors.due(video)
     short = lambda thing, names: ", ".join(x[len(thing) + 1 if thing else 0:] for x in names)
     rows = [f"{f'{name}.{thing}' if thing else name}: {p.said[thing]}" + "".join(f" [{what}: {short(thing, x)}]" for what, x in (("مفاصله", p.joints[thing]), ("أجزاؤه", parts)) if x)
             for name, p in table.images.items() for thing, parts in p.things.items()]
     new = [name for name in table.images if name not in due]
-    out = [shared(table), "", "the images, and in brackets the joints and the parts of each:", *rows]
+    out = [shared(table), "", "the images, and in brackets the joints and the parts of each:", *rows, "", "«التحول» of each scene, and what it takes of them:",
+           *(f"{', '.join([sc.sid, *stage.used(sc)])}: {field(table.card(sc.sid), 'التحول')}" for sc in stage.scenes(video, []) if sc.script.is_file())]
     if done := [name for name, still in due.items() if not still]:
         out += ["", f"drawn: {', '.join(done)}"]
     if again := [name for name, still in due.items() if still]:

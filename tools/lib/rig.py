@@ -246,7 +246,7 @@ def bends(rig: Rig, held: dict[str, bend.Bent], place: bool) -> list[sheets.Tile
     """Each joint bent each way, with all that lies on it, and what is around it as it is. held: every part that has joints."""
     from PIL import Image
     cell, (x0, y0, w, h), tiles, mark = 320, rig.size, [], "#E84A7F"
-    own = {None: ET.tostring(only(rig.root, None)), **{p.name: ET.tostring(only(rig.root, p.name)) for p in rig.parts}}
+    own = {None: ET.tostring(only(rig.root, None)), **{p.name: ET.tostring(only(rig.root, p.name)) for p in sorted(rig.parts, key=lambda p: p.first)}}
     for part, bent in held.items():
         for j in bent.joints:
             turned = [turn_about(j.at, by) for by in (-BEND, BEND)]

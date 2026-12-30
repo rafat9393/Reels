@@ -521,7 +521,7 @@ class Plan:
             x.end = end
             if "alpha" in d:
                 x.state["alpha"] = x.first["alpha"] = float(d["alpha"])
-        self.insert(family, list(self.elements).index(before) if before else len(self.elements))
+        self.insert(family, self.foot(self.elements[before]) if before else len(self.elements))
 
     def placed(self, name: str, d: dict) -> dict:
         """What a thing's line does not say of where it stands and how large it is, as it is in the scene's image."""
@@ -533,12 +533,16 @@ class Plan:
         return {**d, **{k: at[k] for k in left}}
 
     def with_parts(self, e: Element, pieces: list[Piece], left_out=lambda part: False, start: int | None = None) -> list[Element]:
-        """An element and the parts of what it shows, each where it lies in it."""
-        made = {pieces[0].part: e}
-        for p in pieces[1:]:
+        """An element and the parts of what it shows, each where it lies in it, from back to front."""
+        made, order = {pieces[0].part: e}, list(held(self.scene.video, pieces[0].of).pieces)
+        for p in sorted(pieces[1:], key=lambda p: p.part.count(".")):      # what a part is in, before it
             if p.parent in made and not left_out(p.part):
                 made[p.part] = self.part(e, pieces[0], made[p.parent], p, e.start if start is None else start)
-        return list(made.values())
+        return [made[part] for part in sorted(made, key=order.index)]
+
+    def foot(self, e: Element) -> int:
+        """The place of an element among all, or of the part of it that stands farthest behind it."""
+        return min(map(list(self.elements.values()).index, [e, *self.own(e)]))
 
     @staticmethod
     def part(e: Element, whole: Piece, parent: Element, p: Piece, start: int) -> Element:
@@ -551,7 +555,7 @@ class Plan:
     def dress(self, family: list[Element], d: dict) -> None:
         """What a line gives a thing with its parts: filters to each, and its depth, one for all or one for each that is named; what is not
         named is as deep as what carries it."""
-        top = family[0]
+        top = next(e for e in family if e.parent not in family)
         own, waits = {e.name[len(top.name):].lstrip(".") or top.name: e for e in family}, set()
         if not (h := held(self.scene.video, top.piece.of)).drawn:
             waits = {x[len(top.piece.part):].lstrip(".") for x in pictures(self.scene.video)[top.piece.of].inner if x.startswith(f"{top.piece.part}." if top.piece.part else "")}
@@ -581,7 +585,7 @@ class Plan:
         name = str(d["on"])
         ground = (self.undrawn_in(name) or self.named(name, True))[0]
         order = list(self.elements.values())
-        if any(order.index(e) <= order.index(ground) for e in self.targets(str(d.get("behind")))):
+        if any(self.foot(e) <= order.index(ground) for e in self.targets(str(d.get("behind")))):
             raise Bad(f"it stands on {name}, and {d['behind']}, which it is to go under, lies below that")
         while name not in self.later and "." in name:      # what is not named is as deep as what it is in
             name = name.rpartition(".")[0]
@@ -611,7 +615,7 @@ class Plan:
         made.first["alpha"] = made.state["alpha"] = float(d.get("alpha", 1))
         here = {x.piece.part: x.name for x in self.elements.values() if x is top or x.root is top}
         under = [here[q] for q in list(h.pieces)[:list(h.pieces).index(name)] if q in here]      # over what lies under it there
-        self.insert([made], list(self.elements).index(under[-1] if under else e.name) + 1)
+        self.insert([made], list(self.elements).index(under[-1]) + 1 if under else self.foot(top))
 
     # ---------- move, swap, remove ----------
 
@@ -750,11 +754,11 @@ class Plan:
         for x in old:
             x.leaves(f)
         self.elements = {f"{name}~{f}" if x in old else name: x for name, x in self.elements.items()}      # the name is the new part's from now on
-        new = self.with_parts(e, pieces, start=f)[1:]
+        new, there = self.with_parts(e, pieces, start=f), [i for i, x in enumerate(self.elements.values()) if x is e or x in old]
         for x in new:
             x.end = e.end
-        last = max(i for i, x in enumerate(self.elements.values()) if x is e or x in old)
-        self.insert(new, last + 1)
+        self.insert(new[new.index(e) + 1:], max(there) + 1)
+        self.insert(new[:new.index(e)], min(there))
 
     def on_remove(self, n, d):
         for i, e in enumerate(self.named(d["remove"], True)):
