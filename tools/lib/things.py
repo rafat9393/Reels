@@ -39,6 +39,8 @@ class Piece:
     parent: str | None = None      # the part or the joint it follows
     corner: tuple | None = None    # of a picture cut from an image, where its corner lies
     joint: bool = False            # it shows nothing itself: its middle and size are of what it moves, from the joint to the ends of all that it carries
+    tilt: tuple | None = None      # of the circle that it turns in about its axis (lib/turning.py, Circle: way and ratio)
+    still: Path | None = None      # what stands still before it while it turns
 
     @property
     def name(self) -> str:
@@ -59,7 +61,8 @@ class Held:
 
 def kept(folder: Path, of: str, drawn: bool) -> Held:
     said = json.loads((folder / "split.json").read_text(encoding="utf-8"))
-    pieces = [Piece(of, p["part"], folder / p["file"], *map(tuple, (p["centre"], p["size"], p["pivot"])), p.get("parent"), p.get("corner") and tuple(p["corner"]), "to" in p)
+    pieces = [Piece(of, p["part"], folder / p["file"], *map(tuple, (p["centre"], p["size"], p["pivot"])), p.get("parent"), p.get("corner") and tuple(p["corner"]), "to" in p,
+                    p.get("tilt") and tuple(p["tilt"]), p.get("still") and folder / p["still"])
               for p in said["pieces"]]
     return Held(said["place"], drawn, {p.part: p for p in pieces})
 

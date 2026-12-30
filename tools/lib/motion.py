@@ -1,6 +1,7 @@
 """A scene's motion on one line of time: its frames, what the voice says, how much of the picture changes, and what each element does."""
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
@@ -36,9 +37,9 @@ def share(plan: Plan, small: list[Path]) -> list[float]:
     return [0.0] * STEP + [float((np.abs(b - a) > 12).mean()) for a, b in zip(seen, seen[STEP:])]
 
 
-def far(ends: list[tuple], a, b) -> float:
-    """How far the corners of something go from one matrix to another, on average."""
-    return sum(((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 for p, q in ((apply(a, e), apply(b, e)) for e in ends)) / len(ends)
+def far(ends: list[tuple], way: list) -> float:
+    """How far the corners of something go from one matrix to the next, on average."""
+    return sum(math.dist(apply(a, e), apply(b, e)) for a, b in zip(way, way[1:]) for e in ends) / len(ends)
 
 
 def rows(plan: Plan) -> dict[str, dict]:
@@ -54,7 +55,9 @@ def rows(plan: Plan) -> dict[str, dict]:
         for _, f0, f1, start, end, _ in e.moves:
             piece = e.at(f0)[0]
             w, h = piece.size[0] / 2, piece.size[1] / 2
-            r["moves"].append((f0, f1, far([(x, y) for x in (-w, w) for y in (-h, h)], e.matrix(start, piece), e.matrix(end, piece))))
+            count = int(abs(end["rotation"] - start["rotation"]) // 90) + 1      # a turn is as long as its way round
+            way = [e.matrix({k: start[k] + (end[k] - start[k]) * i / count for k in start}, piece) for i in range(count + 1)]
+            r["moves"].append((f0, f1, far([(x, y) for x in (-w, w) for y in (-h, h)], way)))
     if plan.camera_moves:
         stands = plan.distances()
         for px, names in stands.items():

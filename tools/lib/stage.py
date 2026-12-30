@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from lib import cards, craft, paths, placed
+from lib import cards, craft, paths, placed, turning
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
@@ -200,35 +200,57 @@ class Element:
         self.rest = {**self.standing(at, 1.0, rotation), "scale": 1.0, "rotation": rotation, "alpha": 1.0}
         self.state, self.first, self.unit = dict(self.rest), dict(self.rest), 1.0      # unit: the scale that its moves call 1
         self.moves, self.swaps, self.busy, self.start, self.end, self.gone, self.extra, self.carried_over = [], [], 0, start, None, False, extra, False
-        self.layer = self.symbol = None
 
     @property
     def depth(self) -> float:
         """How far behind the stage it stands, in px; below 0, before it."""
         return self.extra.get("depth", 0)
 
+    @property
+    def turns(self) -> bool:
+        """Whether something that it shows turns about its axis."""
+        return bool(self.first_piece.tilt or any(w[2].tilt for w in self.swaps))
+
     def offset(self, piece: Piece | None = None) -> tuple:
         """From its middle to the point it turns about, as it was placed."""
         p = piece or self.piece
         return (p.pivot[0] - p.centre[0]) * self.scale * (-1 if self.flip else 1), (p.pivot[1] - p.centre[1]) * self.scale
 
+    def tilt(self, piece: Piece | None = None) -> tuple | None:
+        """How the stage shows the circle that it turns in (lib/turning.py, Circle: way and ratio): on what turns at a tilt, that one's; None
+        where it faces us."""
+        up = self.parent
+        while up:
+            if over := up.tilt(up.first_piece):
+                return over
+            up = up.parent
+        if not (own := (piece or self.piece).tilt):
+            return None
+        return (180 - own[0] if self.flip else own[0]) + self.home[2], own[1]
+
+    def spun(self, v: tuple, rotation: float, k: float = 1.0, piece: Piece | None = None) -> tuple:
+        """An offset in it, turned as it stands at this rotation: from how it was placed on, in the circle that it turns in."""
+        if not (tilt := self.tilt(piece)):
+            return turned(v, rotation, k)
+        return apply(turning.about((0, 0), rotation - self.home[2], tilt), turned(v, self.home[2], k))
+
     def standing(self, middle: tuple, scale: float, rotation: float) -> dict:
         """The x, y of the state in which its middle stands here."""
         o = self.offset()
-        t = turned(o, rotation, scale)
+        t = self.spun(o, rotation, scale)
         return {"x": middle[0] - o[0] + t[0], "y": middle[1] - o[1] + t[1]}
 
     def place(self, s: dict, piece: Piece | None = None) -> dict:
         """A state as element.set_transform takes it: the element turns and grows about its pivot, and x, y carry it."""
         o, k = self.offset(piece), self.scale * s["scale"]
-        t, size = turned(o, s["rotation"], s["scale"]), max(abs(k), 0.001) * (-1 if k < 0 else 1)      # AniCraft takes no scale of 0
+        t, size = self.spun(o, s["rotation"], s["scale"], piece), max(abs(k), 0.001) * (-1 if k < 0 else 1)      # AniCraft takes no scale of 0
         return {"x": round(s["x"] + o[0] - t[0], 3), "y": round(s["y"] + o[1] - t[1], 3), "sx": round(-size if self.flip else size, 5), "sy": round(size, 5),
                 "rotation": round(s["rotation"], 3)}
 
     def matrix(self, s: dict, piece: Piece | None = None) -> tuple:
         """The same as a matrix, from what it shows, about its middle, to the stage."""
         p = self.place(s, piece)
-        (a, b), (c, d) = turned((1, 0), p["rotation"], p["sx"]), turned((0, 1), p["rotation"], p["sy"])
+        (a, b), (c, d) = self.spun((1, 0), p["rotation"], p["sx"], piece), self.spun((0, 1), p["rotation"], p["sy"], piece)
         return a, b, c, d, p["x"], p["y"]
 
     def at(self, f: float, eased=lambda ease, t: t) -> tuple[Piece, dict] | None:
@@ -266,11 +288,6 @@ class Element:
 def bends(joint: Element) -> Element:
     """What a joint is in, through the joints that carry it."""
     return bends(joint.parent) if joint.parent.piece.joint else joint.parent
-
-
-def turn(a: dict, b: dict) -> None:
-    if abs(b["rotation"] - a["rotation"]) >= 180:
-        raise Bad("AniCraft turns the short way round: write a turn of 180° or more as two moves")
 
 
 def numbers(said, allowed: tuple, what: str) -> dict:
@@ -685,7 +702,6 @@ class Plan:
         end = by_and_to(base or start, d, CAMERA, base is not None)
         if not all(5 <= s["zoom"] <= 2000 for s in (start, end)):
             raise Bad(f"zoom is a percentage from 5 to 2000, 100 being the whole frame, not {end['zoom']:g}")
-        turn(start, end)
         if frm and self.camera_moves and f0 == self.camera_busy and start != self.camera:
             raise Bad("the camera's move before ends on that frame elsewhere: leave out from")
         if frm and not self.camera_moves and not self.continued:
@@ -698,7 +714,6 @@ class Plan:
             raise Bad(f"{e.name} is not on the stage at {f0 / FPS:.2f} s")
         if any(f0 < w[1] <= f1 for w in e.swaps):
             raise Bad(SWAPPING)
-        turn(start, end)
         if placed and not e.moves and not e.swaps and not e.carried_over:      # it stands where its first move starts
             e.first = {**start, "alpha": start["alpha"] if start["scale"] else 0.0}
         elif start != e.state and e.moves and f0 == e.busy:
@@ -738,6 +753,8 @@ class Plan:
             if x.busy > f or x.start >= f:
                 raise Bad(f"{x.name} enters or moves until {max(x.start, x.busy) / FPS:.2f} s")
         pieces = h.whole(part)
+        if (on := [x for x in self.followed([e])[1:] if x not in old]) and (pieces[0].tilt or (0, 1)) != (e.first_piece.tilt or (0, 1)):
+            raise Bad(f"{on[0].name} is in it, and turns at its tilt, which is not that of {pieces[0].name}: it leaves first")
         k, at = d["size"] / max(pieces[0].size) / e.scale if "size" in d else was["scale"], (float(d.get("x", now["x"])), float(d.get("y", now["y"])))
         (x0, y0), pivots = e.offset(), all(p.pivot != p.centre for p in (e.piece, pieces[0]))
         e.piece, e.unit = pieces[0], k if "size" in d else e.unit
@@ -883,12 +900,12 @@ class Plan:
             c = {k: a[k] + (end[k] - a[k]) * t for k in a}
         return c
 
-    def matrix(self, e: Element, f: float, camera: bool = True) -> tuple | None:
+    def matrix(self, e: Element, f: float, camera: bool = True, still: bool = False) -> tuple | None:
         """From what an element shows on a frame, about its middle, to the frame, through the camera or as it stands on the stage; None when
-        nothing of it is there."""
+        nothing of it is there. still: of what stands still before it while it turns."""
         if not (now := e.at(f)):
             return None
-        m, p = e.matrix(now[1], now[0]), e.parent
+        m, p = e.matrix({**now[1], "rotation": e.home[2]} if still else now[1], now[0]), e.parent
         while p:
             there = p.at(f) or (p.piece, p.state)
             m, p = mul(mul(p.matrix(there[1], there[0]), inverse(p.matrix(p.rest, p.first_piece))), m), p.parent
@@ -974,7 +991,7 @@ class Plan:
     def sources(self) -> dict[str, str]:
         """Every file, line of text and end of a scene that this one is built from, with what it says now."""
         sc = self.scene
-        files = [sc.script, *(p.file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps))),
+        files = [sc.script, *(file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps)) for file in (p.file, p.still) if file),
                  *(placed.sources(sc.video, sc.sid, self.used) if self.as_placed else ())]
         return {**{str(f.relative_to(sc.video)): digest(f) for f in files},
                 **({self.continued: short(ended(sc.video, self.continued))} if self.continued else {}),

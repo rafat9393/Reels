@@ -34,10 +34,10 @@ add     a place, N01, which fills the frame, or a thing of an image, N02.man, wi
         as what it is in. A place that is not drawn yet goes whole, behind the rest, with what of it is nearest the stage.
         A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
 continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop".
-move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees) and alpha (0–1). "to" is where it ends, "by" how far it goes
-        from where it is (scale and alpha times so much). "from" is where it starts, and where an element added in this scene stands until
-        its first move. What ends at scale 0 or alpha 0 has left the stage. The numbers of what is in another are said as that one was
-        placed, wherever it has gone since. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
+move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees, any number of turns) and alpha (0–1). "to" is where it ends,
+        "by" how far it goes from where it is (scale and alpha times so much). "from" is where it starts, and where an element added in this
+        scene stands until its first move. What ends at scale 0 or alpha 0 has left the stage. The numbers of what is in another are said as
+        that one was placed, wherever it has gone since. "ease": a preset name or any easing AniCraft takes; without it the move is linear.
         The camera's: x, y (where on the stage it looks), zoom (percent: 100 is the whole frame) and rotation. The closer it is, the farther
         it can go within the place's image.
 swap    it shows another thing from then on, in its place, pivot on pivot where both are drawn with one, at its scale and as it is turned, or
