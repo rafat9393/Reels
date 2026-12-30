@@ -9,7 +9,7 @@ The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment
 AniCraft.
 
   {"add": "N01", "depth": {"N01": <px>, "floor": <px>}}
-  {"add": "N02.man", "x": 560, "y": 1380, "size": 900}
+  {"add": "N02.man", "on": "N01.floor"}
   {"add": "N03.bird", "x": [120, 540, 900], "y": [300, 220, 410], "size": [90, 130, 80], "at": 0.4, "each": 0.1}
   {"text": "L01-01", "x": 540, "y": 420, "ink": "#rrggbb", "accent": "#rrggbb"}
   {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}}
@@ -23,15 +23,15 @@ AniCraft.
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
 add     a place, N01, which fills the frame, or a thing of an image, N02.man, with the joints and parts that its row names once it is drawn:
         until then what moves, swaps or covers with these waits. x, y: where its middle stands. "size": the px of its longer side on the
-        frame, or "scale" (1 = as on its image). "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns it to face
-        the other way.
+        frame, or "scale" (1 = as on its image). What a thing's line does not say of these is as the thing stands in the scene's image.
+        "on": what it stands on or touches, on the stage already, a place, a part of one or a thing: it is as deep as that, and over it.
+        "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns it to face the other way.
         "behind": what it goes under; the first added is at the back. "in": what carries it from then on, a thing, a part or a joint: it
         moves, turns and grows with that. "as": a name of its own, for one more of the same thing.
         "depth": px behind the stage, 0 unless it is said, up to 10000; below 0, down to -500, it stands before the stage. While the camera
         rests everything is as it was placed; as it moves, what is deeper goes and grows less: at 1000 half as far as at 0, at -500 twice as
         far. The nearer covers the deeper. One number is for all of it; else each has its own by its name, and what is not named is as deep
-        as what it is in. What stands on something, or touches it, is as deep as that. A place that is not drawn yet goes whole, behind the
-        rest, with what of it is nearest the stage.
+        as what it is in. A place that is not drawn yet goes whole, behind the rest, with what of it is nearest the stage.
         A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
 continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop".
 move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees) and alpha (0–1). "to" is where it ends, "by" how far it goes
@@ -60,7 +60,6 @@ them outside the safe area, or under 4.5:1 on what is behind it at any moment wh
 from __future__ import annotations
 
 import argparse
-import contextlib
 import os
 import shutil
 from concurrent.futures import ProcessPoolExecutor
@@ -123,9 +122,7 @@ def make(video: Path, names: list[str]) -> int:
     from PIL import Image
     from lib import guides, sheets, stage, things
     asked = stage.scenes(video, names)
-    for name in dict.fromkeys(x.partition(".")[0] for sc in asked if sc.script.is_file() for x in stage.used(sc)):
-        with contextlib.suppress(paths.Fail):      # each image is cut once, before the scenes are drawn side by side
-            things.held(video, name)
+    things.side_by_side(video, [x.partition(".")[0] for sc in asked if sc.script.is_file() for x in stage.used(sc)], things.held)
     with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
         done = list(pool.map(composed, [video] * len(asked), [sc.sid for sc in asked]))
     fails = [f for said, *_ in done for f in said]

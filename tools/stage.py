@@ -41,14 +41,14 @@ END = "— آخر الفتح —"
 GOES_ON = "الأمر التالي:"
 AMMAN = timezone(timedelta(hours=3))
 # what each job of a stage reads, in the order of its jobs: a skill without its description, a rule in these sections alone, a tool as its
-# --help, START, what of the video the stage starts from, and RULED, where everything stands in the images of its scenes
-START, RULED = "ما تبدأ منه المرحلة", "صور المشاهد بمقاس الإطار"
+# --help, START, what of the video the stage starts from, and STAND, where everything stands in the images of its scenes
+START, STAND = "ما تبدأ منه المرحلة", "موضع كل شيء في صورة مشهده"
 MOTION = (("skills/anicraft-animation/SKILL.md", ""), ("rules/DESIGN.md", "§4"), ("tools/board.py", ""), ("tools/scene.py", ""), (START, ""))
 READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", ""), (START, "")),),
          "02": ((("skills/scene-design/SKILL.md", "§0 §1"), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), (START, "")),
                 (("skills/scene-design/SKILL.md", "§0 §2"), ("rules/DESIGN.md", "§3"), (START, "")),
                 (("skills/scene-design/SKILL.md", "§0 §2 §3"),),
-                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""), (RULED, ""))),
+                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""), (STAND, ""))),
          "03": ((("skills/vectorcraft-drawing/SKILL.md", "§1"), ("tools/vectors.py", ""), (START, "")),
                 (("skills/vectorcraft-drawing/SKILL.md", "§1 §2"), ("tools/vectors.py", ""), (START, ""))),
          "04": (MOTION,), "05": (MOTION,), "06": ((("skills/filmcraft-assembly/SKILL.md", ""), ("tools/reel.py", ""), (START, "")),)}
@@ -310,8 +310,8 @@ def told(video: Path, stage: str, reads, printed=()) -> list[tuple[str, str]]:
         name, _, sections = title_.partition(" ")
         had.setdefault(name, set()).update(re.findall(r"§\d", sections) or [""])
     for name, sections in reads:
-        if name in (START, RULED):
-            if name not in printed and (said := heard(lambda: print(STARTS[stage](video)) if name == START else images.ruled(video))[1]):
+        if name in (START, STAND):
+            if name not in printed and (said := heard(lambda: print(STARTS[stage](video)) if name == START else images.stand(video))[1]):
                 out.append((name, said))
         elif "" not in had.get(name, ()) and not (name.endswith("-template.md") and [*video.glob(MADE[stage][0])]):      # once written, the file itself is shown
             if left := [x for x in sections.split() or [""] if x not in had.get(name, ())]:
