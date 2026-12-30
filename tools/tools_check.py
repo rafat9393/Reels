@@ -40,7 +40,7 @@ def pinned(package: str, found: str, name: str) -> str:
 
 
 def python() -> str:
-    if sys.version_info < (3, 12) or Path(sys.prefix).resolve() != (paths.root() / "tools" / "venv").resolve():
+    if sys.version_info < (3, 11) or Path(sys.prefix).resolve() != (paths.root() / "tools" / "venv").resolve():
         raise paths.Fail(f"the tools' own Python is not in {paths.root() / 'tools' / 'venv'}")
     return sys.version.split()[0]
 
