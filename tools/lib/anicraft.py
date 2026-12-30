@@ -5,13 +5,20 @@ import json
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lib import bend, svg
+import numpy as np
+
+from lib import bend, rig, svg, turning
 from lib.frame import FPS, H, W
+from lib.geometry import apply, inverse, mul
 from lib.paths import Fail, program
 from lib.stage import NEAREST, REST, Element, Plan
 from lib.things import Piece
+
+LEAST, MOST = 20, 160      # degrees that one tween of a longer turn takes: AniCraft turns the short way round
+TRANSFORM = ("x", "y", "sx", "sy", "rotation")
 
 
 class Refused(Exception):
@@ -71,7 +78,7 @@ class AniCraft:
 
 def shown(pieces: list[Piece], out: Path) -> dict[str, int]:
     """The pieces of a drawing, each where it lies in it, as AniCraft draws them. Answers with what it did not take in."""
-    left: dict[str, int] = {}
+    left, pieces = {}, [q for p in pieces for q in (p, *([replace(p, file=p.still)] if p.still else []))]
     with AniCraft() as a:
         a.run("file.new", width=W, height=H, fps=FPS)
         a.run("doc.set_stage", background="#FFFFFF")
@@ -97,6 +104,76 @@ def along(points: list[dict], t: float) -> float:
     return at(y, low)
 
 
+def stretch(points: list[dict], a: float, b: float) -> dict:
+    """The curve of an easing between two moments of it, as an easing of its own."""
+    mix = lambda p, q, u: (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
+    out = []
+    for p, q in zip(points, points[1:]):
+        curve = [(p["x"], p["y"]), tuple(p["out"]), tuple(q["in"]), (q["x"], q["y"])]
+        for end, first in ((b, True), (a, False)):      # what lies past b is cut off, then what lies before a
+            if not curve[0][0] < end < curve[3][0]:
+                continue
+            low, high = 0.0, 1.0
+            for _ in range(40):
+                u = (low + high) / 2
+                one = [mix(x, y, u) for x, y in zip(curve, curve[1:])]
+                two = [mix(x, y, u) for x, y in zip(one, one[1:])]
+                at = mix(*two, u)
+                low, high = (u, high) if at[0] < end else (low, u)
+            curve = [curve[0], one[0], two[0], at] if first else [at, two[1], one[2], curve[3]]
+        if curve[3][0] > a + 1e-9 and curve[0][0] < b - 1e-9:
+            out += curve[bool(out):]
+    (x0, y0), (x1, y1) = out[0], out[-1]
+    return {"custom": [[round((x - x0) / (x1 - x0), 6), round((y - y0) / (y1 - y0), 6)] for x, y in out]}
+
+
+@dataclass
+class Held:
+    """An element on a layer of AniCraft's. One that turns at a tilt is on two: its axis, which has its place, its size and its tilt, with what
+    stands still before it; and in that its face, which only turns there as if it faced us. What is on it is laid out so too, and the
+    axis tilts it all."""
+    e: Element
+    axis: bool = False
+    layer: int | None = None
+    symbol: int | None = None
+
+    @property
+    def on(self) -> Element | None:
+        """What tilts it: what it is on, or itself."""
+        out, up = None, self.e
+        while up:
+            out, up = up if up.turns else out, up.parent
+        return out
+
+    def offset(self, piece: Piece) -> tuple:
+        """From the middle of its drawing to what it turns about: a drawing on something tilted has that for its middle."""
+        return (0, 0) if self.on else self.e.offset(piece)
+
+    def drawing(self, piece: Piece) -> tuple | None:
+        """What a piece's drawing goes through before it comes into the library, as a matrix: as it is placed, seen from the front."""
+        e, on = self.e, self.on
+        if not on or piece.joint:
+            return None
+        front = inverse(turning.plane(*(e.tilt(piece) or (0, 1))))
+        return tuple(round(v, 6) for v in mul(mul(front, turning.about((0, 0), e.home[2])), mul((-1 if e.flip else 1, 0, 0, 1, 0, 0), (1, 0, 0, 1, *(-v for v in piece.pivot)))))
+
+    def stands(self, s: dict, piece: Piece, rest: bool = False) -> dict:
+        """A state as element.set_transform and element.set_alpha take it. rest: before the axis is tilted."""
+        e, on = self.e, self.on
+        shown = {"alpha": 0 if piece.joint or self.axis and not piece.still else s["alpha"]}
+        if not on:
+            return {**e.place(s, piece), **shown}
+        about = lambda x, s, piece: tuple(v + o for v, o in zip((s["x"], s["y"]), x.offset(piece)))
+        at, k, turned = about(e, s, piece), max(abs(e.scale * s["scale"]), 0.001), s["rotation"] - e.home[2]
+        if e.turns and not self.axis:      # its axis carries it
+            at, k = about(e, e.rest, e.first_piece), e.scale
+        if on is not e:      # laid out as from the front, about the axis of what it is on
+            mid = about(on, on.rest, on.first_piece)
+            at = tuple(m + v for m, v in zip(mid, apply(inverse(turning.plane(*(on.tilt(on.first_piece) or (0, 1)))), tuple(v - m for v, m in zip(at, mid)))))
+        way, ratio = (e.tilt(piece) or (0, 1)) if self.axis and on is e and not rest else (0, 1)
+        return {"x": round(at[0], 3), "y": round(at[1], 3), "sx": round(k, 5), "sy": round(k * ratio, 5), "rotation": round(way if self.axis else turned, 3), **shown}
+
+
 class Builder:
     """Every step of a plan. A step AniCraft refuses ends its line or its element alone, so that one build shows every fault."""
 
@@ -106,7 +183,8 @@ class Builder:
         self.refused: list[tuple[int, Refused]] = []
         self.lost: set[str] = set()      # elements a refused step left half made
         self.names: dict[str, dict] = {}
-        self.library: dict[tuple, int] = {}
+        self.held: dict[str, list[Held]] = {}
+        self.library: dict[tuple | str, int] = {}
         self.eases: dict[str, list] = {}
         self.poses = self.s.dir / "tmp" / "poses"      # of what bends, a file each until they are in the library
         self.poses.mkdir(parents=True, exist_ok=True)
@@ -131,8 +209,9 @@ class Builder:
         # a joint has a layer only where something lies on it, and goes with it
         els = [e for e in p.elements.values() if not e.piece.joint or any(not x.piece.joint for x in p.followed([e]))]
         for e in els:
+            self.held[e.name] = [Held(e), *([Held(e, True)] if e.turns else [])]
             self.guard(0, e.name, self.put, e)
-        for e in sorted((e for e in els if e.parent), key=self.under):
+        for e in sorted(els, key=self.under):
             self.guard(0, e.name, self.follow, e)
         for t in p.texts:
             self.guard(t["n"], t["id"], self.text, t)
@@ -142,10 +221,13 @@ class Builder:
             if early:
                 self.guard(n, None, self.command, d)
         for e in sorted(els, key=self.under, reverse=True):      # a part before what it is in, which has not moved yet
-            self.guard(0, e.name, self.settle, e)
-            self.animate(e)
-        for n, *shot in p.camera_moves:
-            self.guard(n, "camera", self.shoot, *shot)
+            for h in self.held[e.name]:
+                self.guard(0, e.name, self.settle, h)
+                self.animate(h)
+        was = p.camera_first
+        for n, f0, f1, start, end, ease in p.camera_moves:
+            self.guard(n, "camera", self.shoot, f0, f1, start or was, end, ease, bool(start))
+            was = end
         for n, early, d in p.commands:
             if not early:
                 self.guard(n, None, self.command, d)
@@ -167,38 +249,63 @@ class Builder:
         self.a.run("timeline.insert_keyframe", layer=layer, frame=frame)
         self.a.run("layer.select", layer=layer, select=True)
 
-    def symbol(self, piece: Piece, bent: tuple = ()) -> int:
-        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies."""
-        if (piece.file, bent) not in self.library:
+    def symbol(self, piece: Piece, bent: tuple = (), through: tuple | None = None) -> int:
+        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies. through: Held.drawing."""
+        if (key := "joint" if piece.joint else (piece.file, bent, through)) not in self.library:
             file, name = piece.file, piece.name
             if piece.joint:
-                file, name = self.poses / "joint.svg", "joint"      # AniCraft carries by something that is there: put() hides it
+                file, name = self.poses / "joint.svg", "joint"      # AniCraft carries by something that is there, though it is not seen
                 file.write_text(f'<svg xmlns="{svg.NS}" viewBox="-5 -5 10 10" width="10" height="10"><path d="M-5 -5 L5 -5 L5 5 L-5 5 Z"/></svg>', encoding="utf-8")
-            elif bent:
+            elif bent or through:
+                data = bend.of(file, file.stat().st_mtime).posed(dict(bent))[0] if bent else file.read_bytes()
                 file, name = self.poses / f"{len(self.library)}.svg", f"{name} {len(self.library)}"
-                file.write_bytes(bend.of(piece.file, piece.file.stat().st_mtime).posed(dict(bent))[0])
-            self.library[piece.file, bent] = self.a.run("file.import_to_library", path=str(file), name=name)["symbol"]
-        return self.library[piece.file, bent]
+                file.write_bytes(rig.moved(data, through, True) if through else data)
+            self.library[key] = self.a.run("file.import_to_library", path=str(file), name=name)["symbol"]
+        return self.library[key]
 
     def eased(self, ease, t: float) -> float:
         """How far a move with this easing is, as AniCraft has it."""
-        if not ease:
-            return t
+        return along(self.curve(ease), t) if ease else t
+
+    def curve(self, ease) -> list[dict]:
+        """The points of an easing's curve."""
         if (key := json.dumps(ease)) not in self.eases:
             self.a.run("ease.save", name="asked", easing=ease, replace=True)
             self.eases[key] = self.a.run("ease.info", saved="asked")["points"]
             self.a.run("ease.delete", name="asked")
-        return along(self.eases[key], t)
+        return self.eases[key]
 
-    def showing(self, e: Element, start: int) -> int:
+    def legs(self, f0: int, f1: int, turn: float, ease) -> list[tuple]:
+        """The tweens that a move is made of: the frames each goes between, how far the move is at both, and its easing. A turn of half way
+        round or more takes several, as few as go the way it goes."""
+        if abs(turn) < 180:
+            return [(f0, f1, 0.0, 1.0, ease)]
+        last = f1 - f0
+        far = np.array([0.0, *(self.eased(ease, i / last) for i in range(1, last)), 1.0])
+        since, some = {0: 0}, [0]
+        while last not in since:
+            i = some.pop(0)
+            by = np.abs(far[i + 1:] - far[i]) * abs(turn)
+            for j in [*(np.nonzero((by >= LEAST) & (by <= MOST))[0][::-1] + i + 1).tolist(), i + 1]:
+                if j not in since:
+                    since[j] = i
+                    some.append(j)
+        ends = [last]
+        while ends[0]:
+            ends.insert(0, since[ends[0]])
+        return [(f0 + i, f0 + j, far[i], far[j], stretch(self.curve(ease), i / last, j / last) if ease and j - i > 1 else None) for i, j in zip(ends, ends[1:])]
+
+    def showing(self, h: Held, start: int) -> int:
         """What an element shows from a frame on, until it leaves or shows another drawing: the drawing, or, while its joints move, a clip of
         its own with the drawing as they stand on every frame."""
-        a, end = self.a, min([w[1] for w in e.swaps if w[1] > start] + [e.end or self.s.frames])
+        a, e, end = self.a, h.e, min([w[1] for w in h.e.swaps if w[1] > start] + [h.e.end or self.s.frames])
         piece = e.at(start)[0]
+        if h.axis:
+            return self.symbol(*((replace(piece, file=piece.still), (), h.drawing(piece)) if piece.still else (replace(piece, joint=True),)))
         poses = [self.p.bent(e, f, self.eased) for f in range(start, end)]
         if not any(poses):
-            return self.symbol(piece)
-        shown = [self.symbol(piece, bent) for bent in poses]
+            return self.symbol(piece, (), h.drawing(piece))
+        shown = [self.symbol(piece, bent, h.drawing(piece)) for bent in poses]
         a.run("timeline.goto", frame=0)
         scratch = a.run("layer.new", name="scratch")["layer"]
         a.run("library.place", symbol=shown[0], x=0, y=0)
@@ -217,77 +324,87 @@ class Builder:
         return clip
 
     def put(self, e: Element) -> None:
-        """The element on a layer of its own, from the frame it enters, where it was placed."""
-        a, at = self.a, e.place(e.rest, e.first_piece)
-        e.symbol = self.showing(e, e.start)
-        e.layer = self.layer(e.name)
-        if e.start:
-            a.run("timeline.insert_blank_keyframe", layer=e.layer, frame=e.start)
-        a.run("timeline.goto", frame=e.start)
-        a.run("layer.select", layer=e.layer)
-        a.run("library.place", symbol=e.symbol, x=at["x"], y=at["y"])
-        if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
-            a.run("element.set_transform", **at)
-        self.pivot(e, e.rest, e.first_piece)
-        if e.piece.joint:
-            a.run("element.set_alpha", alpha=0)
-        elif "filters" in e.extra:
-            a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
-            a.run("element.set_filters", filters=e.extra["filters"])
-        if e.depth:
-            a.run("layer.set_depth", layer=e.layer, depth=e.depth)
+        """The element on a layer of its own, or two, from the frame it enters, where it was placed."""
+        for h in self.held[e.name]:
+            a, at = self.a, h.stands(e.rest, e.first_piece, True)
+            h.symbol = self.showing(h, e.start)
+            h.layer = self.layer(f"{e.name} axis" if h.axis else e.name)
+            if e.start:
+                a.run("timeline.insert_blank_keyframe", layer=h.layer, frame=e.start)
+            a.run("timeline.goto", frame=e.start)
+            a.run("layer.select", layer=h.layer)
+            a.run("library.place", symbol=h.symbol, x=at["x"], y=at["y"])
+            if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
+                a.run("element.set_transform", **{k: at[k] for k in TRANSFORM})
+            self.pivot(h, e.rest, e.first_piece)
+            if not at["alpha"]:
+                a.run("element.set_alpha", alpha=0)
+            elif "filters" in e.extra:
+                a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
+                a.run("element.set_filters", filters=e.extra["filters"])
+            if e.depth:
+                a.run("layer.set_depth", layer=h.layer, depth=e.depth)
 
-    def pivot(self, e: Element, s: dict, piece: Piece, always: bool = False) -> None:
+    def pivot(self, h: Held, s: dict, piece: Piece, always: bool = False) -> None:
         """The point it turns and grows about, where that stands in this state."""
-        x, y = e.offset(piece)
+        x, y = h.offset(piece)
         if always or x or y:
             self.a.run("modify.transformation_point", x=round(s["x"] + x, 3), y=round(s["y"] + y, 3))
 
     def follow(self, e: Element) -> None:
-        self.a.run("timeline.goto", frame=e.start)      # its parent shows and has not moved yet, so its keys stay its own
-        self.a.run("layer.set_parent", parent=e.parent.layer, layer=e.layer)
+        """An element after what it is in, and its face after its axis."""
+        chain = [h.layer for h in self.held[e.name]] + ([self.held[e.parent.name][0].layer] if e.parent else [])
+        if len(chain) > 1:
+            self.a.run("timeline.goto", frame=e.start)      # its parent shows and has not moved yet, so its keys stay its own
+        for layer, parent in [*zip(chain, chain[1:])][::-1]:
+            self.a.run("layer.set_parent", parent=parent, layer=layer)
 
-    def settle(self, e: Element) -> None:
+    def settle(self, h: Held) -> None:
         """How it stands until its first move, and the frame it leaves."""
-        if e.first != e.rest:
+        e = h.e
+        if h.stands(e.first, e.first_piece) != h.stands(e.rest, e.first_piece, True):
             self.a.run("timeline.goto", frame=e.start)
-            self.a.run("layer.select", layer=e.layer, select=True)
-            self.set(e, e.first_piece, e.first, e.rest)
+            self.a.run("layer.select", layer=h.layer, select=True)
+            self.set(h.stands(e.first, e.first_piece), h.stands(e.rest, e.first_piece, True))
         if e.end is not None and e.end < self.s.frames:
-            self.a.run("timeline.insert_blank_keyframe", layer=e.layer, frame=e.end)
+            self.a.run("timeline.insert_blank_keyframe", layer=h.layer, frame=e.end)
 
-    def set(self, e: Element, piece: Piece, state: dict, was: dict) -> None:
-        if any(state[k] != was[k] for k in ("x", "y", "scale", "rotation")):
-            self.a.run("element.set_transform", **e.place(state, piece))
-        if state["alpha"] != was["alpha"]:
-            self.a.run("element.set_alpha", alpha=state["alpha"])
+    def set(self, now: dict, was: dict) -> None:
+        if any(now[k] != was[k] for k in TRANSFORM):
+            self.a.run("element.set_transform", **{k: now[k] for k in TRANSFORM})
+        if now["alpha"] != was["alpha"]:
+            self.a.run("element.set_alpha", alpha=now["alpha"])
 
-    def animate(self, e: Element) -> None:
+    def animate(self, h: Held) -> None:
         """Its moves and swaps in the order of their time."""
-        was, piece = e.first, e.first_piece
-        for _, _, (n, *step) in e.steps():
+        was, piece = h.e.first, h.e.first_piece
+        for _, _, (n, *step) in h.e.steps():
             if len(step) == 3:
-                self.guard(n, e.name, self.swap, e, *step, was, piece)
+                self.guard(n, h.e.name, self.swap, h, *step, was, piece)
                 piece, was = step[1:]
             else:
-                self.guard(n, e.name, self.move, e, piece, *step, was)
+                self.guard(n, h.e.name, self.move, h, piece, *step, was)
                 was = step[3]
 
-    def move(self, e: Element, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
-        self.key(e.layer, f0)
-        self.set(e, piece, start, was)
-        self.key(e.layer, f1)
-        self.set(e, piece, end, start)
-        self.a.run("timeline.create_tween", layer=e.layer, frame=f0, **({"easing": ease} if ease else {}))
+    def move(self, h: Held, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
+        was, last = h.stands(was, piece), h.stands(end, piece)
+        if h.e.turns and was == h.stands(start, piece) == last:      # the other of its two layers goes
+            return
+        for g0, g1, a, b, part in self.legs(f0, f1, end["rotation"] - start["rotation"], ease):
+            for g, t in ((g0, a), (g1, b)):
+                now = last if t == 1 else h.stands({k: start[k] + (end[k] - start[k]) * t for k in start}, piece)
+                self.key(h.layer, g)
+                self.set(now, was)
+                was = now
+            self.a.run("timeline.create_tween", layer=h.layer, frame=g0, **({"easing": part} if part else {}))
 
-    def swap(self, e: Element, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
-        symbol = self.showing(e, frame)
-        self.key(e.layer, frame)
+    def swap(self, h: Held, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
+        symbol = self.showing(h, frame)
+        self.key(h.layer, frame)
         self.a.run("element.swap_symbol", symbol=symbol)
-        if e.place(state, piece) != e.place(was, before):
-            self.a.run("element.set_transform", **e.place(state, piece))
-        if e.offset(piece) != e.offset(before):
-            self.pivot(e, state, piece, True)
+        self.set(h.stands(state, piece), h.stands(was, before))
+        if h.offset(piece) != h.offset(before):
+            self.pivot(h, state, piece, True)
 
     # ---------- texts and the camera ----------
 
@@ -317,13 +434,15 @@ class Builder:
             if "layer" in t:
                 self.a.run("layer.set_attached", layer=t["layer"], attached=True)
 
-    def shoot(self, f0: int, f1: int, start: dict | None, end: dict, ease) -> None:
-        self.a.run("timeline.insert_keyframe", layer=self.cam, frame=f0)
-        if start:
-            self.a.run("camera.set", frame=f0, **start)
-        self.a.run("timeline.insert_keyframe", layer=self.cam, frame=f1)
-        self.a.run("camera.set", frame=f1, **end)
-        self.a.run("timeline.create_tween", layer=self.cam, frame=f0, **({"easing": ease} if ease else {}))
+    def shoot(self, f0: int, f1: int, start: dict, end: dict, ease, elsewhere: bool) -> None:
+        """elsewhere: that it starts where the move before did not end."""
+        for g0, g1, a, b, part in self.legs(f0, f1, end["rotation"] - start["rotation"], ease):
+            self.a.run("timeline.insert_keyframe", layer=self.cam, frame=g0)
+            if elsewhere and not a:
+                self.a.run("camera.set", frame=g0, **start)
+            self.a.run("timeline.insert_keyframe", layer=self.cam, frame=g1)
+            self.a.run("camera.set", frame=g1, **(end if b == 1 else {k: start[k] + (end[k] - start[k]) * b for k in start}))
+            self.a.run("timeline.create_tween", layer=self.cam, frame=g0, **({"easing": part} if part else {}))
 
     # ---------- the script's own commands ----------
 
@@ -343,8 +462,8 @@ class Builder:
         name, _, what = v[1:].partition("#")
         if name == "camera":
             return self.cam
-        if e := self.p.elements.get(name):
-            return e.symbol if what == "symbol" else e.layer
+        if name in self.p.elements:
+            return getattr(self.held[name][0], "symbol" if what == "symbol" else "layer")
         if t := next((t for t in self.p.texts if t["id"] == name), None):
             return t.get("layer")
         got = self.names.get(name, {})

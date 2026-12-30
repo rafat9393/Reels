@@ -25,6 +25,7 @@ BLUR = 12          # levels that a blend of two colours may be off
 SLIGHT = 24        # px: a piece no wider than this, that no part takes, goes whole to one of those beside it
 CRUMB = 200        # px: what a cut leaves of a shape on its own, no larger than this, is not meant
 PAST = 120         # px: how far a shape cut by the frame's edge goes on beyond it
+STILL = "~"        # after a part's name: what stands still before it while it turns
 RIM = 3            # px that a shape goes on under its neighbour whatever is drawn behind it, so that no gap shows between them
 NECK = 0.7         # of the side of a square as large as a piece: what is no wider than this is a neck that joins it to the rest
 THING = 1000       # px: the least that a neck joins to the rest
@@ -89,17 +90,20 @@ class Part:
     name: str
     shapes: list[int]
     pivot: tuple[float, float] | None
-    inside: dict[int, str]
-    behind: dict[int, str]
+    inside: dict[int, str | np.ndarray]
+    behind: dict[int, str | np.ndarray]
     fill: dict[int, dict]
     but: set[int] | None = None      # it takes what no other part has whole, but these: the rest, or what lies in an outline
     outline: str | None = None       # drawn around them
     parent: str | None = None        # the part that it stands in
+    turns: str | None = None         # drawn round the circle that it turns in, about its own axis
+    stray: np.ndarray | None = None      # the thin lines of its colours along it, which are of nothing
+    circle: object | None = None      # that circle, as it was found (lib/turning.py)
 
 
 def part(d: dict) -> Part:
     """A part line as it was written."""
-    if more := set(d) - {"part", "shapes", "but", "pivot", "inside", "behind", "fill"}:
+    if more := set(d) - {"part", "shapes", "but", "pivot", "turns", "inside", "behind", "fill"}:
         raise Fail(f"a part line takes no {', '.join(sorted(more))}")
     taken = d.get("shapes") if isinstance(d.get("shapes"), str) else None
     if "but" in d and not taken:
@@ -107,11 +111,13 @@ def part(d: dict) -> Part:
     try:
         said = {k: {int(n): v for n, v in d.get(k, {}).items()} for k in ("inside", "behind", "fill")}
         p = Part(str(d["part"]), [] if taken else [int(n) for n in d.get("shapes", [])], tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
-                 but={int(n) for n in d.get("but", [])} if taken else None, outline=taken if taken != "rest" else None)
+                 but={int(n) for n in d.get("but", [])} if taken else None, outline=taken if taken != "rest" else None, turns=d.get("turns") and str(d["turns"]))
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise Fail(f"not a part line: {type(e).__name__} {e}") from e
     if p.pivot and len(p.pivot) != 2:
         raise Fail(f"part {p.name}: a pivot is [x, y]")
+    if p.turns and p.pivot:
+        raise Fail(f'part {p.name}: "turns" finds its axis: it goes without a pivot')
     return p if taken else own_only(p)
 
 
@@ -706,9 +712,11 @@ def where(found: Shapes, parts: list[Part]) -> dict[str, np.ndarray]:
 
 # ---------- what a script makes of them ----------
 
-def covered(d: str) -> np.ndarray:
-    """What a path given by the script covers, on the frame and past its edges."""
+def covered(d: str | np.ndarray) -> np.ndarray:
+    """What a path given by the script covers, or a mask of the frame, on the frame and past its edges."""
     from lib import svg
+    if isinstance(d, np.ndarray):
+        return np.pad(d, PAST)
     drawn = f'<svg xmlns="{svg.NS}" viewBox="{-PAST} {-PAST} {W + 2 * PAST} {H + 2 * PAST}" width="{W + 2 * PAST}" height="{H + 2 * PAST}"><path d="{d}" fill="#000000"/></svg>'
     return np.asarray(svg.draw(drawn.encode(), W + 2 * PAST).getchannel("A")) > 127
 
@@ -782,14 +790,16 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
     top = count + own
     for i, (p, n) in enumerate(pieces):
         mine = own == n - 1
-        if n in p.inside:
+        if n in p.inside and isinstance(p.inside[n], np.ndarray):      # what the tool found, of whatever shape it is
+            top[covered(p.inside[n])] = i
+        elif n in p.inside:
             mine &= covered(p.inside[n])
             if not mine.any():
                 raise Fail(f"part {p.name}: its \"inside\" for shape {n} holds nothing of that shape")
             top[mine] = i
         else:
             top[mine & (top >= count)] = i
-    for n in {n for p in parts for n in p.inside}:      # a cut leaves no crumbs: the smallest go with the other side of it, of the same colour
+    for n in {n for p in parts for n, d in p.inside.items() if isinstance(d, str)}:      # a cut leaves no crumbs: the smallest go with the other side of it, of the same colour
         held = own == n - 1
         whose = areas(np.where(held, top, -1))
         crumbs = held & (np.bincount(whose.ravel()) < CRUMB)[whose]
@@ -799,40 +809,47 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
     shade = even(np.concatenate([colours, found.colours]))
     if (top >= count).any():
         top = let_go(top, shade, np.arange(len(shade)) >= count)
-    seen = top.copy()
+    for p in parts:
+        if p.stray is not None and p.stray.any():      # they go to what is beside them there, and not with what turns
+            stray = covered(p.stray)
+            top[stray] = nearest(top, stray, np.isin(top, [i for i, (q, _) in enumerate(pieces) if q.name.startswith(p.name)]))[0]
+    seen, cut = top.copy(), {i for i, (p, n) in enumerate(pieces) if isinstance(p.inside.get(n), np.ndarray)}      # cut: those the tool has cut out itself
     behind = {i: covered(p.behind[n]) for i, (p, n) in enumerate(pieces) if n in p.behind}
     out: dict[str, list] = {p.name: [] for p in parts}
     for i in range(len(pieces) - 1, sum(not p.name for p, _ in pieces) - 1, -1):      # from the front: each is taken away, and those behind it go on where it stood
         p, n = pieces[i]
         mine = top == i
+        if not mine.any() and cut:      # all of it turns, or is under what does
+            continue
         if not mine.any():
             raise Fail(f"part {p.name}: nothing is left of its shape {n}; another part takes all of it")
-        if d := outline(mine, seen == i, colour, image):
+        if d := outline(mine, seen == i, colour, image, p.circle if i in cut else None):
             out[p.name].append((d, p.fill.get(n) or found.fill(n - 1)))
         if not i:
             break      # nothing is behind the last
-        to, off = nearest(top, mine)
+        others = mine | np.isin(top, [k for k in cut if pieces[k][0] is not p])      # what turns ends at its own edge
+        to, off = nearest(top, mine, None if others.all() else others)
         held, unlike = off <= RIM ** 2, ((shade - shade[i]) ** 2).sum(1)
-        for k in np.unique(to):      # where a line goes on in another shape, that one goes on under its end, and the line stays whole
+        for k in np.unique(to) if i not in cut else ():      # where a line goes on in another shape, that one goes on under its end, and the line stays whole
             if unlike[k] < (5 * NEAR) ** 2:
                 along = spread(top == k, 3 * RIM)[mine] & (unlike[k] < unlike[to] / 4)
                 to[along], held[along] = k, True
         ended = sorted((k for k in behind if k < i), reverse=True)
         for k in ended:
-            here = behind[k][mine] & ~held
+            here = behind[k][mine] & (~held | (k in cut))
             to[here], held[here] = k, True
         late = np.isin(to, ended) & ~held      # a shape whose hidden part is drawn ends where it is drawn
-        if late.any() and len(ended) < i:
-            others = mine.copy()
-            others[mine] = late
-            to[late] = nearest(top, others, mine | np.isin(top, ended))[0]
+        if late.any() and not (others := others | np.isin(top, ended)).all():
+            hole = mine.copy()
+            hole[mine] = late
+            to[late] = nearest(top, hole, others)[0]
         top[mine] = to
     return {name: shapes[::-1] for name, shapes in out.items()}, left
 
 
-def outline(mine: np.ndarray, seen: np.ndarray, colour: np.ndarray, image: np.ndarray) -> str:
+def outline(mine: np.ndarray, seen: np.ndarray, colour: np.ndarray, image: np.ndarray, circle=None) -> str:
     """A piece's outline; seen: where the image shows it, colour: the flat colour that every pixel is of. Where the image shows its
-    edge, the blend of the two colours there says where between two pixels it runs."""
+    edge, the blend of the two colours there says where between two pixels it runs; along the circle that it ends at, the circle does."""
     y, x = np.nonzero(mine)
     y0, x0, y1, x1 = max(y.min() - 1, 0), max(x.min() - 1, 0), min(y.max() + 2, mine.shape[0]), min(x.max() + 2, mine.shape[1])
     cut = slice(y0, y1), slice(x0, x1)
@@ -848,14 +865,20 @@ def outline(mine: np.ndarray, seen: np.ndarray, colour: np.ndarray, image: np.nd
         here, there = (((px[k] - colour[to]) * way).sum(1) / full for k in (at, to))
         fall = here - there
         reach[side][at] = np.where(fall > 0.15, np.clip((here - 0.5) / np.where(fall > 0.15, fall, 1), -0.6, 1.6), 0.5)
+    if circle:
+        off = circle.facing(*(v.astype(float) for v in np.meshgrid(np.arange(x0, x1) - PAST, np.arange(y0, y1) - PAST)))[0]
+        for side, (dy, dx) in enumerate(SIDES):
+            past = np.roll(off, (-dy, -dx), (0, 1))
+            at = m & ~np.roll(m, (-dy, -dx), (0, 1)) & (past > 1)
+            reach[side][at] = np.clip((1 - off[at]) / np.maximum(past[at] - off[at], 1e-6), -0.6, 1.6)
     return contour.path(m, reach, x0 - PAST, y0 - PAST)
 
 
 def steps(p: Part, made: list[tuple[str, dict]]) -> list[dict]:
     """The steps that draw a part in VectorCraft: its layer, its shapes and its pivot. The layer's name in later steps is the part's."""
-    on = {"onLayer": f"@{p.name}"}
-    out = [{"command": "layer.newSublayer", "params": {"parent": f"@{p.parent}", "name": f"part-{p.name}"}, "as": p.name} if p.parent else
-           {"command": "layer.new", "params": {"name": f"part-{p.name}", "top": True}, "as": p.name}]
+    on, name = {"onLayer": f"@{p.name}"}, f"still-{p.parent}" if p.name.endswith(STILL) else f"part-{p.name}"
+    out = [{"command": "layer.newSublayer", "params": {"parent": f"@{p.parent}", "name": name}, "as": p.name} if p.parent else
+           {"command": "layer.new", "params": {"name": name, "top": True}, "as": p.name}]
     for d, fill in made:
         out += [{"command": "path.create", "params": {"d": d, **on}}, {"command": "paint.setFill", "params": fill}]
     if p.pivot:

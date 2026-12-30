@@ -13,7 +13,7 @@ The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (too
   {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
   {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}
 
-move    also of a joint, which bends the drawing there with all that lies beyond it, and of a part, about its pivot, each by its name.
+move    also of a joint, which bends the drawing there with all that lies beyond it, and of a part, about its axis, each by its name.
         A run of moves is one line: "by" or "to" is a list of states, taken one after another, with one "for" and one "ease" for all or a
         list of them; and one "at", from which each starts as the one before it ends, or a list. In a run "by" counts from where the line
         found the element, so {} is back there. A swap may stand where one of its moves ends and the next starts, in a line after it.
@@ -328,7 +328,7 @@ def of_scene(sc, table, asked: set[str]) -> list[str]:
         of, _, part = name.partition(".")
         whole, *inner = things.held(sc.video, of).whole(part)
         if inner:
-            out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + (" (a joint)" if p.joint else "" if p.pivot == p.centre else " (at its pivot)") for p in inner))
+            out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + (" (a joint)" if p.joint else "" if p.pivot == p.centre and not p.tilt else " (about its axis)") for p in inner))
     if left := stage.as_in_image(sc) if sc.script.is_file() else []:
         out.append(f"as it stands in the scene's image: {placed.said(sc.video, sc.sid, left, tuple(stage.used(sc)))}")
     if (before := sc.before) and before.sid not in asked and before.script.is_file():
