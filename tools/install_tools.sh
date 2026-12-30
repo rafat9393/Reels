@@ -6,7 +6,7 @@
 #
 # Where: the folder this repository was cloned into as tools/repo, or REELS_ROOT, or ~/reels (as lib/paths.py finds it), in tools/.
 # Never in a video's folder.
-# Needs: Linux x86_64 or aarch64, the network, curl, Python 3.12 or newer, ffmpeg.
+# Needs: Linux x86_64 or aarch64, the network, curl, Python 3.11 or newer, ffmpeg.
 # From: VectorCraft, AniCraft and FilmCraft, the GitHub releases of storytold/<app>, checked against each release's SHA256SUMS.txt; Cairo
 # and Readex Pro, google/fonts at the pinned commit, checked against pins.env; Pillow, cairosvg and numpy, PyPI, in a venv.
 # Each line says ok or FAIL. Exit 1 when something is missing.
@@ -57,11 +57,11 @@ font() {  # path in google/fonts, sha256
 python_packages() {
   local want="Pillow==$PILLOW_VERSION cairosvg==$CAIROSVG_VERSION numpy==$NUMPY_VERSION" py="$T/venv/bin/python" p
   if [ ! -x "$py" ]; then
-    for p in python3 python3.14 python3.13 python3.12; do
-      "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null && { "$p" -m venv "$T/venv" || true; break; }
+    for p in python3 python3.14 python3.13 python3.12 python3.11; do
+      "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && { "$p" -m venv "$T/venv" || true; break; }
     done
   fi
-  [ -x "$py" ] || { echo "FAIL no venv: it needs Python 3.12 or newer, with its venv module"; return; }
+  [ -x "$py" ] || { echo "FAIL no venv: it needs Python 3.11 or newer, with its venv module"; return; }
   # shellcheck disable=SC2086
   "$py" -m pip install -q --disable-pip-version-check $want && echo "ok $want" || echo "FAIL pip install $want"
 }
