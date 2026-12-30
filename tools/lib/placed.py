@@ -1,0 +1,344 @@
+"""Where each thing stands in the image of its scene, and how large it is there: found by its colours where that image is not as the image
+of its place alone, the surest first, so that what stands before another is known when that one is looked for. What is not surely found
+is said to be so, and is placed by eye."""
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+import math
+import os
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+from lib import guides, shapes, things
+from lib.frame import H, W
+
+Q = 2              # px of the frame to one of the arrays that a scene is looked at in
+OFF = 14.0         # steps of colour (lib/shapes.py) from which one colour is no longer the other
+FLATS = 10         # colours that a thing is searched by
+SIZES = [60 * 1.08 ** k for k in range(46)]      # px of its longer side on the frame
+AT = 1800          # points that a thing is compared at
+BESIDE = 0.5       # how much it counts against a place that the thing's colours go on past its edge
+SEEN = 0.4         # of a thing: less of it than this, before the frame's edge and what stands before it, does not tell
+SURE = 1.04        # of what speaks for a place (judged): from here on it is the thing's
+
+
+def lit(im: Image.Image, k: int) -> np.ndarray:
+    return shapes.even(np.asarray(im.reduce(k) if k > 1 else im)).astype(np.float32)
+
+
+def unlike(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """From 0, one colour, to 1, two."""
+    d = a - b
+    return np.minimum(np.einsum("...i,...i", d, d) / OFF ** 2, 1)
+
+
+class Scene:
+    """A scene's image: its colours, how far each point is from its place's alone, and which are not taken yet."""
+
+    def __init__(self, whole: Image.Image, place: Image.Image | None):
+        self.colour, self.shift = lit(whole, Q), (0, 0)
+        self.new = np.full(self.colour.shape[:2], 0.5, np.float32)
+        if place is not None:
+            bare = lit(place, Q)
+            self.shift = shifted(self.colour, bare)
+            bare = np.roll(bare, self.shift[::-1], (0, 1))
+            self.new = np.minimum.reduce([unlike(self.colour, np.roll(bare, (i, j), (0, 1))) for i in (-1, 0, 1) for j in (-1, 0, 1)])      # an edge a pixel off is no change
+            if np.mean(self.new < 0.3) < 0.4:      # it is not seen as in its own image
+                self.shift, self.new = (0, 0), np.full_like(self.new, 0.5)
+        self.free = np.ones_like(self.new)
+
+    def seen(self, thing: Thing, poses: np.ndarray) -> dict[str, np.ndarray]:
+        """How a thing fits at each of these places: rows of size, x and y in the frame's px."""
+        k, out = (poses[:, 0] / thing.long)[:, None], []
+        for at, colour in ((thing.inside, thing.colours), (thing.beside, thing.edge)):
+            x, y = (np.floor((poses[:, i + 1, None] + k * at[:, i]) / Q).astype(int) for i in (0, 1))
+            on = (x >= 0) & (x < W // Q) & (y >= 0) & (y < H // Q)
+            x, y = np.where(on, x, 0), np.where(on, y, 0)
+            free = np.where(on, self.free[y, x], 0)
+            out.append((free, self.new[y, x], unlike(self.colour[y, x], colour)))
+        (free, new, off), (by, more, other) = out
+        for_it, against = (free * new * (1 - off)).mean(1), (free * off).mean(1)
+        past, inside, about = (by * more * (1 - other)).mean(1), (free * new).sum(1) / (free.sum(1) + 1e-9), (by * more).sum(1) / (by.sum(1) + 1e-9)
+        area = thing.area * k[:, 0] ** 2
+        return {"pay": area * (for_it - against - BESIDE * past), "fit": for_it / (for_it + against + 1e-9) * (1 - past / (by.mean(1) + 1e-9)), "seen": free.mean(1), "ends": 1 - np.minimum(about / (inside + 1e-9), 1)}
+
+
+class Thing:
+    """A thing cut from its image: points in it and just beside it, from its middle, each with its colour."""
+
+    def __init__(self, name: str, im: Image.Image):
+        self.name, self.long, dice = name, max(im.size), np.random.default_rng(7)
+        k = max(self.long // 400, 1)
+        small = im.reduce(k) if k > 1 else im
+        px = np.asarray(small)
+        self.lit, self.mask, self.k = shapes.even(px[..., :3]).astype(np.float32), px[..., 3] > 127, k
+        by = max(round(0.012 * self.long / k), 2)
+        m = np.pad(self.mask, by + 1)
+        rim = shapes.spread(m, by) & ~m
+        whose = np.zeros(m.shape, np.int64)
+        whose[m] = np.arange(1, m.sum() + 1)
+        near = shapes.nearest(whose, rim, ~m & ~rim)[0] - 1
+        at = lambda y, x, off=0: (np.stack([x - off + 0.5, y - off + 0.5], 1) * k - np.array(im.size) / 2).astype(np.float32)
+        y, x = np.nonzero(self.mask)
+        some = dice.permutation(len(y))[:AT]
+        self.inside, self.colours = at(y[some], x[some]), self.lit[y[some], x[some]]
+        y, x = np.nonzero(rim)
+        some = dice.permutation(len(y))[:AT // 3]
+        self.beside, self.edge = at(y[some], x[some], by + 1), self.lit[self.mask][near[some]]
+        self.area = float(self.mask.sum()) * k * k
+        self.flats, which = flats(self.lit, self.mask)
+        self.flat = [Image.fromarray(np.uint8(self.mask & (which == i)) * 255) for i in range(len(self.flats))]
+
+    def small(self, size: float, q: int) -> np.ndarray:
+        """How much of each px each of its colours takes, at this size on the frame, q px to one."""
+        h, w = (max(round(v * self.k / self.long * size / q), 1) for v in self.mask.shape)
+        return np.stack([np.asarray(im.resize((w, h), Image.BOX), np.float32) for im in self.flat]) / 255
+
+
+def flats(lit: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The few colours that come nearest to all that a thing is made of, and which of them each pixel is nearest to."""
+    some = lit[mask]
+    some = some[np.random.default_rng(7).permutation(len(some))[:500]]
+    far, left, found = np.minimum(shapes.far(some, some), OFF ** 2), np.full(len(some), OFF ** 2), []
+    while len(found) < FLATS:
+        found.append(int(np.maximum(left - far, 0).sum(1).argmax()))
+        left = np.minimum(left, far[found[-1]])
+    return some[found], np.stack([((lit - some[i]) ** 2).sum(-1) for i in found]).argmin(0)
+
+
+def shifted(a: np.ndarray, b: np.ndarray) -> tuple[int, int]:
+    """How far, x and y, a picture stands from another of the same place."""
+    def edges(m):
+        e = np.zeros(m.shape[:2], np.float32)
+        e[:, 1:] += np.abs(np.diff(m, axis=1)).sum(2)
+        e[1:] += np.abs(np.diff(m, axis=0)).sum(2)
+        e = np.minimum(e, 20)
+        return np.fft.rfft2(e - e.mean())
+    like = np.fft.irfft2(edges(a) * np.conj(edges(b)), a.shape[:2])
+    y, x = np.unravel_index(like.argmax(), like.shape)
+    y, x = (int(v) - n if v > n // 2 else int(v) for v, n in zip((y, x), like.shape))
+    return (x, y) if max(abs(x), abs(y)) <= 12 else (0, 0)
+
+
+def looked(scene: Scene, thing: Thing, most: int = 6) -> np.ndarray:
+    """The places where a thing may stand, over the whole frame and at every size: each by its size, x and y."""
+    out, off = [], np.stack([unlike(scene.colour, c) for c in thing.flats])
+    each = scene.free * (np.sqrt(scene.new) * (1 - off) - off / 3)      # milder than what judges: few colours, and one size in so many, come only near the thing's own
+    for q, sizes in ((8, [s for s in SIZES if s >= 200]), (4, [s for s in SIZES if s < 260])):
+        n, pad = q // Q, 120 // q
+        shape = tuple(next(m for m in range(v // q + 2 * pad, 9999) if max_prime(m) <= 5) for v in (H, W))
+        pay = np.fft.rfft2(np.pad(each.reshape(-1, H // q, n, W // q, n).mean((2, 4)), ((0, 0), (pad, pad), (pad, pad))), shape)
+        for size in sizes:
+            held = thing.small(size, q)
+            h, w = held.shape[1:]
+            if h > H // q + pad or w > W // q + pad or held.sum() < 12:
+                continue
+            got = np.fft.irfft2((pay * np.conj(np.fft.rfft2(held, shape))).sum(0), shape)
+            tall, wide = (slice(max(pad - v // 2, 0), pad + n // q - v // 2) for v, n in ((h, H), (w, W)))      # its middle in the frame
+            got[:tall.start], got[tall.stop:], got[:, :wide.start], got[:, wide.stop:] = -np.inf, -np.inf, -np.inf, -np.inf
+            for _ in range(10):
+                y, x = np.unravel_index(got.argmax(), got.shape)
+                out.append((size, (x - pad + w / 2) * q, (y - pad + h / 2) * q))
+                got[max(y - h // 4, 0):y + h // 4 + 1, max(x - w // 4, 0):x + w // 4 + 1] = -np.inf
+    out = np.array(out).reshape(-1, 3)
+    how = scene.seen(thing, out)
+    like = how["fit"] + 0.25 * how["ends"] - 0.3 * (1 - how["seen"]) + 0.1 * np.log2(out[:, 0]) - 9 * (how["seen"] < SEEN)      # of two that fit as well, the larger
+    return apart(out[np.argsort(-like)], most)
+
+
+def max_prime(n: int) -> int:
+    for p in (2, 3, 5):
+        while n % p == 0:
+            n //= p
+    return n
+
+
+def same(a, b) -> bool:
+    """Whether two places are one."""
+    return max(a[0], b[0]) < 1.25 * min(a[0], b[0]) and math.dist(a[1:], b[1:]) < 0.15 * min(a[0], b[0])
+
+
+def apart(poses: np.ndarray, most: int) -> np.ndarray:
+    kept = []
+    for p in poses:
+        if len(kept) < most and not any(same(p, k) for k in kept):
+            kept.append(p)
+    return np.array(kept).reshape(-1, 3)
+
+
+STEPS = np.array([(s, x, y) for s in (-1, 0, 1) for x in (-1, 0, 1) for y in (-1, 0, 1)], float)
+
+
+def settled(scene: Scene, thing: Thing, pose: np.ndarray, step: float = 0.06) -> np.ndarray:
+    """A place moved to where the thing fits best about it."""
+    best, by = np.asarray(pose, float), 0.15 * pose[0]
+    low, high = np.array([max(pose[0] / 1.2, SIZES[0]), pose[1] - by, pose[2] - by]), np.array([pose[0] * 1.2, pose[1] + by, pose[2] + by])
+    while step > 0.002:
+        tried = np.clip(np.stack([best[0] * (1 + step) ** STEPS[:, 0], best[1] + STEPS[:, 1] * step * best[0], best[2] + STEPS[:, 2] * step * best[0]], 1), low, high)
+        pay = scene.seen(thing, tried)["pay"]
+        pay = np.where(pay < 0, pay * (best[0] / tried[:, 0]) ** 2, pay)      # what fits badly does not gain by being small
+        if pay.max() <= pay[13] + 0.002 * abs(pay[13]):
+            step /= 2
+        else:
+            best = tried[pay.argmax()]
+    return best
+
+
+def judged(scene: Scene, thing: Thing, pose: np.ndarray, found: list[tuple[float, float]] = ()) -> dict:
+    """What speaks for a place: how the thing fits there, how much worse it would a little to any side, that what is new in the scene ends
+    where it ends, and that it is seen whole. More is asked of something small, which finds its like in more places, and of a size that does
+    not go with those of what was found, each beside how large it is on its image: what is as large there is as large in the scene, and what
+    is larger may be more so."""
+    by = 0.08 * pose[0]
+    got = scene.seen(thing, np.array([pose, *(pose + np.array(d) * by for d in ((0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)))]))
+    out = {k: float(v[0]) for k, v in got.items()}
+    worse = (out["pay"] - got["pay"][1:].mean()) / (thing.area * (pose[0] / thing.long) ** 2)
+    out["speaks"] = out["fit"] + 1.4 * float(worse) + 0.25 * out["ends"] - 0.35 * (1 - out["seen"]) + 0.15 * min(math.log2(pose[0] / 300), 0)
+    if found:
+        size, long = (float(np.median([math.log2(f[i]) for f in found])) for i in (0, 1))
+        larger = math.log2(thing.long) - long
+        off = math.log2(pose[0]) - size - larger
+        out["speaks"] -= 0.35 * max(off - 2 * max(larger, 0) - 0.25, 2 * min(larger, 0) - off - 0.25, 0)
+    out["sure"] = out["speaks"] >= SURE and out["seen"] >= SEEN
+    return out
+
+
+def taken(scene: Scene, thing: Thing, pose: np.ndarray) -> np.ndarray:
+    """What of the scene a thing found there takes: where it is seen in its own colours, with a little about its edge. Where it is not,
+    something stands before it."""
+    h, w = (max(round(v * thing.k / thing.long * pose[0] / Q), 1) for v in thing.mask.shape)
+    held = np.stack([np.asarray(Image.fromarray(a).resize((w, h), Image.BOX)) for a in (thing.mask.astype(np.float32), *thing.lit.transpose(2, 0, 1))], 2)
+    x, y = round(pose[1] / Q - w / 2), round(pose[2] / Q - h / 2)
+    a, b = slice(max(y, 0), max(y + h, 0)), slice(max(x, 0), max(x + w, 0))
+    mine, off = np.zeros((2, *scene.free.shape), bool)
+    part = held[max(-y, 0):, max(-x, 0):][:mine[a, b].shape[0], :mine[a, b].shape[1]]
+    mine[a, b], off[a, b] = part[..., 0] > 0.5, unlike(scene.colour[a, b], part[..., 1:]) >= 0.5
+    return shapes.spread(mine, 2) & ~(mine & off)
+
+
+def matched(scene: Scene, sought: list[Thing]) -> dict[str, np.ndarray]:
+    """Where each of these things stands, of those that are surely found."""
+    by, places, found, again = {t.name: t for t in sought}, {}, {}, True
+    best: dict[str, tuple] = {}
+
+    def look(name: str, poses: np.ndarray, step: float) -> None:
+        sizes = [(found[n][0], by[n].long) for n in found]
+        poses = [*apart(np.array([settled(scene, by[name], p, step) for p in poses]), 6)]
+        how = [judged(scene, by[name], p, sizes) for p in poses]
+        for i, p in enumerate(poses):
+            if abs(how[i]["speaks"] - SURE) < 0.35:      # it hangs on a pixel or two
+                near = [np.array([p[0] * 1.015 ** s, p[1] + 0.01 * x * p[0], p[2] + 0.01 * y * p[0]]) for s, x, y in STEPS]
+                how[i], poses[i] = max(((judged(scene, by[name], q, sizes), q) for q in near), key=lambda x: x[0]["speaks"])
+        order = sorted(range(len(poses)), key=lambda i: -how[i]["speaks"])
+        places[name] = np.array([poses[i] for i in order]).reshape(-1, 3)
+        best[name] = (how[order[0]], poses[order[0]]) if order else ({"sure": False, "speaks": 0.0}, None)
+
+    for name in by:
+        look(name, looked(scene, by[name]), 0.06)
+    while True:
+        sure = [n for n, (how, _) in best.items() if how["sure"] and n not in found]
+        if sure:
+            name = rival(max(sure, key=lambda n: best[n][0]["speaks"]), sure, best, places, by)
+            found[name] = best[name][1]
+            scene.free[taken(scene, by[name], found[name])] = 0
+            for n in [n for n in by if n not in found]:
+                look(n, places[n], 0.015)
+        elif again:
+            again = False      # once more, over all that is left of the scene
+            for n in [n for n in by if n not in found]:
+                look(n, np.concatenate([places[n], looked(scene, by[n])]).reshape(-1, 3), 0.06)
+        else:
+            return found
+
+
+def rival(name: str, sure: list[str], best: dict, places: dict, by: dict) -> str:
+    """Of two things that are alike and look for one place, the one whose size on its image goes with it."""
+    pose = best[name][1]
+    for other in sure:
+        if other != name and same(best[other][1], pose) and best[other][0]["speaks"] > best[name][0]["speaks"] - 0.5:
+            next_ = {n: next((p for p in places[n] if not same(p, pose)), None) for n in (name, other)}
+            if next_[name] is not None and next_[other] is not None:
+                off = lambda here, there: abs(math.log(pose[0] / by[here].long / (next_[there][0] / by[there].long)))
+                if off(other, name) < off(name, other) - 0.2:
+                    name = other
+    return name
+
+
+# ---------- the scenes ----------
+
+@functools.cache
+def found(video: Path, sid: str, used: tuple[str, ...] = ()) -> dict[str, tuple[float, float, float]]:
+    """How the things of a scene stand in its image: those whose rows are made from it, and what else its script uses. Of each that is surely
+    there, what takes a pixel of its image to the frame, times the first and then as far as the other two; so it holds for the thing as it is
+    cut and as it is drawn, and for what is in it. Kept in images/cut/ until one of the images or their rows are others."""
+    pictures, names, files = guides.pictures(video), of_scene(video, sid, used), sources(video, sid, used)
+    if not names or not guides.find(video, sid):
+        return {}
+    keep = video / "images" / "cut" / f"{sid}.json"
+    now = hashlib.sha256("".join([Path(__file__).read_text(encoding="utf-8"), *names, *(f"{f.stem} {guides.digest(f)}" for f in files)]).encode()).hexdigest()
+    if keep.is_file() and (said := json.loads(keep.read_text(encoding="utf-8")))["said"] == now:
+        return {name: tuple(at) for name, at in said["found"].items()}
+    whole, places = guides.fitted(files[0]), [guides.fitted(f) for f in files if f.stem in pictures and pictures[f.stem].place]
+    far = lambda im: float(unlike(lit(whole, 24), lit(im, 24)).mean())
+    scene, cut, corner = Scene(whole, min(places, key=far, default=None)), [], {}
+    for name in names:
+        piece = things.cut(video, name.partition(".")[0]).pieces[name.partition(".")[2]]
+        with Image.open(piece.file) as im:
+            cut.append(Thing(name, im.convert("RGBA")))
+            corner[name] = piece.corner, im.size
+    out = {}
+    for name, (size, x, y) in matched(scene, cut).items():
+        (left, top), (w, h) = corner[name]
+        k = size / max(w, h)
+        out[name] = [round(float(v), 4) for v in (k, x - Q * scene.shift[0] - k * (left + w / 2), y - Q * scene.shift[1] - k * (top + h / 2))]
+    keep.parent.mkdir(exist_ok=True)
+    (new := keep.with_name(f"{sid}-{os.getpid()}.json")).write_text(json.dumps({"said": now, "found": out}, indent=1), encoding="utf-8")
+    new.replace(keep)
+    return {name: tuple(at) for name, at in out.items()}
+
+
+def of_scene(video: Path, sid: str, used: tuple[str, ...] = ()) -> list[str]:
+    """The things that are looked for in a scene's image, by their names: N02.man."""
+    pictures = guides.pictures(video)
+    own = [f"{n}.{t}" for n, p in pictures.items() if not p.place for t, of in p.scenes.items() if of == sid]
+    more = [".".join(n.split(".")[:2]) for n in used if "." in n]
+    return [n for n in dict.fromkeys([*own, *more]) if (p := pictures.get(n.partition(".")[0])) and n.partition(".")[2] in p.things and guides.find(video, n.partition(".")[0])]
+
+
+def sources(video: Path, sid: str, used: tuple[str, ...] = ()) -> list[Path]:
+    """The images that this is read from: the scene's, its place's, or every place's where its own is another scene's too, and its things'."""
+    pictures = guides.pictures(video)
+    places = {n: p.scenes.get("") for n, p in pictures.items() if p.place}
+    return [f for name in dict.fromkeys([sid, *([n for n, of in places.items() if of == sid] or places), *(n.partition(".")[0] for n in of_scene(video, sid, used))]) if (f := guides.find(video, name))]
+
+
+def stands(video: Path, sid: str, name: str, used: tuple[str, ...] = ()) -> dict[str, float] | None:
+    """Where the middle of a thing, or of what is in one, stands in its scene's image, and the px of its longer side there; None if it is
+    not surely found."""
+    of, _, part = name.partition(".")
+    if not (at := found(video, sid, used).get(f"{of}.{part.partition('.')[0]}")):
+        return None
+    piece, (k, x, y) = things.held(video, of).pieces[part], at
+    return {"x": k * piece.centre[0] + x, "y": k * piece.centre[1] + y, "size": k * max(piece.size)}
+
+
+def said(video: Path, sid: str, names: list[str], used: tuple[str, ...] = ()) -> str:
+    """A line of where these stand in a scene's image."""
+    at = {name: stands(video, sid, name, used) for name in names}
+    return "; ".join([*(f"{name} x {p['x']:.0f}, y {p['y']:.0f}, size {p['size']:.0f}" for name, p in at.items() if p),
+                      *([f"not found: {', '.join(gone)}"] if (gone := [name for name, p in at.items() if not p]) else [])])
+
+
+def all_of(video: Path, sids: list[str]) -> dict[str, list[str]]:
+    """The things of these scenes, each looked for in its scene's image, and the scenes side by side."""
+    looked_for = {sid: names for sid in sids if (names := of_scene(video, sid)) and guides.find(video, sid)}
+    things.side_by_side(video, [n.partition(".")[0] for names in looked_for.values() for n in names])
+    if looked_for:
+        with ProcessPoolExecutor(min(len(looked_for), os.cpu_count() or 1)) as pool:
+            list(pool.map(found, [video] * len(looked_for), looked_for))
+    return looked_for

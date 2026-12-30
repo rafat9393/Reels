@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from lib import cards, craft, paths
+from lib import cards, craft, paths, placed
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
@@ -19,7 +19,7 @@ from lib.shapes import PAST
 from lib.things import Held, Piece, held
 
 KEYS = {"continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
-        "add": {"as", "in", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "behind", "filters", "without"},
+        "add": {"as", "in", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "on", "behind", "filters", "without"},
         "move": {"at", "each", "for", "from", "to", "by", "ease"}, "swap": {"to", "at", "each", "x", "y", "size"}, "remove": {"at", "each"},
         "text": {"x", "y", "ink", "accent", "at", "until", "align", "type"}}
 PROPS, CAMERA = ("x", "y", "scale", "rotation", "alpha"), ("x", "y", "zoom", "rotation")
@@ -168,6 +168,12 @@ def used(scene: Scene) -> list[str]:
     """What a scene's script takes from the reel's images: N01, N02.man, in the order it names them."""
     names = [str(d.get("to") if kind == "swap" else d["add"]) for _, kind, d in lines_of(scene)[0] if kind in ("swap", "add")]
     return list(dict.fromkeys(n for n in names if DRAWING.match(n)))
+
+
+def as_in_image(scene: Scene) -> list[str]:
+    """The things that a line of a scene's script adds as they stand in the scene's image, some of it or all."""
+    return list(dict.fromkeys(str(d["add"]) for _, kind, d in lines_of(scene)[0]
+                              if kind == "add" and re.fullmatch(rf"{DRAWING.pattern}\.[^.]+", str(d["add"])) and not ({"x", "y"} <= set(d) and {"size", "scale"} & set(d))))
 
 
 def in_place(video: Path) -> dict[str, str]:
@@ -344,6 +350,7 @@ class Plan:
         self.texts, self.commands, self.names, self.continued, self.colours = [], [], {}, None, {}
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.later = {}      # while a place or a thing is not drawn, the depth of it and of its parts, by their names: until then it goes whole, with the nearest to the stage
+        self.used, self.as_placed = tuple(used(scene)), False      # whether something stands as the scene's image has it
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
         lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
         first_move = min((n for n, kind, _ in lines if kind in ("move", "swap")), default=0)
@@ -489,10 +496,9 @@ class Plan:
         top, (start, end) = pieces[0], self.stay(d, late)
         if top.joint:
             raise Bad(JOINT)
-        if not (h.place and not top.part) and not {"x", "y"} <= set(d):
-            raise Bad("x and y say where its middle stands")
         if "scale" in d and "size" in d:
             raise Bad("give scale or size, not both")
+        d = self.placed(str(d["add"]), d) if top.part else d
         scale = d["size"] / max(top.size) if "size" in d else float(d.get("scale", 1))
         if not scale > 0:
             raise Bad(f"it stands at a size above 0, not {d.get('size', scale)}: what grows from nothing moves from a scale of 0")
@@ -517,6 +523,15 @@ class Plan:
                 x.state["alpha"] = x.first["alpha"] = float(d["alpha"])
         self.insert(family, list(self.elements).index(before) if before else len(self.elements))
 
+    def placed(self, name: str, d: dict) -> dict:
+        """What a thing's line does not say of where it stands and how large it is, as it is in the scene's image."""
+        if not (left := {"x", "y", "size"} - set(d) - ({"size"} if "scale" in d else set())):
+            return d
+        if not (at := placed.stands(self.scene.video, self.scene.sid, name, self.used)):
+            raise Bad(f"it is not found in the image of {self.scene.sid}: its line gives its {', '.join(k for k in ('x', 'y', 'size') if k in left)} (images.py grid <video> {self.scene.sid})")
+        self.as_placed = True
+        return {**d, **{k: at[k] for k in left}}
+
     def with_parts(self, e: Element, pieces: list[Piece], left_out=lambda part: False, start: int | None = None) -> list[Element]:
         """An element and the parts of what it shows, each where it lies in it."""
         made = {pieces[0].part: e}
@@ -540,7 +555,7 @@ class Plan:
         own, waits = {e.name[len(top.name):].lstrip(".") or top.name: e for e in family}, set()
         if not (h := held(self.scene.video, top.piece.of)).drawn:
             waits = {x[len(top.piece.part):].lstrip(".") for x in pictures(self.scene.video)[top.piece.of].inner if x.startswith(f"{top.piece.part}." if top.piece.part else "")}
-        said = d.get("depth")
+        said = self.under(top, d) if "on" in d else d.get("depth")
         depths = said if isinstance(said, dict) else {} if said is None else {top.name: said}
         if unknown := set(depths) - set(own) - waits:
             raise Bad(f"depth: no {', '.join(sorted(unknown))}; it has {', '.join([*own, *sorted(waits)])}")
@@ -557,6 +572,22 @@ class Plan:
             e.extra.pop("depth", None)
             if px := depths.get(name, e.parent.depth if e.parent else 0):
                 e.extra["depth"] = px
+
+    def under(self, top: Element, d: dict) -> float:
+        """The depth of what a thing stands on, which is the thing's: drawn after that, it is never covered by it. While that is in a place that
+        is not drawn, the thing goes with the whole place."""
+        if "depth" in d:
+            raise Bad('it is as deep as what it stands on: "on" or "depth", not both')
+        name = str(d["on"])
+        ground = (self.undrawn_in(name) or self.named(name, True))[0]
+        order = list(self.elements.values())
+        if any(order.index(e) <= order.index(ground) for e in self.targets(str(d.get("behind")))):
+            raise Bad(f"it stands on {name}, and {d['behind']}, which it is to go under, lies below that")
+        while name not in self.later and "." in name:      # what is not named is as deep as what it is in
+            name = name.rpartition(".")[0]
+        if name in self.later and ground.name in self.later:
+            self.later[top.name] = self.later[name]
+        return ground.depth
 
     def insert(self, made: list[Element], at: int) -> None:
         order = list(self.elements.items())
@@ -943,7 +974,8 @@ class Plan:
     def sources(self) -> dict[str, str]:
         """Every file, line of text and end of a scene that this one is built from, with what it says now."""
         sc = self.scene
-        files = [sc.script, *(p.file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps)))]
+        files = [sc.script, *(p.file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps))),
+                 *(placed.sources(sc.video, sc.sid, self.used) if self.as_placed else ())]
         return {**{str(f.relative_to(sc.video)): digest(f) for f in files},
                 **({self.continued: short(ended(sc.video, self.continued))} if self.continued else {}),
                 **{t["id"]: written(newest_script(sc.video).lines[t["id"]]) for t in self.texts}}

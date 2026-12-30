@@ -320,7 +320,7 @@ def brief(video: Path, names: list[str]) -> int:
 
 
 def of_scene(sc, table, asked: set[str]) -> list[str]:
-    from lib import stage, things
+    from lib import placed, stage, things
     script = stage.newest_script(sc.video)
     out = [table.card(sc.sid), "", f"{sc.sid} is {sc.length:.2f} s; its lines, in its seconds:"]
     out += [f"{lid} {max(sc.voice[lid][0], 0):.2f}–{min(sc.voice[lid][1], sc.length):.2f}: {script.lines[lid].text}" for lid in sc.lines]
@@ -329,6 +329,8 @@ def of_scene(sc, table, asked: set[str]) -> list[str]:
         whole, *inner = things.held(sc.video, of).whole(part)
         if inner:
             out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + (" (a joint)" if p.joint else "" if p.pivot == p.centre else " (at its pivot)") for p in inner))
+    if left := stage.as_in_image(sc) if sc.script.is_file() else []:
+        out.append(f"as it stands in the scene's image: {placed.said(sc.video, sc.sid, left, tuple(stage.used(sc)))}")
     if (before := sc.before) and before.sid not in asked and before.script.is_file():
         e = stage.ended(sc.video, before.sid)
         show = lambda s: ", ".join(f"{k} {round(x, 2):g}" for k, x in s.items())

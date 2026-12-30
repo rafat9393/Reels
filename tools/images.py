@@ -14,8 +14,8 @@ ground (stage 02); and an image of elements as the drawing is made over it (stag
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/: look-1 … look-4, S01, S02 … by the scenes' names, and N01,
 N02 … as «العناصر» lists them. A scene and a place are seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image
-that is missing, one of things whose ground is not one flat colour, one on which fewer stand apart than its rows name, and images of the
-scenes with no «الهوية» at the head of their file.
+that is missing, one of things whose ground is not one flat colour or is near a colour of their scenes, one on which fewer stand apart than
+its rows name, and images of the scenes with no «الهوية» at the head of their file.
 """
 from __future__ import annotations
 
@@ -87,19 +87,21 @@ def sheet(video: Path, a) -> int:
 
 
 def elements(video: Path, table, whole: dict, small) -> list[str]:
-    """The board of every scene's image beside what was made from it, and what is wrong with that. Until one of it is there, nothing."""
-    from lib import guides, sheets
-    if not [*(video / "images").glob("N[0-9]*")]:
-        return []
+    """The board of every scene's image beside what was made from it, and what is wrong with that."""
+    from lib import guides, sheets, things
     fails, shown, bad = [], {}, set()
-    for name in table.images:
+    if gone := [name for name in table.images if not guides.find(video, name)]:
+        fails.append(f"{', '.join(gone)}: no image of these elements in {video / 'images'}")
+    things.side_by_side(video, [n for n in table.images if n not in gone])
+    for name in (n for n in table.images if n not in gone):
         try:
             shown[name] = small(seen(video, name))
+            why = things.near(video, name)
         except paths.Fail as e:
-            fails.append(str(e))
-            if file := guides.find(video, name):
-                shown[name] = small(guides.fitted(file))
-                bad.add(name)
+            why, shown[name] = str(e), small(guides.fitted(guides.named(video, name)))
+        if why:
+            fails.append(why)
+            bad.add(name)
     rows = [([sid], [n for n, p in table.images.items() if n in shown and sid in p.scenes.values()]) for sid in whole]
     rows += [([], [n]) for n in shown if not any(n in made for _, made in rows)]
     tiles = [sheets.Tile(guides.row([*(whole[sid] for sid in of), *(shown[n] for n in made)]), "   ".join([*of, *made]), ok=not bad & {*made}) for of, made in rows if made]
@@ -108,18 +110,20 @@ def elements(video: Path, table, whole: dict, small) -> list[str]:
     return fails
 
 
-def ruled(video: Path) -> None:
-    """The scenes' images under a grid, three to a page: where everything stands in them, and how large, in the frame's own pixels."""
-    from lib import guides, sheets
+def stand(video: Path) -> None:
+    """Where every thing stands in its scene's image, and how large, in the frame's own pixels; and those images under a grid, three to a
+    page, in which one is not found."""
+    from lib import guides, placed, sheets
     from lib.frame import H, W
     from lib.script import scenes_of
-    whole = (0, 0, W, H)
-    tiles = [sheets.Tile(guides.ruled(guides.part(guides.fitted(file), whole, 540), whole), s.id) for s in scenes_of(video).rows if (file := guides.find(video, s.id))]
+    whole, held = (0, 0, W, H), placed.all_of(video, [s.id for s in scenes_of(video).rows])
+    print("\n".join(f"{sid}: {placed.said(video, sid, names)}" for sid, names in held.items()))
+    tiles = [sheets.Tile(guides.ruled(guides.part(guides.fitted(guides.named(video, sid)), whole, 540), whole), sid) for sid, names in held.items() if len(placed.found(video, sid)) < len(names)]
     if tiles:
         (video / "images" / "grid").mkdir(exist_ok=True)
         pages = sheets.pages(tiles, video / "images" / "grid" / "scenes.png", cols=3, per=3)
         sheets.AS_BEFORE.difference_update(pages)      # an opening shows them to eyes that have not seen them
-        sheets.together("the scenes' images under the frame's grid", pages)
+        sheets.together("under the frame's grid, the scenes in which one is not found", pages)
 
 
 def region(text: str) -> tuple[int, ...]:

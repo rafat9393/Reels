@@ -8,7 +8,7 @@ That of the script alone sets each line that says a number over the sentence of 
 
 A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
-overlap.
+overlap. Of each image of things it gives the background to ask for: the plain colour farthest from all that their scenes have.
 
 FAIL (exit 1). R1–R10 are the limits of skills/script-writing/SKILL.md, §1 and §2 those of rules/ARABIC-TEXT.md:
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out) (R1)
@@ -164,13 +164,14 @@ class Check:
                     self.fail("picture", f"{s.id}: «{f}» is missing or empty")
             if s.card is None:
                 self.fail("picture", f"{s.id}: no scene card (### {s.id}: ...)")
-        self.elements(scenes)
+        self.elements(scenes, video)
 
-    def elements(self, scenes: Scenes) -> None:
+    def elements(self, scenes: Scenes, video) -> None:
         """What the scenes are composed of, each image a place or things apart; before it is listed, the ideas are what there is to read."""
         if not scenes.images:
             self.report.append(ASKED)
             return
+        before = len(self.fails)
         if scenes.model not in {s.id for s in scenes.rows}:
             self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
         for name, p in scenes.images.items():
@@ -192,6 +193,12 @@ class Check:
                     self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say which scene's image it is made from")
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
         self.report.append(f"the scenes' elements on {len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
+        if len(self.fails) == before and (apart := [name for name, p in scenes.images.items() if not p.place]):
+            from lib import things
+            on = {}
+            for name in apart:
+                on.setdefault(things.ground(video, name), []).append(name)
+            self.report.append("the background that each image of things is asked for on: " + "; ".join(f"{colour}: {', '.join(names)}" for colour, names in on.items()))
 
 
 def time_scenes(video, scenes: Scenes) -> None:

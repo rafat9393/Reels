@@ -2,9 +2,12 @@
 the drawing once it is made over the image, and until then from the image itself."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import shutil
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +20,9 @@ from lib.paths import Fail
 
 APART = 2 * shapes.NEAR      # steps of colour from the ground that make a pixel a thing's
 FLAT = 0.6                   # of an image's edge: how much of it is the ground, since a thing may come in over the edge
+CLEAR = 9                    # steps of colour from the ground of what the scenes have, from which a thing is cut whole
+GROUNDS = {"magenta": "#FF00FF", "green": "#00FF00", "cyan": "#00FFFF", "yellow": "#FFFF00", "orange": "#FF8000", "red": "#FF0000", "blue": "#0000FF", "violet": "#8000FF"}
+MIXED = 3                    # px from a thing's edge that have some of the ground's colour
 REACH = 40                   # px: what lies farther than this from every thing, and is no larger than a crumb, is the generator's
 
 
@@ -68,6 +74,32 @@ def held(video: Path, name: str) -> Held:
     if not image:
         raise Fail(f"{name} has no image in {video / 'images'}")
     return cut(video, name)
+
+
+# ---------- the ground that things stand apart on ----------
+
+def off_scenes(video: Path, name: str, colours: list[str]) -> list[float]:
+    """How far, in steps, each of these colours is from the nearest that the scenes of an image's things have, but for a crumb of it."""
+    of = [guides.find(video, sid) for sid in dict.fromkeys(guides.pictures(video)[name].scenes.values())]
+    lit = np.concatenate([shapes.even(np.asarray(guides.fitted(f))[::6, ::6]).reshape(-1, 3) for f in of if f] or [np.empty((0, 3))])
+    ours = shapes.even(np.array([[tuple(bytes.fromhex(c[1:])) for c in colours]], np.uint8))[0]
+    return [float(np.quantile(((lit - c) ** 2).sum(1), 0.001)) ** 0.5 if len(lit) else np.inf for c in ours]
+
+
+def ground(video: Path, name: str) -> str:
+    """The colour that an image of things is asked for on: of these, the farthest from all that its scenes have."""
+    away = off_scenes(video, name, [*GROUNDS.values()])
+    return " ".join([*GROUNDS.items()][away.index(max(away))])
+
+
+def near(video: Path, name: str) -> str:
+    """Why an image of things stands on a ground that they are not cut from whole, or nothing."""
+    if guides.pictures(video)[name].place:
+        return ""
+    colour = shapes.hexc(guides.ground(guides.fitted(guides.named(video, name)))[0])
+    away, best = off_scenes(video, name, [colour, (asked := ground(video, name)).split()[1]])
+    return "" if away >= min(CLEAR, 0.8 * best) else (
+        f"{name}: its ground, {colour}, is near colours that its scenes have, and what has them is cut away with it: ask for it on {asked}")
 
 
 # ---------- cutting an image ----------
@@ -146,6 +178,18 @@ def apart(im: Image.Image, names: list[str], said: str) -> np.ndarray:
     return placed[label]
 
 
+def clean(im: Image.Image, held: np.ndarray) -> Image.Image:
+    """The image with the ground's colour gone from the edges of its things, where the generator's file mixes it in: these pixels take the
+    colour that lies next to them, farther in."""
+    deep = np.asarray(Image.fromarray(np.uint8(held) * 255).filter(ImageFilter.MinFilter(2 * MIXED + 1))) > 0
+    edge, px = held & ~deep, np.asarray(im).copy()
+    whose, far = shapes.nearest(np.where(deep, np.arange(1, deep.size + 1).reshape(deep.shape), 0), edge, ~held)
+    y, x = np.nonzero(edge)
+    near = far <= (2 * MIXED) ** 2      # what is thinner has nothing farther in
+    px[y[near], x[near]] = px.reshape(-1, 3)[whose[near] - 1]
+    return Image.fromarray(px)
+
+
 def around(m: np.ndarray) -> tuple[int, int, int, int]:
     """The box of a mask: x0, y0, x1, y1."""
     y, x = np.nonzero(m)
@@ -155,10 +199,13 @@ def around(m: np.ndarray) -> tuple[int, int, int, int]:
 def cut(video: Path, name: str) -> Held:
     """An image as the scenes take it before it is drawn, kept in images/cut/ until the image or its rows are others."""
     image, folder, picture = guides.named(video, name), video / "images" / "cut" / name, guides.pictures(video)[name]
-    now = hashlib.sha256(guides.digest(image).encode() + Path(__file__).read_bytes()).hexdigest()
-    if (folder / "split.json").is_file() and json.loads((folder / "split.json").read_text(encoding="utf-8"))["said"] == now:
+    now, made = hashlib.sha256(guides.digest(image).encode() + Path(__file__).read_bytes()).hexdigest(), folder / "split.json"
+    done = lambda: made.is_file() and json.loads(made.read_text(encoding="utf-8"))["said"] == now
+    if done():
         return kept(folder, name, False)
-    im, pieces = guides.fitted(image), []
+    im, pieces, whole = guides.fitted(image), [], folder
+    whose = None if picture.place else apart(im, list(picture.things), name)
+    folder = folder.with_name(f"{name}-{os.getpid()}")      # scenes drawn side by side may each cut it
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     if picture.place:      # past its edges it goes on as its drawing does
@@ -166,20 +213,37 @@ def cut(video: Path, name: str) -> Held:
         Image.fromarray(np.pad(np.asarray(im), ((by, by), (by, by), (0, 0)), mode="edge")).convert("RGBA").save(folder / "place.png")
         pieces.append({"part": "", "file": "place.png", "centre": [W / 2, H / 2], "size": [W, H], "pivot": [W / 2, H / 2], "corner": [-by, -by]})
     else:
-        whose = apart(im, list(picture.things), name)
         Image.fromarray(whose.astype(np.uint8)).save(folder / "whose.png")
+        im = clean(im, whose > 0)
         for i, thing in enumerate(picture.things, 1):
             mine = whose == i
             x0, y0, x1, y1 = around(mine)
             left, top = max(x0 - 2, 0), max(y0 - 2, 0)
             box = left, top, min(x1 + 2, W), min(y1 + 2, H)
-            out = im.crop(box).convert("RGBA")      # a pixel in from the edge, where the ground is mixed in
+            out = im.crop(box).convert("RGBA")      # a pixel in from the edge
             out.putalpha(Image.fromarray(np.uint8(mine) * 255).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.7)).crop(box))
             out.save(folder / f"{thing}.png")
             pieces.append({"part": thing, "file": f"{thing}.png", "centre": [(x0 + x1) / 2, (y0 + y1) / 2], "size": [x1 - x0, y1 - y0],
                            "pivot": [(x0 + x1) / 2, (y0 + y1) / 2], "corner": [left, top]})
     (folder / "split.json").write_text(json.dumps({"said": now, "place": picture.place, "pieces": pieces}, ensure_ascii=False, indent=1), encoding="utf-8")
-    return kept(folder, name, False)
+    if not done():
+        shutil.rmtree(whole, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            folder.rename(whole)
+    shutil.rmtree(folder, ignore_errors=True)
+    return kept(whole, name, False)
+
+
+def side_by_side(video: Path, names, take=cut) -> None:
+    """Cuts these images at once, or, with held, those of them that are not drawn. One that cannot be cut says why where it is asked for."""
+    if names := list(dict.fromkeys(names)):
+        with ProcessPoolExecutor(min(len(names), os.cpu_count() or 1)) as pool:
+            list(pool.map(tried, [take] * len(names), [video] * len(names), names))
+
+
+def tried(take, video: Path, name: str) -> None:
+    with contextlib.suppress(Fail):
+        take(video, name)
 
 
 def whose(video: Path, name: str) -> tuple[list[str], np.ndarray] | None:
