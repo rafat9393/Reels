@@ -28,8 +28,8 @@ No text, letters or numbers, and no floating icons or symbols. No texture, soft 
 
 - كل شيء ينتقل ويدور ويكبر ويصغر ويتغير لونه، ويتبعه ما يحمله.
 - **ما ينثني رسم واحد لا يُقص**: ينثني عند مفاصله معًا، لكل منها حركته وحالاته المتتابعة، ويحمل كل مفصل ما بعده.
-- **ما لا ينثني يتحرك كاملًا**، وما يدور فيه يدور حول محوره، مائلًا كما رُسم.
-- **ما يمر فوق غيره ويكشفه رسم وحده**، وله مفاصله إن انثنى، وما تحته مرسوم.
+- **ما لا ينثني يتحرك كاملًا**، وما يدور فيه يدور حول محوره، مائلًا كما رُسم، أو حول مفصّلته.
+- **ما يمر فوق غيره أو خلفه رسم وحده**، وله مفاصله إن انثنى، وما يكشفه مرسوم.
 - **ما لا تصل إليه المفاصل رسم آخر** يحل محله في لحظة: جهته الأخرى، وشكل آخر له، ووجه بتعبير آخر. والمعكوس كما في المرآة هو الرسم نفسه.
 - ما يتكرر يُرسم مرة، ولكل نسخة منه مكانها وحجمها ولحظتها.
 - **الكاميرا** تقترب من المكان وتنتقل فيه وتدور، فيسبق القريب البعيد: كل ما يُرسم وحده على بعده منها، وما يجمعه رسم واحد على بعد واحد. ولا ترى من المكان أبعد مما في صورته، فكلما اقتربت اتسع مداها.
@@ -54,7 +54,7 @@ Scene: <المشهد من بطاقته، في أقوى لحظاته وبتكوي
 
 One clear focal subject, few supporting elements.
 Clear depth, each distance overlapping the one behind it, from near to far: <أبعاده من بطاقته، والبؤرة وما تقف عليه أحدها>.
-Whatever will bend or move is fully visible, and as clear as its pose allows of what is behind it, the rest of the same subject included.
+Whatever will bend, turn or move, <ما هو من «التحول»>, is fully visible, and as clear as its pose allows of what is behind it, the rest of the same subject included.
 A calm area for text, clearly light or clearly dark, <أين يقف فيه النص، وكم يأخذ من الإطار>.
 Important elements away from the side edges and the bottom.
 ```
@@ -89,7 +89,7 @@ python3 tools/images.py sheet <video>
   وتحمل الصورة أشياء مشهد واحد، أو مشهدين أو ثلاثة إن اتسعت لها: ما يكبر في مشهده يكبر فيها، فما كُبّر فوق ضعف حجمه خشنت حدوده. وما يعود كما هو في مشهد آخر لا يُطلب ثانية.
 - **ما هو داخل الشيء أو عليه يبقى معه** في صورته كما في مشهده.
 - **«مفاصله»**: كل موضع ينثني عنده ليفعل ما في «التحول»، باسم ما يتحرك به. وما يحمله مفصل آخر بعد نقطة من اسمه: `<joint>.<joint>`.
-- **«أجزاؤه»**: كل ما فيه يدور حول محوره، أو يمر فوق غيره أو يمر غيره من خلفه، أو يتبدل أو يتغير لونه وحده، باسم ما هو في الصورة لا حركته، وبعد نقطة من اسم ما يحمله إن حمله مفصل أو جزء.
+- **«أجزاؤه»**: كل ما فيه يدور وهو صلب حول محوره أو مفصّلته، أو يمر فوق غيره أو خلفه، أو يتبدل أو يتغير لونه وحده، باسم ما هو في الصورة لا حركته، وبعد نقطة من اسم ما يحمله إن حمله مفصل أو جزء.
   وللمكان جزء لكل بعد فيه أقرب من أبعده: ما تقف عليه البؤرة وما معه على بعدها؛ ومكان كله على بعد واحد «لا شيء». ولما ينثني منه جزء، ومفاصله بعده: `<part>.<joint>`.
 - **وما يكشف أكثر من حافته**، حين يتحرك أو تتحرك الكاميرا، صف وحده لا جزء، والذي تحته كامل بدونه، ويضعه المشهد عليه.
 - **ما يتبدل شكله** صف لكل شكل آخر، على الصورة نفسها وبالحجم والزاوية نفسيهما، وله مفاصله وأجزاؤه. والوجه بتعبير آخر رأس كامل آخر، يحل محل رأس الجسد عند محوره، فرأس الجسد جزء منه.
@@ -105,9 +105,10 @@ Scene: the place in the reference image, from the same view and in the same ligh
 **الأشياء**، بترتيب صفوفها في الجدول، فبه تعرف الأدوات أسماءها:
 
 ```text
-Scene: <العدد> separate items, in rows from left to right: 1. <الأول>, as in reference image <ترتيب صورة مشهده بين المرفقات>. 2. <الثاني>, as in reference image <ترتيبها>.
+Scene: <العدد> separate items, in rows from left to right: 1. <الأول>, as in reference image <ترتيب صورة مشهده بين المرفقات>, its <ما في صفه من مفاصله وأجزائه، كل بما هو> clear of the rest of it. 2. <الثاني>, as in reference image <ترتيبها>, …
 
 Each item in the pose, angle, light and proportions that it has there, complete as described, well apart from the others and from the edges.
+What is to be clear of the rest of its item is seen whole, fused with nothing, its edge in a tone of its own, and the pose changes only as far as that needs.
 One flat plain <لونها كما كتبه الفحص> background, with no shadow on it.
 ```
 

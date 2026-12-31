@@ -95,6 +95,7 @@ class Part:
     fill: dict[int, dict]
     but: set[int] | None = None      # it takes what no other part has whole, but these: the rest, or what lies in an outline
     outline: str | None = None       # drawn around them
+    redrawn: bool = False            # they are taken away, and the steps after its line draw it
     parent: str | None = None        # the part that it stands in
     turns: str | None = None         # drawn round the circle that it turns in, about its own axis
     stray: np.ndarray | None = None      # the thin lines of its colours along it, which are of nothing
@@ -103,7 +104,7 @@ class Part:
 
 def part(d: dict) -> Part:
     """A part line as it was written."""
-    if more := set(d) - {"part", "shapes", "but", "pivot", "turns", "inside", "behind", "fill"}:
+    if more := set(d) - {"part", "shapes", "but", "pivot", "turns", "inside", "behind", "fill", "redrawn"}:
         raise Fail(f"a part line takes no {', '.join(sorted(more))}")
     taken = d.get("shapes") if isinstance(d.get("shapes"), str) else None
     if "but" in d and not taken:
@@ -111,7 +112,8 @@ def part(d: dict) -> Part:
     try:
         said = {k: {int(n): v for n, v in d.get(k, {}).items()} for k in ("inside", "behind", "fill")}
         p = Part(str(d["part"]), [] if taken else [int(n) for n in d.get("shapes", [])], tuple(map(float, d["pivot"])) if "pivot" in d else None, **said,
-                 but={int(n) for n in d.get("but", [])} if taken else None, outline=taken if taken != "rest" else None, turns=d.get("turns") and str(d["turns"]))
+                 but={int(n) for n in d.get("but", [])} if taken else None, outline=taken if taken != "rest" else None,
+                 redrawn=bool(d.get("redrawn")), turns=d.get("turns") and str(d["turns"]))
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise Fail(f"not a part line: {type(e).__name__} {e}") from e
     if p.pivot and len(p.pivot) != 2:
@@ -722,21 +724,23 @@ def covered(d: str | np.ndarray) -> np.ndarray:
 
 
 def stood(parts: list[Part]) -> list[Part]:
-    """The parts from back to front: a part stands in its parent, over what the parent holds by then."""
-    out = []
+    """The parts from back to front, as their layers lie: a part is in its parent's, over what that holds by then, so one whose line comes
+    before its parent's stands behind it."""
+    held, by = {None: []}, {p.name: p for p in parts}
+
+    def flat(some: list) -> list[Part]:
+        return [q for x in some for q in (flat(held[x]) if isinstance(x, str) else [x])]
     for p in parts:
-        if p.parent is None:
-            out.append(p)
-            continue
-        family, last = {p.parent}, None
-        for i, q in enumerate(out):
-            if q.name in family or q.parent in family:
-                family.add(q.name)
-                last = i
-        if last is None:
-            raise Fail(f"part {p.name} is in {p.parent}, and no part line before it has that name")
-        out.insert(last + 1, p)
-    return out
+        for q in opened(p, by, held):
+            held[q.name] = []
+            held[q.parent].append(q.name)
+        held[p.name].append(p)
+    return flat(held[None])
+
+
+def opened(p: Part, by: dict[str, Part], there) -> list[Part]:
+    """The parts whose layers a part's line opens, the outermost first: its own, and those it is in, but for what is there."""
+    return [] if p.name in there else [*(opened(by[p.parent], by, there) if p.parent else ()), p]
 
 
 def let_go(whose: np.ndarray, colours: np.ndarray, free: np.ndarray) -> np.ndarray:
@@ -815,6 +819,11 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
             top[stray] = nearest(top, stray, np.isin(top, [i for i, (q, _) in enumerate(pieces) if q.name.startswith(p.name)]))[0]
     seen, cut = top.copy(), {i for i, (p, n) in enumerate(pieces) if isinstance(p.inside.get(n), np.ndarray)}      # cut: those the tool has cut out itself
     behind = {i: covered(p.behind[n]) for i, (p, n) in enumerate(pieces) if n in p.behind}
+    for i in cut:      # they end at their own edge, so what stands before them goes a pixel over it, and no gap shows
+        before = (seen > i) & ~np.isin(seen, [*cut])
+        if (lip := spread(before, 1) & (seen == i)).any():
+            top[lip], behind[i] = nearest(seen, lip, ~before)[0], lip | behind.get(i, False)
+    rim = {i: spread(seen == i, RIM) for i in behind if i not in cut}
     out: dict[str, list] = {p.name: [] for p in parts}
     for i in range(len(pieces) - 1, sum(not p.name for p, _ in pieces) - 1, -1):      # from the front: each is taken away, and those behind it go on where it stood
         p, n = pieces[i]
@@ -823,15 +832,17 @@ def drawn(found: Shapes, parts: list[Part]) -> tuple[dict[str, list[tuple[str, d
             continue
         if not mine.any():
             raise Fail(f"part {p.name}: nothing is left of its shape {n}; another part takes all of it")
-        if d := outline(mine, seen == i, colour, image, p.circle if i in cut else None):
+        if not p.redrawn and (d := outline(mine, seen == i, colour, image, p.circle if i in cut else None)):
             out[p.name].append((d, p.fill.get(n) or found.fill(n - 1)))
         if not i:
             break      # nothing is behind the last
         others = mine | np.isin(top, [k for k in cut if pieces[k][0] is not p])      # what turns ends at its own edge
         to, off = nearest(top, mine, None if others.all() else others)
         held, unlike = off <= RIM ** 2, ((shade - shade[i]) ** 2).sum(1)
-        for k in np.unique(to) if i not in cut else ():      # where a line goes on in another shape, that one goes on under its end, and the line stays whole
-            if unlike[k] < (5 * NEAR) ** 2:
+        for k in np.unique(to):      # where a line goes on in another shape, that one goes on under its end, and the line stays whole
+            if k in rim:      # its hidden part is drawn: past what the image shows of it, it goes on no farther than there
+                held &= (to != k) | rim[k][mine]
+            elif i not in cut and unlike[k] < (5 * NEAR) ** 2:
                 along = spread(top == k, 3 * RIM)[mine] & (unlike[k] < unlike[to] / 4)
                 to[along], held[along] = k, True
         ended = sorted((k for k in behind if k < i), reverse=True)
@@ -874,11 +885,12 @@ def outline(mine: np.ndarray, seen: np.ndarray, colour: np.ndarray, image: np.nd
     return contour.path(m, reach, x0 - PAST, y0 - PAST)
 
 
-def steps(p: Part, made: list[tuple[str, dict]]) -> list[dict]:
-    """The steps that draw a part in VectorCraft: its layer, its shapes and its pivot. The layer's name in later steps is the part's."""
-    on, name = {"onLayer": f"@{p.name}"}, f"still-{p.parent}" if p.name.endswith(STILL) else f"part-{p.name}"
-    out = [{"command": "layer.newSublayer", "params": {"parent": f"@{p.parent}", "name": name}, "as": p.name} if p.parent else
-           {"command": "layer.new", "params": {"name": name, "top": True}, "as": p.name}]
+def steps(p: Part, made: list[tuple[str, dict]], new: list[Part]) -> list[dict]:
+    """The steps that draw a part in VectorCraft: the layers that its line opens, its shapes and its pivot. A layer's name in later steps is
+    its part's."""
+    on, name = {"onLayer": f"@{p.name}"}, lambda q: f"still-{q.parent}" if q.name.endswith(STILL) else f"part-{q.name}"
+    out = [{"command": "layer.newSublayer", "params": {"parent": f"@{q.parent}", "name": name(q)}, "as": q.name} if q.parent else
+           {"command": "layer.new", "params": {"name": name(q), "top": True}, "as": q.name} for q in new]
     for d, fill in made:
         out += [{"command": "path.create", "params": {"d": d, **on}}, {"command": "paint.setFill", "params": fill}]
     if p.pivot:
