@@ -28,11 +28,12 @@ cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its fr
 With the scenes named, one that was built before and continues one of them is built again when its end has changed.
 
 build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
-its card says; then its other moments, never more than a second apart. And qa/motion.png, on one line of time: the scene's frames, what
-the voice says, how much of the picture changes, and what each element does: its moves, with how far each goes, and its swaps; and how far
-the camera takes what stands at each depth, the nearest first. And in
-renders/, at full size: every moment of the model scene; of any other scene its start, its change (the moment least like the other two,
-the text aside) and its end. Those that are not as before are named apart.
+its card says; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene; of
+any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before are
+named apart.
+It prints what moves with each line of the voice: what each element does by its own moves, the farthest that it gets from where the line finds
+it, and from when to when, or that nothing but the camera moves; how far the camera takes the nearest over the screen, and the farthest; and
+what of the joints and parts that «العناصر» names does nothing in the scene. One that does nothing in the whole reel keeps its stage open.
 It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
 """
 from __future__ import annotations
@@ -124,6 +125,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
     from lib.frame import H, W
     from lib.media import frames_in
     from lib.script import scenes_of
+    from lib.stage import told_apart
     tmp, qa, renders = sc.dir / "tmp", sc.dir / "qa", sc.dir / "renders"
     shutil.rmtree(tmp, ignore_errors=True)      # the frames the checks read, gone when they are done
     for d in (qa, renders, tmp / "small", tmp / "text"):
@@ -148,7 +150,6 @@ def build_one(sc, plan, looks: list[int]) -> bool:
         with Image.open(full[sc.frames - 1]) as im:
             im.convert("RGB").resize((W // 2, H // 2), Image.LANCZOS).save(qa / "last.png")
         look_sheet(sc, plan.moments(), frames, full[0])
-        sheets.saved(motion.picture(plan, frames), qa / "motion.png")
         sc.built.write_text(json.dumps(plan.sources(), ensure_ascii=False, indent=1), encoding="utf-8")
     else:
         fails.append(f"count: {len(frames)} frames, the voice gives {sc.frames}: a command made a layer longer")
@@ -156,7 +157,12 @@ def build_one(sc, plan, looks: list[int]) -> bool:
     report = [f"FAIL {sc.sid}: {f}" for f in fails] or [f"ok {sc.sid}"]
     (qa / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
-    sheets.together(sc.sid, [f for f in (qa / "look.png", qa / "motion.png", *(full[f] for f in looks)) if f.is_file()])
+    if len(frames) == sc.frames:
+        record.made(sc.video, ("04", "05"), "scenes", {sc.sid: {**told_apart(sc), "drawings": json.dumps({k: v for k, v in plan.sources().items() if k.startswith("vectors")})}})
+        moves = "\n".join(motion.said(plan))
+        print(f"{sc.sid}: what moves with each line is as before" if (kept := qa / "moves.txt").is_file() and kept.read_text(encoding="utf-8") == moves else moves)
+        kept.write_text(moves, encoding="utf-8")
+    sheets.together(sc.sid, [f for f in (qa / "look.png", *(full[f] for f in looks)) if f.is_file()])
     named = [full[f] for f in moments]
     print(f"at full size, {'every moment' if model else 'its start, its change and its end'}, in <video>/{renders.relative_to(sc.video)}: " + " ".join(f.name for f in named) + (
         "" if new.issuperset(named) else f"; not as before: {' '.join(f.name for f in named if f in new) or 'none'}"))
@@ -191,8 +197,7 @@ def moments_asked(sc, text: str | None) -> list[int]:
 
 
 ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
-         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم الحركة على زمن الكلام: ماذا يحدث لموضوع المشهد مع كل سطر، وبأي مفاصله وأجزائه، وكم يسبق القريب البعيد مع الكاميرا، وهل يُرى ذلك على هاتف؟ "
-         "وأي كلام يمر ولا يحدث فيه شيء؟")
+         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم ما كُتب أنه يتحرك مع كل سطر: هل هو ما يحدث لموضوع المشهد في «التحول»، وبمفاصله وأجزائه، وبما يُرى على هاتف؟")
 
 
 def build(video: Path, a) -> int:

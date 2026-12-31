@@ -128,6 +128,7 @@ def make(video: Path, names: list[str]) -> int:
     fails = [f for said, *_ in done for f in said]
     print("\n".join(f"FAIL {f}" for f in fails) or "every scene stands as its script says, and every line stands out in it")
     files = {sc.sid: file for sc, (_, file, _) in zip(asked, done) if file}
+    record.made(video, ("02",), "scenes", {sc.sid: stage.told_apart(sc) for sc in asked if sc.sid in files})
     sheets.AS_BEFORE.update(file for _, file, same in done if same)
     seen = list(files.values())
     if len(files) > 1:

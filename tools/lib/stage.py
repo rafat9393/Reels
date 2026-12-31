@@ -159,6 +159,19 @@ def lines_of(scene: Scene) -> tuple[list[tuple[int, str, dict]], list[tuple[int,
     return out, bad
 
 
+def told_apart(scene: Scene) -> dict[str, str]:
+    """What a scene's script says of its text, of its camera and the depths that it goes among, and of all that stands and moves."""
+    out = {"text": [], "camera": [], "motion": []}
+    for _, kind, d in lines_of(scene)[0]:
+        many = d[kind] if isinstance(d[kind], dict) else {}      # several moved at once, the camera among them
+        if kind == "text" or d[kind] == "camera" or [*many] == ["camera"]:
+            out["text" if kind == "text" else "camera"].append(d)
+        elif kind != "sound":
+            out["camera"] += [[d[kind], d["depth"]]] if "depth" in d else [{**d, kind: many["camera"]}] if "camera" in many else []
+            out["motion"].append({**{k: v for k, v in d.items() if k != "depth"}, kind: {k: v for k, v in many.items() if k != "camera"} or d[kind]})
+    return {what: json.dumps(said, sort_keys=True) for what, said in out.items()}
+
+
 def heard(video: Path) -> list[tuple[Scene, float, str]]:
     """Every sound that the scenes' scripts ask for: its scene, its seconds in it, and what is heard."""
     return [(sc, round(sc.frame(d.get("at", 0)) / FPS, 2), str(d["sound"])) for sc in scenes(video, []) if sc.script.is_file() for _, kind, d in lines_of(sc)[0] if kind == "sound"]
@@ -369,13 +382,13 @@ class Plan:
         self.later = {}      # while a place or a thing is not drawn, the depth of it and of its parts, by their names: until then it goes whole, with the nearest to the stage
         self.used, self.as_placed = tuple(used(scene)), False      # whether something stands as the scene's image has it
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
-        lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
-        first_move = min((n for n, kind, _ in lines if kind in ("move", "swap")), default=0)
+        self.lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
+        first_move = min((n for n, kind, _ in self.lines if kind in ("move", "swap")), default=0)
         for kinds in (("continue",), ("add",), ("text", "sound"), ("move", "swap", "remove")):
-            for n, kind, d in lines:
+            for n, kind, d in self.lines:
                 if kind in kinds:
                     self.attempt(n, kind, d)
-        for n, kind, d in lines:
+        for n, kind, d in self.lines:
             if kind == "cmd":
                 self.attempt(n, kind, d, n < first_move)
         self.leave()

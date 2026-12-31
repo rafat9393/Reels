@@ -272,6 +272,8 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
             raise paths.Fail(f"{f'line {e.line} of {script.name}: ' if e.line else ''}{e.command} {json.dumps(e.params, ensure_ascii=False)}\n    {e.message}\n"
                              f"    takes {craft.catalogue('filmcraft').get(e.command)}") from e
     record.passed(video, "FilmCraft", "reel", [(c, p) for n, c, p in sorted(fc.steps, key=lambda s: not s[0])])      # the script's own first
+    given = lambda kind: b"".join(f.name.encode() + f.read_bytes() for f in sorted((edit / kind).glob("*")) if f.is_file())
+    record.made(video, ("06",), "reel", {"reel": {"المستويات والوصلات": record.steps(script), "الموسيقى": given("music"), "المؤثرات": given("sfx")}})
     fails = media.check_reel(out, timings, out.parent / "qa") if out else []
     if out or seen:
         sheets.together("the reel", [*seen, *([out.parent / "qa" / "contact.png"] if out else [])])

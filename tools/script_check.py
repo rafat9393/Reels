@@ -226,10 +226,15 @@ def check(video, with_scenes: bool) -> int:
     text = summary.read_text(encoding="utf-8")
     found.script(script, text)
     if with_scenes:
-        found.scenes(Scenes(paths.newest(video / "script", "scenes"), script.order), script, video)
+        scenes = Scenes(paths.newest(video / "script", "scenes"), script.order)
+        found.scenes(scenes, script, video)
     else:
         found.sources(script, text)
     print("\n".join([*found.report, *found.fails, f"Result: {'FAIL' if found.fails else 'PASS'} ({len(found.fails)} fail)"]))
+    if not found.fails:
+        record.made(video, ("01",), "script", {"script": {lid: f"{line.token} {line.text}" for lid, line in script.lines.items()}})
+        if with_scenes:
+            record.made(video, ("02",), "cards", {s.id: {"card": scenes.card(s.id)} for s in scenes.rows})
     return 1 if found.fails else 0
 
 
