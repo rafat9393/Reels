@@ -16,8 +16,13 @@ kept as open.md in the video's folder. What has nothing to say is not in it: too
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
   any      a stage that is not the one in hand: a change to an earlier one starts with open <video> and its number
-  04, 05   a scene that is not built as it is written now, or that is not exported; no preview of these frames
+  04, 05   a scene that is not built as it is written now, or that is not exported; no preview of these frames; a joint or a part that
+           «العناصر» names, and that does nothing: in the model scene, when no other takes what it is in, then in the whole reel. A joint
+           moves; a part moves, is swapped, comes or goes alone, has a colour or a depth of its own, carries what does one of these, or is
+           what something stands on, goes under or goes past; a place's parts are its distances from the camera, and are not asked
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
+The end block says, from what the tools kept of each output (tools/lib/record.py, made.json), what was changed after it was first shown, or in
+a later version since the one before it, and what was not; and in 04 and 05 the lines of the voice with which least moves.
 next FAILs when a stage that it is to pass over was not approved, or does not pass its checks as it was approved.
 """
 from __future__ import annotations
@@ -32,6 +37,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from lib import paths, record
+from lib.frame import W
 from lib.script import scenes_of
 
 STAGES = ("01", "02", "03", "04", "05", "06")
@@ -56,7 +62,7 @@ READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md"
 MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "images/*", "scenes/S*/scene.jsonl"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md",), "05": ("scenes/rounds.md",), "06": ("edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
 # what the video's one file holds (WORKFLOW.md §2), but for the boards among the images; the rest is built from it
-KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/*.md", "voice/*", "images/*", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
+KEPT = ("00-state.md", "learned.md", "time.log", "made.json", "source/*", "script/*.md", "voice/*", "images/*", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
         "scenes/*.md", "scenes/S*/scene.jsonl", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
          "كل سطر ونهايته)؛ فالمشاهد تُبنى على توقيتك.\n\n")
@@ -370,12 +376,15 @@ def unready(sc) -> str:
 
 def animated(video: Path, version: int | None) -> int:
     """The scenes as they are handed over with the preview of this version, or the model scene alone."""
-    from lib import stage
+    from lib import motion, stage
     scenes = stage.scenes(video, [] if version else [scenes_of(video).model])
     out = video / "renders" / f"preview-v{version}.mp4" if version else scenes[0].dir / "qa" / "preview.mp4"
     fails = [why for sc in scenes if (why := unready(sc))]
     if not fails and not (out.is_file() and out.stat().st_mtime >= max(sc.drawn()[-1].stat().st_mtime for sc in scenes)):
         fails.append(f"no {out} of these frames: scene.py export")
+    if not fails:
+        later = [] if version else [sc for sc in stage.scenes(video, []) if sc.sid != scenes[0].sid and sc.script.is_file()]
+        fails += motion.idle(video, [stage.Plan(sc) for sc in scenes], [stage.Plan(sc) for sc in later])
     print("\n".join(f"FAIL {f}" for f in fails))
     return 1 if fails else 0
 
@@ -408,12 +417,52 @@ def checks(video: Path, stage: str, version: int):
             "04": [(animated, video, None)], "05": [(animated, video, version)], "06": [(assembled, video, version)]}[stage]
 
 
+# what the tools keep of a stage's outputs (tools/lib/record.py, made): its kind there, what it is called, since when it is watched, and what in
+# it is told apart from the rest, with its name
+TEXT, ASIDE = {"text": "النص وحده"}, {"text": "النص أو الكاميرا وحدهما", "camera": "النص أو الكاميرا وحدهما"}
+WATCHED = {"01": (("script", "أسطر الاسكربت", "بعد أن اجتازت الفحص أول مرة", {}),),
+           "02": (("cards", "بطاقات المشاهد", "بعد أن اجتازت الفحص أول مرة", {}), ("images", "الصور", "بعد أن عُرضت أول مرة", {}),
+                  ("scenes", "المشاهد المركّبة", "بعد أن رُكّبت أول مرة", TEXT)),
+           "03": (("drawings", "الرسوم", "بعد أن اجتازت الفحص أول مرة", {}),),
+           "04": (("scenes", "حركة المشاهد", "بعد أول بناء", ASIDE),), "05": (("scenes", "حركة المشاهد", "بعد أول بناء", ASIDE),),
+           "06": (("reel", "أجزاء المونتاج", "بعد أول تجميع", {}),)}
+
+
+def facts(video: Path, stage: str, version: int) -> list[str]:
+    """What the tools themselves saw of a stage's outputs, for Rafat: what was changed after it was first shown, and what was not; and of the
+    voice's lines, those with which least moves."""
+    out, order = [], "، ".join
+    for kind, what, since, aside in WATCHED[stage]:
+        kept = record.changed(video, stage, version, kind)
+        if kind in kept:      # one output, by what is in it
+            kept = {name: {name: new} for name, new in kept[kind].items()}
+        else:
+            table = scenes_of(video)
+            kept = {name: kept[name] for name in (*(f"look-{n}" for n in range(1, 5)), *(s.id for s in table.rows), *table.images) if name in kept}
+        if not kept:
+            continue
+        new = [name for name, ways in kept.items() if any(is_new for way, is_new in ways.items() if way not in aside)]
+        only = [name for name, ways in kept.items() if name not in new and any(ways.values())]
+        since = f"منذ الإصدار {version - 1}" if version > 1 else since
+        out.append(f"{what} ({len(kept)}): " + (f"تغيّر منها {since}: {order(new)}" if new else f"لم يتغير منها شيء {since}")
+                   + (f"؛ وتغيّر {next(iter(aside.values()))} في {order(only)}" if only else "") + ("؛ والباقي كما كان" if new and len(new) + len(only) < len(kept) else ""))
+    if stage in ("04", "05"):
+        from lib import motion, stage as stage_
+        plans = [stage_.Plan(sc) for sc in stage_.scenes(video, [scenes_of(video).model] if stage == "04" else [])]
+        how = lambda does, camera: f"{does.px} بكسل" if does else "الكاميرا وحدها" if camera else "لا شيء"
+        out.append(f"أقل ما يتحرك مع سطر، والإطار {W} بكسل عرضًا: " + order(f"{lid} ({how(*rest)})" for lid, *rest in motion.quietest(plans)))
+    return out
+
+
 def block(video: Path, state: State) -> str:
     """What the message that hands a stage over ends with."""
     at = state.stage
     after = title(STAGES[STAGES.index(at) + 1]) if at != STAGES[-1] else "اكتمل الريل"
+    seen = "".join(f"• {said}\n" for said in facts(video, at, state.version))
+    seen = f"من سجل الأدوات، لا من كلام المنفذ:\n{seen}\n" if seen else ""
     return (f"{VOICE if at == '01' else ''}— انتهت المرحلة {at}: {title(at)}، الإصدار {state.version}.\n"
             f"يُكمَل الفيديو من أي مكان بملف واحد: {video.name}.zip\n\n"
+            f"{seen}"
             f"ردّ بكلمة واحدة:\n• تعديل — واكتب ملاحظاتك بعدها في الرسالة نفسها\n• التالي — يعني اعتماد {gates(state.text)[int(at) - 1]}، ثم: {after}")
 
 

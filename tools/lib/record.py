@@ -5,9 +5,13 @@ learned.md   every command a Craft program refused and what worked in its place:
              before any work in a Craft program (WORKFLOW.md §7), so a command refused once is not tried again. It is there
              from the first run: an empty table says that nothing was refused.
 time.log     one line for every run of a tool on the video's files: when it started, how long it took and how it ended. The
-             gaps between the lines are the executor's own time."""
+             gaps between the lines are the executor's own time.
+made.json    what each output of a stage said when a tool first showed it, or a check first passed it, and what it says now. From it the
+             end block tells Rafat what was changed after it was seen, and what is as it was first made (tools/stage.py, facts)."""
 from __future__ import annotations
 
+import fcntl
+import hashlib
 import json
 import re
 import time
@@ -89,3 +93,49 @@ def passed(video: Path, program: str, where: str, steps: list[tuple[str, object]
             r[4], changed = "نجح العمل بلا هذا الأمر", True
     if changed:
         _write(video, above, rows, under)
+
+
+# ---------- what was changed after it was seen ----------
+
+def steps(file: Path) -> str:
+    """A script of one line a step, without its comments."""
+    return "\n".join(x.strip() for x in file.read_text(encoding="utf-8").splitlines() if x.strip() and not x.lstrip().startswith("#"))
+
+
+def in_hand(video: Path) -> tuple[str, int]:
+    """The stage in hand, and the version of its output, as the state says them."""
+    file = video / "00-state.md"
+    said = dict(re.findall(r"^(stage_current|output_version):\D*(\d+)", file.read_text(encoding="utf-8") if file.is_file() else "", flags=re.M))
+    return said.get("stage_current", ""), int(said.get("output_version", 1))
+
+
+def made(video: Path, stages: tuple[str, ...], kind: str, now: dict[str, dict[str, str | bytes]]) -> None:
+    """Keeps what these outputs say now, each by its name and with what is told apart in it, {"S03": {"motion": …, "text": …}}, and what they
+    said the first time in this version of the stage. In another stage than these it keeps nothing."""
+    stage, version = in_hand(video)
+    if stage not in stages:
+        return
+    with (video / "made.json").open("a+", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)      # scenes may be built side by side
+        fh.seek(0)
+        whole = json.loads(fh.read() or "{}")
+        kept = whole.setdefault(stage, {}).setdefault(str(version), {}).setdefault(kind, {})
+        for name, ways in now.items():
+            said = {way: hashlib.sha256(x.encode() if isinstance(x, str) else x).hexdigest()[:16] for way, x in ways.items()}
+            kept[name] = {"first": kept.get(name, {}).get("first", said), "now": said}
+        fh.seek(0)
+        fh.truncate()
+        fh.write(json.dumps(whole, ensure_ascii=False, indent=1))
+
+
+def changed(video: Path, stage: str, version: int, kind: str) -> dict[str, dict[str, bool]]:
+    """Of the outputs of a kind that were kept, whether each thing told apart in them is not as it was: when it was first shown, or, in a later
+    version, in the one before it, which Rafat saw."""
+    file = video / "made.json"
+    whole = json.loads(file.read_text(encoding="utf-8")).get(stage, {}) if file.is_file() else {}
+    now, before = (whole.get(str(v), {}).get(kind, {}) for v in (version, version - 1))
+    out = {}
+    for name in {**before, **now}:
+        old, new = before[name]["now"] if name in before else now[name]["first"], (now.get(name) or before[name])["now"]
+        out[name] = {way: said not in old.values() for way, said in new.items()}      # a line of the script may only have another number
+    return out

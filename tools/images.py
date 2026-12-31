@@ -83,6 +83,8 @@ def sheet(video: Path, a) -> int:
         if whole:
             sheets.together("the scenes, each whole", sheets.pages([sheets.Tile(sheets.framed(im, 3), sid) for sid, im in whole.items()], video / "images" / f"scenes-v{version}.png", cols=3, per=6), ASKED["scenes"])
         fails += elements(video, table, {sid: small(im) for sid, im in whole.items()}, small)
+    files = [f for f in (guides.find(video, name) for name in (*(f"look-{n}" for n in range(1, 5)), *(s.id for s in table.rows), *table.images)) if f]
+    record.made(video, ("02",), "images", {f.stem: {"image": f.read_bytes()} for f in files if not any(why.startswith(f"{f.stem}:") for why in fails)})
     print("\n".join(f"FAIL {f}" for f in fails) or "every image that was asked for is there, and holds what its rows name")
     return 1 if fails else 0
 
