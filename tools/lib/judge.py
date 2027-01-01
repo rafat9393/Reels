@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import fcntl
 import functools
 import http.client
 import itertools
@@ -95,10 +96,10 @@ def answered(blocks: list[dict], asked: dict[str, dict]) -> dict[str, float]:
     """How sure the service is of yes to each question."""
     body = json.dumps({"model": MODEL, "input": [{"type": "text", "text": SHOWN}, *blocks], "questions": asked}).encode()
     request = urllib.request.Request(SERVICE, body, {"Content-Type": "application/json", "x-goog-api-key": key(), "User-Agent": "scene-tools/1.0"})
-    why = ""
+    why, lately = "", lambda: [n for t, n in SPENT if time.time() - t < 60]
     for wait in WAITS:
         time.sleep(wait)
-        while SPENT and sum(n for t, n in SPENT if time.time() - t < 60) + max(n for _, n in SPENT) > A_MINUTE:
+        while (spent := lately()) and sum(spent) + max(n for _, n in SPENT) > A_MINUTE:
             time.sleep(1)
         try:
             with urllib.request.urlopen(request, timeout=WAIT) as answer:
@@ -109,7 +110,7 @@ def answered(blocks: list[dict], asked: dict[str, dict]) -> dict[str, float]:
             try:
                 error = json.loads(e.read())["error"]
                 code, text = str(error.get("code", "")), str(error.get("message", "")).replace(key(), "***")[:200]
-            except (ValueError, KeyError, TypeError, AttributeError):
+            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
                 code = text = ""
             why = f"HTTP {e.code} {text}".strip()
             if code in BLOCKED:
@@ -137,13 +138,31 @@ def judged(blocks: Callable[[bool], list[dict]], asked: dict[str, dict]) -> dict
     """A scene's answers; what the first look would stop is looked at again, closer."""
     out = {q: [p] for q, p in answered(blocks(False), asked).items()}
     if again := {q: asked[q] for q, sure in out.items() if stopped(q, sure)}:
-        with contextlib.suppress(Unfit):
+        with contextlib.suppress(Unfit, Blocked):
             for q, p in answered(blocks(True), again).items():
                 out[q].append(p)
     return out
 
 
 # ---------- what is kept of it ----------
+
+def book(video: Path, sid: str = "", mine: list[dict] | None = None) -> dict[str, list[dict]]:
+    """judged.json: what each scene was answered, in order, the last as it is now; with a scene, its answers are written first. Several
+    commands may write at once."""
+    file = video / "judged.json"
+    if not sid and not file.is_file():
+        return {}
+    with open(file, "a+", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.seek(0)
+        whole = json.loads(fh.read() or "{}")
+        if sid:
+            whole[sid] = mine
+            fh.seek(0)
+            fh.truncate()
+            fh.write(json.dumps(whole, ensure_ascii=False, indent=1))
+    return whole
+
 
 def held(mine: list[dict], now: dict) -> dict[str, list[float]]:
     """The questions that stop a scene as it is now: not one that has stopped enough versions of it in a row."""
@@ -153,10 +172,9 @@ def held(mine: list[dict], now: dict) -> dict[str, list[float]]:
 
 def stops(video: Path, looks: list[Look]) -> list[str]:
     """What stops these scenes, each with its question and the answer to it. Nothing where the service will not look at one."""
-    file, out = video / "judged.json", []
-    whole = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+    whole, out = book(video), []
     for look in looks:
-        mine, asked = whole.setdefault(look.sid, []), questions(look.acts)
+        mine, asked = whole.get(look.sid, []), questions(look.acts)
         of = record.short(look.of + json.dumps(asked, ensure_ascii=False))
         if not (now := next((x for x in mine if x["of"] == of), None)):
             if not key():
@@ -173,17 +191,15 @@ def stops(video: Path, looks: list[Look]) -> list[str]:
                 record.log_time(video, f"Gemini Decision {look.sid}{failed}", began, not failed)
             now = {"of": of, "version": record.short(look.version), "answers": answers, "stops": {q: asked[q]["instructions"] for q, sure in answers.items() if stopped(q, sure)}}
             mine.append(now)
-            file.write_text(json.dumps(whole, ensure_ascii=False, indent=1), encoding="utf-8")
-        mine.append(mine.pop(mine.index(now)))      # the last is the scene as it is
+        mine.append(mine.pop(mine.index(now)))
+        book(video, look.sid, mine)
         out += [f"{look.sid}: «{now['stops'][q]}» Gemini Decision says {'yes' if q in FAULTS else 'no'} ({' and '.join(f'{p:.2f}' for p in sure)} of yes)" for q, sure in held(mine, now).items()]
-    file.write_text(json.dumps(whole, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 
 def unsettled(video: Path, sids: list[str]) -> dict[str, list[str] | None]:
     """The scenes that went on without its yes: the questions that stopped one until they held it no more, or None where it would not look."""
-    file, out = video / "judged.json", {}
-    whole = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+    whole, out = book(video), {}
     for sid in sids:
         if mine := whole.get(sid):
             now = mine[-1]
