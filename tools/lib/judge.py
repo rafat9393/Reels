@@ -27,7 +27,7 @@ from lib.script import Act
 
 KEY = "GEMINI_API_KEY"
 SERVICE, MODEL = "https://generativelanguage.googleapis.com/v1beta/decisions", "gemini-decision-2"
-SURE = 0.6             # of yes: in 13 scenes what was there had 0.83 or more, and what was not 0.39 or less (project/STATUS.md)
+SURE = 0.6             # of yes: with the two looks, right in 56 of 63 answers known of 13 scenes; no limit parts them all (project/STATUS.md)
 A_MINUTE = 40_000      # tokens: a free key has 50,000
 WAITS = (0, 5, 20, 65)      # s before each try: a minute's tokens are free again after the last
 WAIT = 120             # s for an answer
