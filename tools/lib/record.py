@@ -109,6 +109,10 @@ def in_hand(video: Path) -> tuple[str, int]:
     return said.get("stage_current", ""), int(said.get("output_version", 1))
 
 
+def short(said: str | bytes) -> str:
+    return hashlib.sha256(said.encode() if isinstance(said, str) else said).hexdigest()[:16]
+
+
 def made(video: Path, stages: tuple[str, ...], kind: str, now: dict[str, dict[str, str | bytes]]) -> None:
     """Keeps what these outputs say now, each by its name and with what is told apart in it, {"S03": {"motion": …, "text": …}}, and what they
     said the first time in this version of the stage. In another stage than these it keeps nothing."""
@@ -121,19 +125,23 @@ def made(video: Path, stages: tuple[str, ...], kind: str, now: dict[str, dict[st
         whole = json.loads(fh.read() or "{}")
         kept = whole.setdefault(stage, {}).setdefault(str(version), {}).setdefault(kind, {})
         for name, ways in now.items():
-            said = {way: hashlib.sha256(x.encode() if isinstance(x, str) else x).hexdigest()[:16] for way, x in ways.items()}
+            said = {way: short(x) for way, x in ways.items()}
             kept[name] = {"first": kept.get(name, {}).get("first", said), "now": said}
         fh.seek(0)
         fh.truncate()
         fh.write(json.dumps(whole, ensure_ascii=False, indent=1))
 
 
+def kept(video: Path, stage: str, version: int, kind: str) -> dict[str, dict]:
+    """The outputs of a kind in a version of a stage, each with what it said first and what it said last, short."""
+    file = video / "made.json"
+    return json.loads(file.read_text(encoding="utf-8")).get(stage, {}).get(str(version), {}).get(kind, {}) if file.is_file() else {}
+
+
 def changed(video: Path, stage: str, version: int, kind: str) -> dict[str, dict[str, bool]]:
     """Of the outputs of a kind that were kept, whether each thing told apart in them is not as it was: when it was first shown, or, in a later
     version, in the one before it, which Rafat saw."""
-    file = video / "made.json"
-    whole = json.loads(file.read_text(encoding="utf-8")).get(stage, {}) if file.is_file() else {}
-    now, before = (whole.get(str(v), {}).get(kind, {}) for v in (version, version - 1))
+    now, before = (kept(video, stage, v, kind) for v in (version, version - 1))
     out = {}
     for name in {**before, **now}:
         old, new = before[name]["now"] if name in before else now[name]["first"], (now.get(name) or before[name])["now"]

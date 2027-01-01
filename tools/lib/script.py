@@ -2,6 +2,7 @@
 stages/02-scenes/scenes-template.md)."""
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field as made
 from pathlib import Path
@@ -17,6 +18,11 @@ TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line o
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 MODEL = "المشهد النموذج"
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
+COLOUR = ("brightness", "contrast", "saturation", "hue")
+# how far a thing goes, turns or bends, and grows: a row of «الحركة» says it in these, or how its colour changes, or what it becomes
+FAR = re.compile(rf"(?P<px>\d+(?:\.\d+)?)\s*(?:px|بكسل)|(?P<turn>\d+(?:\.\d+)?)\s*(?:°|درجة)|[×x]\s*(?P<size>\d+(?:\.\d+)?)(?![\d.]|\s*px)"
+                 rf"|(?P<colour>{'|'.join(COLOUR)})\s*(?P<by>[+-]?\d+)|(?P<to>{DRAWING.pattern}\.{NAME}(?:\.{NAME})*)")
+LEAST = {"px": 40, "°": 8, "×": 1.1, **dict.fromkeys(COLOUR, 20)}      # less than this is not seen on a phone
 
 
 def western(s: str) -> str:
@@ -113,6 +119,25 @@ class Script:
 # ---------- the scenes ----------
 
 @dataclass
+class Act:
+    """A row of «الحركة»: with a line of the voice, what one thing does, and how far."""
+    line: str
+    name: str      # as «العناصر» names it: N02.man, N02.man.arm
+    said: str      # what is seen
+    how: str       # as it is written
+
+    @property
+    def far(self) -> list[tuple[str, float | str]]:
+        """How far, each way that it is said: ("px", 300), ("°", 40), ("×", 1.5), ("hue", -60), or ("to", "N02.cup-broken"), what it becomes;
+        nothing where something else is written."""
+        if re.search(r"[^\W_]", re.sub(r"\bو", "", FAR.sub(" ", western(self.how)))):
+            return []
+        far = [("px", float(m["px"])) if m["px"] else ("°", float(m["turn"])) if m["turn"] else ("×", float(m["size"])) if m["size"] else
+                (m["colour"], float(m["by"])) if m["colour"] else ("to", m["to"]) for m in FAR.finditer(western(self.how))]
+        return [] if ("×", 0.0) in far else far
+
+
+@dataclass
 class Picture:
     """An image of what the scenes are composed of, from its rows under «العناصر»: a place, or things apart on one ground in the order they
     are asked for."""
@@ -168,7 +193,8 @@ def expand(spec: str, order: list[str]) -> list[str] | None:
 
 
 class Scenes:
-    """scenes-v<k>.md: what the reel's scenes share, the scene table with a card for each scene, and the images of what they are composed of."""
+    """scenes-v<k>.md: what the reel's scenes share, the scene table with a card for each scene, the images of what they are composed of, and
+    what moves with each line of the voice."""
 
     def __init__(self, path: Path, order: list[str]):
         self.path, self.text = path, path.read_text(encoding="utf-8")
@@ -178,12 +204,16 @@ class Scenes:
         cards = {sid: re.split(r"^#{1,2}\s", body, maxsplit=1, flags=re.M)[0] for sid, body in zip(parts[1::2], parts[2::2])}
         self.rows: list[SceneRow] = []
         self.images: dict[str, Picture] = {}
+        self.acts: list[Act] = []
         for c in table(self.text):
             if SCENE.fullmatch(c[0]):
                 said = next((x for x in c[1:] if LINE.match(x)), "")
                 self.rows.append(SceneRow(c[0], expand(said, order), said, cards.get(c[0])))
             elif DRAWING.fullmatch(c[0]):
                 self.picture(*(([*c[:3], "", *c[3:]] if len(c) < 6 else c) + [""] * 5)[:6])      # a row with a cell short has none for its joints
+            elif LINE.fullmatch(c[0]):
+                _, name, said, how = (c + [""] * 3)[:4]
+                self.acts += [Act(c[0], x, said, how.replace("`", "")) for x in latin(name) or [""]]      # what does the same is in one row
         self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
 
     def picture(self, name: str, thing: str, said: str, bends: str, parts: str, scene: str) -> None:
@@ -193,6 +223,25 @@ class Scenes:
         p.twice += [thing or name] if thing in p.things else []
         p.joints[thing], p.things[thing] = ([f"{thing}.{x}" if thing else x for x in latin(cell)] for cell in (bends, parts))
         p.said[thing], p.moves[thing], p.scenes[thing] = said, (bends, parts), next(iter(SCENE.findall(scene)), "")
+
+    def moves(self, sid: str) -> list[Act]:
+        """What moves in a scene, in the order of its lines."""
+        lines = next((s.lines or [] for s in self.rows if s.id == sid), [])
+        return sorted((a for a in self.acts if a.line in lines), key=lambda a: lines.index(a.line))
+
+    def lowered(self, before: Scenes) -> list[str]:
+        """What moves here less than it did in an earlier version, or not at all with that line."""
+        size = lambda act: {kind: abs(math.log(v)) if kind == "×" else abs(v) for kind, v in act.far if kind != "to"}
+        now = {(a.line, a.name): a for a in self.acts}
+        gone = lambda was, act: not act or any(size(act).get(kind, 0) < v for kind, v in size(was).items())
+        return [f"{a.line} {a.name} ({a.how}، وصار {act.how if act else 'بلا صف'})" for a in before.acts if gone(a, act := now.get((a.line, a.name)))]
+
+    def change(self, sid: str) -> list[str]:
+        """What is seen to happen in a scene: with each line, as «الحركة» says it, or, until that is written, its card's «التحول»."""
+        said: dict[str, list[str]] = {}
+        for a in self.moves(sid):
+            said.setdefault(a.line, []).append(a.said)
+        return [f"{lid}: {'؛ '.join(dict.fromkeys(x))}" for lid, x in said.items()] or [field(self.card(sid), "التحول") or ""]
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""
