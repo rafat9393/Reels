@@ -49,17 +49,17 @@ def frames_in(folder: Path) -> list[Path]:
     return sorted(folder.glob("*.png"), key=lambda p: (number(p), p.name))
 
 
-def preview(frames: list[Path], out: Path, sound: Path, start: float) -> float:
-    """Full-size frames as an H.264 file at half size with the voice under it, for reviewing motion and cuts at a gate; answers
-    its length. It is never the reel, which is assembled and exported in FilmCraft alone (stage 06)."""
+def preview(frames: list[Path], out: Path, sound: Path | None = None, start: float = 0) -> float:
+    """Full-size frames as an H.264 file at half size, with the voice under it or none, for reviewing motion and cuts; answers its length. It is
+    never the reel, which is assembled and exported in FilmCraft alone (stage 06)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     length = len(frames) / FPS      # every frame shows; the voice is cut to the pictures, never the pictures to the voice
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         for i, f in enumerate(frames, 1):
             os.symlink(f.resolve(), Path(tmp) / f"{i:07d}.png")
-        said = _tool(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(Path(tmp) / "%07d.png"), "-ss", f"{start:.3f}", "-i", str(sound),
-                      "-vf", f"scale={W // 2}:{H // 2}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23", "-map", "0:v", "-map", "1:a",
-                      "-c:a", "aac", "-t", f"{length:.3f}", str(out)])
+        voice, heard = (["-ss", f"{start:.3f}", "-i", str(sound)], ["-map", "1:a", "-c:a", "aac"]) if sound else ([], [])
+        said = _tool(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(Path(tmp) / "%07d.png"), *voice, "-map", "0:v",
+                      "-vf", f"scale={W // 2}:{H // 2}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23", *heard, "-t", f"{length:.3f}", str(out)])
     if said.returncode:
         raise Fail(f"ffmpeg made no preview: {said.stderr.strip()[-400:]}")
     return length

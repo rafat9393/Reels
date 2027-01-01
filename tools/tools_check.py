@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Every tool the reel is made with, checked by a real call after an install, and by stage.py when it opens a stage.
 
-  python3 tools/tools_check.py                 # all of them
+  python3 tools/tools_check.py                 # all that is installed
   python3 tools/tools_check.py --stage 04      # what stage 04 needs
 
 The Craft programs answer with their pinned version and start their MCP server; Pillow joins Arabic letters; an SVG is drawn; the fonts
-are the pinned files; ffmpeg and ffprobe run.
-FAIL (exit 1): one of them is missing or is not the pinned one, so the stage stops: bash tools/install_tools.sh.
+are the pinned files; ffmpeg and ffprobe run. Stages 02 to 05 need GEMINI_API_KEY in the environment too.
+FAIL (exit 1): one of them is missing or is not the pinned one, so the stage stops: bash tools/install_tools.sh. Only Rafat has the key.
 """
 from __future__ import annotations
 
@@ -16,10 +16,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from lib import paths
+from lib import judge, paths
 
-STAGES = {"01": ["python", "pillow", "fonts"], "02": ["python", "pillow", "svg", "fonts", "ffmpeg"], "03": ["python", "pillow", "svg", "fonts", "vectorcraft", "anicraft"],
-          "04": ["python", "pillow", "anicraft", "ffmpeg"], "05": ["python", "pillow", "anicraft", "ffmpeg"], "06": ["python", "pillow", "filmcraft", "ffmpeg"]}
+STAGES = {"01": ["python", "pillow", "fonts"], "02": ["python", "pillow", "svg", "fonts", "ffmpeg", "judge"],
+          "03": ["python", "pillow", "svg", "fonts", "vectorcraft", "anicraft", "judge"], "04": ["python", "pillow", "anicraft", "ffmpeg", "judge"],
+          "05": ["python", "pillow", "anicraft", "ffmpeg", "judge"], "06": ["python", "pillow", "filmcraft", "ffmpeg"]}
 
 
 def first_line(*argv: str) -> str:
@@ -85,19 +86,25 @@ def ffmpeg() -> str:
     return "; ".join(first_line(x, "-version").split(" Copyright")[0] for x in ("ffmpeg", "ffprobe"))
 
 
+def key() -> str:
+    if not judge.key():
+        raise paths.Fail(judge.NO_KEY)
+    return f"{judge.KEY} is there"
+
+
 CHECKS = {"python": python, "pillow": pillow, "svg": svg, "fonts": fonts, "ffmpeg": ffmpeg,
           **{name: lambda name=name: craft(name) for name in ("vectorcraft", "anicraft", "filmcraft")}}
 
 
 def check(stage: str | None = None) -> int:
-    fails = 0
+    fails = []
     for name in STAGES.get(stage, CHECKS):
         try:
-            print(f"ok {name}: {CHECKS[name]()}")
+            print(f"ok {name}: {key() if name == 'judge' else CHECKS[name]()}")
         except (paths.Fail, ImportError) as e:
             print(f"FAIL {name}: {e}")
-            fails += 1
-    print(f"Result: {'FAIL' if fails else 'PASS'} ({fails} fail)" + (": bash tools/install_tools.sh" if fails else ""))
+            fails.append(name)
+    print(f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)" + (": bash tools/install_tools.sh" if fails not in ([], ["judge"]) else ""))
     return 1 if fails else 0
 
 

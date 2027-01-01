@@ -52,10 +52,12 @@ sound   what is heard then, for stage 06.
 
 It draws scenes/S03/board.png: large, the scene's image (images/S03.png) beside the frame of the scene that is most like it, first as it was
 placed where the camera has moved; then its other frames, how it starts, what has changed once each change has settled, and how it ends; over
-what its card says, and how far the camera takes what stands at each depth over the screen, the nearest first. And of several scenes, two to a
+what is said in it, what moves with it, and how far the camera takes what stands at each depth over the screen, the nearest first. And of several scenes, two to a
 page, scenes/board.png, board-p2.png …
 It FAILs a line of a script that cannot be, a camera that sees past all that is drawn of a place, a scene without all its lines of text, one of
-them outside the safe area, or under 4.5:1 on what is behind it at any moment while it is up, with the nearest place where it stands.
+them outside the safe area, or under 4.5:1 on what is behind it at any moment while it is up, with the nearest place where it stands. In a
+scene that passes, Gemini Decision looks at its first frame, its middle one and its last: it FAILs one in which someone or something stands on
+nothing, a broken piece is left in the air, a limb has no body or a large part of something is missing.
 """
 from __future__ import annotations
 
@@ -69,15 +71,15 @@ from lib import paths, record
 
 PAGE = 2      # scenes on a page, so that each is still seen
 ASKED = ("المشهد بجانب صورته: هل كل شيء فيه في موضعه منها وبحجمه، على ما يقف عليه وداخل ما هو داخله؟\n"
-         "ثم لحظاته: هل يحدث فيها «التحول» الذي تحتها؟ وهل يسبق القريب البعيد بما يُرى على هاتف، ويبقى كل شيء على ما يقف عليه؟ وهل يزاحم سطر البؤرة، أو يمر تحته خط قوي؟")
+         "ثم لحظاته: هل يبدأ فيها ما كُتب تحتها؟ وهل يسبق القريب البعيد بما يُرى على هاتف، ويبقى كل شيء على ما يقف عليه؟ وهل يزاحم سطر البؤرة، أو يمر تحته خط قوي؟")
 
 
 def strip(plan):
-    """The scene's image beside the frame most like it, and its other frames small, over what is said in it and the change its card says."""
+    """The scene's image beside the frame most like it, and its other frames small, over what is said in it and what moves with it."""
     from PIL import ImageChops, ImageStat
     from lib import guides, sheets, view
     from lib.frame import FPS
-    from lib.script import field, scenes_of, shown
+    from lib.script import scenes_of, shown
     from lib.stage import REST, newest_script
     sc, small = plan.scene, lambda im, k: sheets.framed(im, k, safe=False)
     image, frames = guides.find(sc.video, sc.sid), {f: view.frame(plan, f) for f in plan.changes()}
@@ -91,24 +93,35 @@ def strip(plan):
     rows = [sheets.grid(large, cols=3, gap=10)]
     if frames:
         rows.append(sheets.grid([sheets.Tile(small(im, 6), f"{f / FPS:.2f} s") for f, im in frames.items()], cols=-(-len(frames) // 2) if len(frames) > 1 else 1, gap=10))
-    said = [" ".join(shown(newest_script(sc.video).lines[x].text) for x in sc.lines), f"التحول: {field(scenes_of(sc.video).card(sc.sid), 'التحول') or ''}"]
+    said = [" ".join(shown(newest_script(sc.video).lines[x].text) for x in sc.lines), *scenes_of(sc.video).change(sc.sid)]
     if plan.camera_moves:
         said.append("الكاميرا تنقل على الشاشة: " + "؛ ".join(f"{'، '.join(names)} {plan.swept(px):.0f} px" for px, names in plan.distances().items()))
     return sheets.under(guides.row(rows, 0), said)
 
 
-def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool]:
-    """A scene drawn from its script: what fails in it, its picture, and whether that is as it was."""
+def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool, tuple | None]:
+    """A scene drawn from its script: what fails in it, its picture, whether that is as it was, and, where nothing fails, what of it is judged."""
     from lib import sheets, stage, view
     sc = stage.Scene(video, sid)
     if not sc.script.is_file():
-        return [f"{sid}: no {sc.script}"], None, False
+        return [f"{sid}: no {sc.script}"], None, False, None
     if (plan := stage.Plan(sc)).errors:
-        return [f"{sid} line {n}: {why}" for n, why in plan.errors], None, False
+        return [f"{sid} line {n}: {why}" for n, why in plan.errors], None, False, None
     fails = [f"{sid}: no text line for {', '.join(silent)}"] if (silent := [lid for lid in sc.lines if lid not in {t["id"] for t in plan.texts}]) else []
     fails += [f"{sid} {why}" for why in view.unread(plan, lambda f: view.frame(plan, f, text=False))]
     out = sheets.saved(strip(plan), sc.dir / "board.png")
-    return fails, out, out in sheets.AS_BEFORE
+    return fails, out, out in sheets.AS_BEFORE, None if fails else shown_to_judge(plan)
+
+
+def shown_to_judge(plan) -> tuple:
+    """A scene's first frame, its middle one and its last, without text, and what it is."""
+    import io
+    from lib import motion, view
+    changes, out = plan.changes(), []
+    for f in sorted({changes[0], changes[len(changes) // 2], changes[-1]}):
+        view.frame(plan, f, text=False).save(held := io.BytesIO(), "JPEG", quality=90)
+        out.append(held.getvalue())
+    return motion.laid(plan), out
 
 
 def pages(video: Path) -> dict[Path, list[str]]:
@@ -120,16 +133,18 @@ def pages(video: Path) -> dict[Path, list[str]]:
 
 def make(video: Path, names: list[str]) -> int:
     from PIL import Image
-    from lib import guides, sheets, stage, things
+    from lib import guides, judge, sheets, stage, things
     asked = stage.scenes(video, names)
     things.side_by_side(video, [x.partition(".")[0] for sc in asked if sc.script.is_file() for x in stage.used(sc)], things.held)
     with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
         done = list(pool.map(composed, [video] * len(asked), [sc.sid for sc in asked]))
     fails = [f for said, *_ in done for f in said]
+    if record.in_hand(video)[0] in ("02", "03"):
+        fails += judge.still(video, {sc.sid: judged for sc, (*_, judged) in zip(asked, done) if judged})
     print("\n".join(f"FAIL {f}" for f in fails) or "every scene stands as its script says, and every line stands out in it")
-    files = {sc.sid: file for sc, (_, file, _) in zip(asked, done) if file}
+    files = {sc.sid: file for sc, (_, file, *_) in zip(asked, done) if file}
     record.made(video, ("02",), "scenes", {sc.sid: stage.told_apart(sc) for sc in asked if sc.sid in files})
-    sheets.AS_BEFORE.update(file for _, file, same in done if same)
+    sheets.AS_BEFORE.update(file for _, file, same, _ in done if same)
     seen = list(files.values())
     if len(files) > 1:
         seen = []

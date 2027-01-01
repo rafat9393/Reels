@@ -16,13 +16,13 @@ kept as open.md in the video's folder. What has nothing to say is not in it: too
 
 close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks fail, and on:
   any      a stage that is not the one in hand: a change to an earlier one starts with open <video> and its number
-  04, 05   a scene that is not built as it is written now, or that is not exported; no preview of these frames; a joint or a part that
-           «العناصر» names, and that does nothing: in the model scene, when no other takes what it is in, then in the whole reel. A joint
-           moves; a part moves, is swapped, comes or goes alone, has a colour or a depth of its own, carries what does one of these, or is
-           what something stands on, goes under or goes past; a place's parts are its distances from the camera, and are not asked
+  02, 03   a composed scene in which Gemini Decision sees a large fault (tools/lib/judge.py)
+  04, 05   a scene that is not built as it is written now, or that is not exported; no preview of these frames; a row of «الحركة» that is not
+           as it was approved with stage 02, or that the scene does less than (scene.py --help); a scene that Gemini Decision stops
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
 The end block says, from what the tools kept of each output (tools/lib/record.py, made.json), what was changed after it was first shown, or in
-a later version since the one before it, and what was not; and in 04 and 05 the lines of the voice with which least moves.
+a later version since the one before it, and what was not; what «الحركة» asks less of than it was approved with; and which scenes went on without
+Gemini Decision's yes.
 next FAILs when a stage that it is to pass over was not approved, or does not pass its checks as it was approved.
 """
 from __future__ import annotations
@@ -37,8 +37,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from lib import paths, record
-from lib.frame import W
-from lib.script import scenes_of
+from lib.script import Scenes, scenes_of
 
 STAGES = ("01", "02", "03", "04", "05", "06")
 CRAFT = {"03": "VectorCraft", "04": "AniCraft", "05": "AniCraft", "06": "FilmCraft"}
@@ -62,7 +61,7 @@ READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md"
 MADE = {"01": ("script/script-v*.md",), "02": ("script/scenes-v*.md", "images/*", "scenes/S*/scene.jsonl"), "03": ("vectors/rounds.md",),
         "04": ("scenes/rounds.md",), "05": ("scenes/rounds.md",), "06": ("edit/reel.jsonl", "edit/music/*", "edit/sfx/*")}
 # what the video's one file holds (WORKFLOW.md §2), but for the boards among the images; the rest is built from it
-KEPT = ("00-state.md", "learned.md", "time.log", "made.json", "source/*", "script/*.md", "voice/*", "images/*", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
+KEPT = ("00-state.md", "learned.md", "time.log", "made.json", "judged.json", "source/*", "script/*.md", "voice/*", "images/*", "vectors/rounds.md", "vectors/N*/edit/N*[0-9].jsonl",
         "scenes/*.md", "scenes/S*/scene.jsonl", "edit/reel.jsonl", "edit/music/*", "edit/sfx/*", "publish/*")
 VOICE = ("بعد اعتماد الاسكربت سجّله بصوتك، وأرسل مع «التالي» ملفك الصوتي بعد هندسته، وملف توقيتات الأسطر المأخوذ منه (SRT أو VTT، أو جدول فيه بداية "
          "كل سطر ونهايته)؛ فالمشاهد تُبنى على توقيتك.\n\n")
@@ -232,14 +231,14 @@ def to_draw(video: Path) -> str:
     import images
     import vectors
     from lib import guides, stage
-    from lib.script import field
     table, due = scenes_of(video), vectors.due(video)
     short = lambda thing, names: ", ".join(x[len(thing) + 1 if thing else 0:] for x in names)
     rows = [f"{f'{name}.{thing}' if thing else name}: {p.said[thing]}" + "".join(f" [{what}: {short(thing, x)}]" for what, x in (("مفاصله", p.joints[thing]), ("أجزاؤه", parts)) if x)
             for name, p in table.images.items() for thing, parts in p.things.items()]
     new = [name for name in table.images if name not in due]
-    out = [shared(table), "", "the images, and in brackets the joints and the parts of each:", *rows, "", "«التحول» of each scene, and what it takes of them:",
-           *(f"{', '.join([sc.sid, *stage.used(sc)])}: {field(table.card(sc.sid), 'التحول')}" for sc in stage.scenes(video, []) if sc.script.is_file())]
+    out = [shared(table), "", "the images, and in brackets the joints and the parts of each:", *rows, "", "what each scene takes of them, and what it asks of these with each line:"]
+    for sc in (sc for sc in stage.scenes(video, []) if sc.script.is_file()):
+        out += [f"{sc.sid}: {', '.join(stage.used(sc))}", *(f"  {a.line} {a.name}, {a.how}: {a.said}" for a in table.moves(sc.sid))]
     if done := [name for name, still in due.items() if not still]:
         out += ["", f"drawn: {', '.join(done)}"]
     if again := [name for name, still in due.items() if still]:
@@ -263,11 +262,10 @@ def to_animate(video: Path) -> str:
     """How far each scene that was built is, and what the others are built from."""
     import scene
     from lib import stage
-    from lib.script import field
     table, out, new = scenes_of(video), [], []
     for sc in stage.scenes(video, []):
         if sc.document.is_file():
-            out.append(f"{sc.sid} {sc.length:.2f} s: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}\n    {field(table.card(sc.sid), 'التحول')}")
+            out.append(f"{sc.sid} {sc.length:.2f} s: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}\n    " + "\n    ".join(table.change(sc.sid)))
         else:
             new.append(sc.sid)
     return "\n\n".join([shared(table), "\n".join(out), *([heard(scene.brief, video, new)[1]] if new else [])])
@@ -376,15 +374,20 @@ def unready(sc) -> str:
 
 def animated(video: Path, version: int | None) -> int:
     """The scenes as they are handed over with the preview of this version, or the model scene alone."""
-    from lib import motion, stage
-    scenes = stage.scenes(video, [] if version else [scenes_of(video).model])
+    from lib import judge, motion, stage
+    from script_check import planned
+    table = scenes_of(video)
+    scenes, approved = stage.scenes(video, [] if version else [table.model]), record.kept(video, "02", State(video).approved("02"), "cards")
     out = video / "renders" / f"preview-v{version}.mp4" if version else scenes[0].dir / "qa" / "preview.mp4"
     fails = [why for sc in scenes if (why := unready(sc))]
     if not fails and not (out.is_file() and out.stat().st_mtime >= max(sc.drawn()[-1].stat().st_mtime for sc in scenes)):
         fails.append(f"no {out} of these frames: scene.py export")
+    said = {sc.sid: approved.get(sc.sid, {"now": {}})["now"].get("motion") for sc in scenes}
+    if other := [sid for sid, motion_ in said.items() if motion_ and motion_ != record.short(planned(table, sid))]:
+        fails.append(f"{', '.join(other)}: «الحركة» is not as Rafat approved it: a change to it is a new version of stage 02 (WORKFLOW.md §5)")
+    fails += [f"{sc.sid}: {why}" for sc in scenes if not sc.unbuilt() for why in motion.short(stage.Plan(sc), table.moves(sc.sid))]
     if not fails:
-        later = [] if version else [sc for sc in stage.scenes(video, []) if sc.sid != scenes[0].sid and sc.script.is_file()]
-        fails += motion.idle(video, [stage.Plan(sc) for sc in scenes], [stage.Plan(sc) for sc in later])
+        fails += judge.moving(video, scenes, table.moves)
     print("\n".join(f"FAIL {f}" for f in fails))
     return 1 if fails else 0
 
@@ -429,8 +432,9 @@ WATCHED = {"01": (("script", "أسطر الاسكربت", "بعد أن اجتا�
 
 
 def facts(video: Path, stage: str, version: int) -> list[str]:
-    """What the tools themselves saw of a stage's outputs, for Rafat: what was changed after it was first shown, and what was not; and of the
-    voice's lines, those with which least moves."""
+    """What the tools themselves saw of a stage's outputs, for Rafat: what was changed after it was first shown, and what was not; the motion that
+    is planned for less than he approved; and the scenes that went on without Gemini Decision's yes."""
+    from lib.stage import newest_script
     out, order = [], "، ".join
     for kind, what, since, aside in WATCHED[stage]:
         kept = record.changed(video, stage, version, kind)
@@ -446,11 +450,14 @@ def facts(video: Path, stage: str, version: int) -> list[str]:
         since = f"منذ الإصدار {version - 1}" if version > 1 else since
         out.append(f"{what} ({len(kept)}): " + (f"تغيّر منها {since}: {order(new)}" if new else f"لم يتغير منها شيء {since}")
                    + (f"؛ وتغيّر {next(iter(aside.values()))} في {order(only)}" if only else "") + ("؛ والباقي كما كان" if new and len(new) + len(only) < len(kept) else ""))
-    if stage in ("04", "05"):
-        from lib import motion, stage as stage_
-        plans = [stage_.Plan(sc) for sc in stage_.scenes(video, [scenes_of(video).model] if stage == "04" else [])]
-        how = lambda does, camera: f"{does.px} بكسل" if does else "الكاميرا وحدها" if camera else "لا شيء"
-        out.append(f"أقل ما يتحرك مع سطر، والإطار {W} بكسل عرضًا: " + order(f"{lid} ({how(*rest)})" for lid, *rest in motion.quietest(plans)))
+    if stage == "02" and (approved := video / "script" / f"scenes-v{State(video).approved('02')}.md").is_file() and (
+            less := scenes_of(video).lowered(Scenes(approved, newest_script(video).order))):
+        out.append(f"أقل مما اعتمدته من الحركة: {order(less)}")
+    if "02" <= stage <= "05":
+        from lib import judge
+        table = scenes_of(video)
+        for sid, questions in judge.unsettled(video, [table.model] if stage == "04" else [s.id for s in table.rows]).items():
+            out.append(f"{sid}: " + (f"لم يوافق عليه Gemini Decision في {judge.VERSIONS} صور متتالية مختلفة منه: {' '.join(questions)}" if questions else "لم يقبل Gemini Decision أن ينظر فيه"))
     return out
 
 

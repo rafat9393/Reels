@@ -28,6 +28,9 @@ and once «العناصر» is written:
   elements    a row that does not say what its place or thing is, its joints and its parts, or which scene's image it is made from; a name
               that is not small Latin letters and digits, with - or _ between them, or stands twice in its image, or lies in what its row
               does not name; an image that is a place and holds things too
+  motion      a line of the voice with which nothing goes, turns, bends, grows or changes colour; a row of «الحركة» that names no thing, joint or
+              part of «العناصر», that does not say what is seen, or that says how far in no way that is measured, or less than a phone shows:
+              40 px, 8°, ×1.1 or ×0.9, 20 of a colour; a joint or a part of a thing with no row that says what it does
 """
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ from lib import paths, record      # paths goes on in the tools' own Python, so 
 from lib import cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
-from lib.script import LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
+from lib.script import COLOUR, LEAST, LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210, 225)    # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed, and in 100 with the margin of R10
@@ -191,6 +194,7 @@ class Check:
             for thing, sid in p.scenes.items():
                 if sid not in {s.id for s in scenes.rows}:
                     self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say which scene's image it is made from")
+        self.motion(scenes)
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
         self.report.append(f"the scenes' elements on {len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
         if len(self.fails) == before and (apart := [name for name, p in scenes.images.items() if not p.place]):
@@ -199,6 +203,38 @@ class Check:
             for name in apart:
                 on.setdefault(things.ground(video, name), []).append(name)
             self.report.append("the background that each image of things is asked for on: " + "; ".join(f"{colour}: {', '.join(names)}" for colour, names in on.items()))
+
+    def motion(self, scenes: Scenes) -> None:
+        """What moves with each line of the voice, and how far."""
+        things, inner, asked = set(), set(), set()
+        for of, p in scenes.images.items():
+            things |= set() if p.place else {f"{of}.{x}" for x in p.things}
+            inner |= {f"{of}.{x}" for x in p.inner}
+            asked |= {f"{of}.{x}" for x in (sum(p.joints.values(), []) if p.place else p.inner)}      # a place's parts are its distances
+        lines, real = [lid for s in scenes.rows for lid in s.lines], set()
+        seen = lambda kind, v: max(v, 1 / v) >= LEAST["×"] if kind == "×" else abs(v) >= LEAST[kind]
+        for a in scenes.acts:
+            at, far = f"{a.line} {a.name or 'a row with no name'}", a.far
+            if a.line not in lines:
+                self.fail("motion", f"{at}: {a.line} is not a line of the script")
+            if a.name not in things | inner:
+                self.fail("motion", f"{at}: no thing, joint or part of «العناصر» has this name; what goes about in a place is a thing, with a row of its own there")
+            if len(words(a.said)) < 2:
+                self.fail("motion", f"{at}: its row does not say what is seen")
+            if not far:
+                self.fail("motion", f"{at}: «{a.how}» does not say how far: 300 px, 40°, ×1.5, {COLOUR[0]} -40 (or {', '.join(COLOUR[1:])}), or the name of what it becomes")
+            for kind, v in far:
+                if kind == "to" and v not in things:
+                    self.fail("motion", f"{at}: it becomes {v}, which is no thing of «العناصر»")
+                elif kind != "to" and not seen(kind, v):
+                    self.fail("motion", f"{at}: a phone does not show «{a.how}»")
+            if any(kind != "to" for kind, _ in far):
+                real.add(a.line)
+        if still := [lid for lid in lines if lid not in real]:
+            self.fail("motion", f"{', '.join(still)}: nothing goes, turns, bends, grows or changes colour with it; what enters, leaves or is swapped, and the camera, are not enough")
+        named = {a.name for a in scenes.acts} | {v for a in scenes.acts for kind, v in a.far if kind == "to"}
+        if idle := [x for x in sorted(asked) if not any(f"{n}.".startswith(f"{x}.") for n in named)]:
+            self.fail("motion", f"{', '.join(idle)}: a joint or a part that no row says what it does")
 
 
 def time_scenes(video, scenes: Scenes) -> None:
@@ -218,6 +254,11 @@ def time_scenes(video, scenes: Scenes) -> None:
     stage.timings.cache_clear()
 
 
+def planned(scenes: Scenes, sid: str) -> str:
+    """What «الحركة» says of a scene, to be told from what it says later."""
+    return json.dumps([(a.line, a.name, a.said, a.far) for a in scenes.moves(sid)], ensure_ascii=False)
+
+
 def check(video, with_scenes: bool) -> int:
     script, found = Script(paths.newest(video / "script", "script")), Check()
     summary = video / "source" / "summary.txt"
@@ -234,7 +275,7 @@ def check(video, with_scenes: bool) -> int:
     if not found.fails:
         record.made(video, ("01",), "script", {"script": {lid: f"{line.token} {line.text}" for lid, line in script.lines.items()}})
         if with_scenes:
-            record.made(video, ("02",), "cards", {s.id: {"card": scenes.card(s.id)} for s in scenes.rows})
+            record.made(video, ("02",), "cards", {s.id: {"card": scenes.card(s.id), "motion": planned(scenes, s.id)} for s in scenes.rows})
     return 1 if found.fails else 0
 
 

@@ -27,14 +27,17 @@ cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its fr
 
 With the scenes named, one that was built before and continues one of them is built again when its end has changed.
 
-build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over the change
-its card says; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene; of
+build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over what
+«الحركة» says of it; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene; of
 any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before are
 named apart.
-It prints what moves with each line of the voice: what each element does by its own moves, the farthest that it gets from where the line finds
-it, and from when to when, or that nothing but the camera moves; how far the camera takes the nearest over the screen, and the farthest; and
-what of the joints and parts that «العناصر» names does nothing in the scene. One that does nothing in the whole reel keeps its stage open.
-It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment.
+It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment; and a row of
+«الحركة» that the scene does less than, or not with its line: from 0.3 s before the line starts until the next one does. px: how far the middle
+of a thing goes over the stage, of a joint or a part over the thing it is of; °: its own turn or bend; ×: its own growth.
+
+export has Gemini Decision look at each scene that passes, by its clip without the voice: it FAILs one in which what a row of «الحركة» says is not
+seen to happen, or in which someone or something stands on nothing, a broken piece is left in the air, a limb has no body or a large part of
+something is missing. Its answer is a reason to look, and the same scene is not asked about twice.
 """
 from __future__ import annotations
 
@@ -88,12 +91,12 @@ def each_second(moments: list[int]) -> list[int]:
 
 
 def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
-    """How the scene before ended, how this one starts and how it ends, over the change its card says; then its other moments, near
-    the size a phone shows them."""
+    """How the scene before ended, how this one starts and how it ends, over what is to be seen in it; then its other moments, near the size a
+    phone shows them."""
     from PIL import Image
     from lib import guides, sheets, view
     from lib.frame import FPS, H, W
-    from lib.script import field, scenes_of
+    from lib.script import scenes_of
     from lib.stage import Plan
 
     def tile(label: str, file: Path, size: tuple[int, int]) -> sheets.Tile:
@@ -104,7 +107,7 @@ def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
         if not (ended := before.dir / "qa" / "last.png").is_file():      # it is not built yet: as its script says it
             view.frame(Plan(before), before.frames - 1).save(ended := sc.dir / "tmp" / "before.png")
         large.insert(0, (f"{before.sid} ended", ended))
-    rows = [sheets.under(sheets.grid([tile(*x, (W // 2, H // 2)) for x in large], cols=3), [field(scenes_of(sc.video).card(sc.sid), "التحول") or ""], 28)]
+    rows = [sheets.under(sheets.grid([tile(*x, (W // 2, H // 2)) for x in large], cols=3), scenes_of(sc.video).change(sc.sid), 28)]
     if others := [tile(f"{f / FPS:.2f} s", small[f], (W // 4, H // 4)) for f in each_second(moments)[1:-1]]:
         rows.append(sheets.grid(others, cols=6))
     sheets.saved(guides.column(rows), sc.dir / "qa" / "look.png")
@@ -144,6 +147,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
         answers += [ani.run("file.export_png", path=str(p), frame=f, confirm=True) for f, p in full.items()]
         fails = unread(plan, ani, tmp / "text")
     new = fresh(full, renders)
+    fails += motion.short(plan, scenes_of(sc.video).moves(sc.sid))
     if any(a.get("left_out") for a in answers):
         fails.append("left_out: AniCraft drew a frame in part, past its work limit: unpack nested symbols, or repeat less")
     if len(frames) == sc.frames:
@@ -159,9 +163,6 @@ def build_one(sc, plan, looks: list[int]) -> bool:
     print("\n".join(report))
     if len(frames) == sc.frames:
         record.made(sc.video, ("04", "05"), "scenes", {sc.sid: {**told_apart(sc), "drawings": json.dumps({k: v for k, v in plan.sources().items() if k.startswith("vectors")})}})
-        moves = "\n".join(motion.said(plan))
-        print(f"{sc.sid}: what moves with each line is as before" if (kept := qa / "moves.txt").is_file() and kept.read_text(encoding="utf-8") == moves else moves)
-        kept.write_text(moves, encoding="utf-8")
     sheets.together(sc.sid, [f for f in (qa / "look.png", *(full[f] for f in looks)) if f.is_file()])
     named = [full[f] for f in moments]
     print(f"at full size, {'every moment' if model else 'its start, its change and its end'}, in <video>/{renders.relative_to(sc.video)}: " + " ".join(f.name for f in named) + (
@@ -196,8 +197,8 @@ def moments_asked(sc, text: str | None) -> list[int]:
         raise paths.Fail(str(e)) from None
 
 
-ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، «التحول» المكتوب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
-         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟ ثم ما كُتب أنه يتحرك مع كل سطر: هل هو ما يحدث لموضوع المشهد في «التحول»، وبمفاصله وأجزائه، وبما يُرى على هاتف؟")
+ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهما، بلا الكاميرا ولا النص، ما كُتب تحتهما؟ وهل بدأ كما انتهى ما قبله، أو كما في بطاقته؟ "
+         "ثم لحظاته: هل كل معنى لحظة نطقه، والإطار ممتلئ؟")
 
 
 def build(video: Path, a) -> int:
@@ -271,8 +272,9 @@ def draw_frames(sc) -> list[Path]:
 
 def export(video: Path, a) -> int:
     from PIL import Image
-    from lib import guides, media, sheets, stage
+    from lib import guides, judge, media, sheets, stage
     from lib.anicraft import Refused
+    from lib.script import scenes_of
     if bool(a.scenes) == bool(a.version):
         raise paths.Fail("export takes scenes, or --version for the whole reel")
     asked, runs, bad = stage.scenes(video, a.scenes), [], []      # runs: scenes that follow each other are seen in one preview
@@ -295,6 +297,7 @@ def export(video: Path, a) -> int:
         out = video / "renders" / (f"preview-v{a.version}.mp4" if a.version else f"preview-{first.sid}-{last.sid}.mp4") if first is not last else first.dir / "qa" / "preview.mp4"
         length = media.preview([f for _, files in run for f in files], out, sound, first.start)
         print(f"preview: {out} ({length:.2f} s)")
+    fails = judge.moving(video, asked, scenes_of(video).moves)
     if a.version:
         tiles = []
         for sc in asked:
@@ -302,13 +305,15 @@ def export(video: Path, a) -> int:
                 tiles.append(sheets.Tile(guides.row([sheets.framed(im, 5, safe=False) for im in (first, last)]), sc.sid))
         sheets.together("every scene as it starts and as it ends", sheets.pages(tiles, video / "renders" / f"board-v{a.version}.png", cols=4),
                         "الريل متتاليًا: هل يختلف كل مشهد عن جاره؟ وهل يبدأ من حيث انتهى ما قبله، أو ينتقل بما في بطاقته؟")
-    return 0
+    print("\n".join(f"FAIL {f}" for f in fails), end="\n" if fails else "")
+    return 1 if fails else 0
 
 
 # ---------- what the opening of a stage gives ----------
 
 def brief(video: Path, names: list[str]) -> int:
-    """What each scene is built from: its card, its lines on its own time, the joints and parts of its things, and its script."""
+    """What each scene is built from: its card, its lines on its own time with what moves with each, the joints and parts of its things, and its
+    script."""
     import board
     from lib import sheets, stage
     from lib.script import scenes_of
@@ -327,8 +332,10 @@ def brief(video: Path, names: list[str]) -> int:
 def of_scene(sc, table, asked: set[str]) -> list[str]:
     from lib import placed, stage, things
     script = stage.newest_script(sc.video)
-    out = [table.card(sc.sid), "", f"{sc.sid} is {sc.length:.2f} s; its lines, in its seconds:"]
-    out += [f"{lid} {max(sc.voice[lid][0], 0):.2f}–{min(sc.voice[lid][1], sc.length):.2f}: {script.lines[lid].text}" for lid in sc.lines]
+    out = [table.card(sc.sid), "", f"{sc.sid} is {sc.length:.2f} s; its lines, in its seconds, and what moves with each:"]
+    for lid in sc.lines:
+        out.append(f"{lid} {max(sc.voice[lid][0], 0):.2f}–{min(sc.voice[lid][1], sc.length):.2f}: {script.lines[lid].text}")
+        out += [f"  {a.name}, {a.how}: {a.said}" for a in table.moves(sc.sid) if a.line == lid]
     for name in stage.used(sc) if sc.script.is_file() else []:
         of, _, part = name.partition(".")
         whole, *inner = things.held(sc.video, of).whole(part)
