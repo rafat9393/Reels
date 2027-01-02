@@ -57,12 +57,12 @@ font() {  # path in google/fonts, sha256
 
 python_packages() {
   local py="$T/venv/bin/python" p
-  if [ ! -x "$py" ]; then
+  if ! "$py" -m pip --version >/dev/null 2>&1; then      # none yet, or one that was stopped while it was made
     for p in python3 python3.14 python3.13 python3.12 python3.11; do
       "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && { "$p" -m venv "$T/venv" || true; break; }
     done
   fi
-  [ -x "$py" ] || { echo "FAIL no venv: it needs Python 3.11 or newer, with its venv module"; return; }
+  "$py" -m pip --version >/dev/null 2>&1 || { echo "FAIL no venv: it needs Python 3.11 or newer, with its venv module"; return; }
   "$py" -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r "$HERE/packages.txt" && echo "ok packages" || echo "FAIL pip install -r packages.txt"
 }
 
