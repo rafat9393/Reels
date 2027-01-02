@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -20,8 +21,9 @@ from lib.paths import Fail
 NEAR = 3.0         # steps of colour (Oklab × 100) within which two flat colours are one
 MOST = 40          # flat colours in one image: where it has more, only those farther apart count
 SPECK = 40         # px: what is smaller belongs to what is around it
+WORTH = 50         # what the picture loses where two areas are made one, for each px of the border between them: with less, they are one
+MISSED = 10        # steps of colour that the shapes are off their image, where the eye sees that something is missing
 FADE = 4           # px over which one colour fades into the next
-EDGE = 7           # px: what is no wider than this along an edge can be the edge itself, darker or lighter
 BLUR = 12          # levels that a blend of two colours may be off
 SLIGHT = 24        # px: a piece no wider than this, that no part takes, goes whole to one of those beside it
 CRUMB = 200        # px: what a cut leaves of a shape on its own, no larger than this, is not meant
@@ -78,11 +80,7 @@ class Shapes:
 
     def painted(self) -> np.ndarray:
         """The frame in the shapes' own colours."""
-        out = self.colours.astype(np.float32)[self.own]
-        for n, g in self.fades.items():
-            y, x = np.nonzero(self.own == n)
-            out[y, x] = blend(g, x, y)
-        return out
+        return painted(self.own, self.colours, self.fades)
 
 
 @dataclass
@@ -246,6 +244,39 @@ def nearest(own: np.ndarray, hole: np.ndarray, gone: np.ndarray | None = None) -
     return own.ravel()[at], (there[0] - y) ** 2 + (there[1] - x) ** 2
 
 
+def joined(own: np.ndarray, label: np.ndarray, colour: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The areas, two beside each other made one while that loses less than WORTH of the picture, the least first; and the label of each."""
+    n, x, y = int(own.max()) + 1, *(np.concatenate([a.ravel(), b.ravel()]).astype(np.int64) for a, b in ((own[1:], own[:, 1:]), (own[:-1], own[:, :-1])))
+    sizes, kind = np.bincount(own.ravel()).astype(float), np.zeros(n, np.int64)
+    kind[own] = label
+    mean = (np.stack([np.bincount(own.ravel(), colour[..., k].ravel()) for k in range(3)], 1) / sizes[:, None]).tolist()
+    size, to, turn, beside, apart = sizes.tolist(), np.arange(n), [0] * n, [{} for _ in range(n)], x != y
+    for pair, border in zip(*(v.tolist() for v in np.unique(np.minimum(x, y)[apart] * n + np.maximum(x, y)[apart], return_counts=True))):
+        a, b = divmod(pair, n)
+        beside[a][b] = beside[b][a] = border
+    lost = lambda a, b: sum((p - q) ** 2 for p, q in zip(mean[a], mean[b])) * size[a] * size[b] / (size[a] + size[b]) / beside[a][b]
+    due = [(lost(a, b), a, b, 0, 0) for a in range(n) for b in beside[a] if a < b]
+    heapq.heapify(due)
+    while due and due[0][0] < WORTH:
+        _, a, b, *then = heapq.heappop(due)
+        if b not in beside[a] or then != [turn[a], turn[b]]:      # one of them is gone, or another than it was
+            continue
+        a, b = (a, b) if size[a] >= size[b] else (b, a)
+        mean[a] = [(p * size[a] + q * size[b]) / (size[a] + size[b]) for p, q in zip(mean[a], mean[b])]
+        to[b], turn[a], size[a] = a, turn[a] + 1, size[a] + size[b]
+        for c, border in beside[b].items():
+            del beside[c][b]
+            if c != a:
+                beside[a][c] = beside[c][a] = beside[a].get(c, 0) + border
+        beside[b] = {}
+        for c in beside[a]:
+            heapq.heappush(due, (lost(a, c), a, c, turn[a], turn[c]))
+    while not np.array_equal(to[to], to):
+        to = to[to]
+    names, new = np.unique(to, return_inverse=True)
+    return new[own], kind[names]
+
+
 def contacts(own: np.ndarray, of: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Of the areas chosen, the areas each touches, and along how many pixels."""
     a = np.concatenate([own[1:].ravel(), own[:-1].ravel(), own[:, 1:].ravel(), own[:, :-1].ravel()])
@@ -255,8 +286,9 @@ def contacts(own: np.ndarray, of: np.ndarray) -> tuple[np.ndarray, np.ndarray, n
     return *np.divmod(pairs, len(of)), times
 
 
-def rims(own: np.ndarray, sizes: np.ndarray, deep: np.ndarray, rgb: np.ndarray) -> np.ndarray:
-    """The thin areas that are no shape but the edge between two others: a hair's breadth between them, or the blend of their colours."""
+def rims(own: np.ndarray, deep: np.ndarray, rgb: np.ndarray, hair: bool = True) -> np.ndarray:
+    """The thin areas that are no shape but the edge between two others: the blend of their colours, or, with hair, a hair's breadth between them."""
+    sizes = np.bincount(own.ravel())
     n = len(sizes)
     mean = np.stack([np.bincount(own.ravel(), rgb[..., k].ravel(), n) for k in range(3)], 1) / sizes[:, None]
     solid, out = np.bincount(own.ravel(), deep.ravel(), n), np.zeros(n, bool)
@@ -265,7 +297,7 @@ def rims(own: np.ndarray, sizes: np.ndarray, deep: np.ndarray, rgb: np.ndarray) 
     for i in np.nonzero(slight)[0]:
         mine = one == i
         sides = by[mine][times[mine] > 0.2 * times[mine].sum()]
-        out[i] = len(sides) > 1 and not solid[i]
+        out[i] = hair and len(sides) > 1 and not solid[i]
         for j, p in enumerate(sides):
             for q in sides[:j]:
                 way = mean[q] - mean[p]
@@ -407,6 +439,42 @@ def faded(own: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, dict[int, dic
     return new[own], {k: g for k, a in enumerate(names) if (g := fading.get(a))}
 
 
+def coloured(own: np.ndarray, of: np.ndarray, image: np.ndarray) -> np.ndarray:
+    """The colour of each shape: the middle one that its area has where no edge touches it. All the pieces of an area have the same."""
+    ring, area = np.pad(own, 1, mode="edge"), of[own]
+    deep = np.logical_and.reduce([ring[1 + dy:H + 1 + dy, 1 + dx:W + 1 + dx] == own for dy, dx in SIDES])
+    deep |= (np.bincount(area.ravel(), deep.ravel()) == 0)[area]
+    order, n = np.argsort(area[deep], kind="stable"), np.bincount(area[deep])
+    return np.array([np.median(px, 0) if len(px) else np.zeros(3) for px in np.split(image[deep][order], np.cumsum(n)[:-1])])[of]
+
+
+def painted(own: np.ndarray, colours: np.ndarray, fades: dict[int, dict]) -> np.ndarray:
+    """The frame in its shapes' own colours."""
+    out = colours.astype(np.float32)[own]
+    for n, g in fades.items():
+        y, x = np.nonzero(own == n)
+        out[y, x] = blend(g, x, y)
+    return out
+
+
+def missed(own: np.ndarray, of: np.ndarray, shown: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The shapes, and as shapes of their own the small things that the eye misses in them beside the image: a brow, a rivet, a crack."""
+    soft = lambda px: even(cv2.blur(px.astype(np.float32), (3, 3)))      # an edge that is only softer in the image is the same then
+    off = ((soft(image) - soft(shown)) ** 2).sum(2)
+    n, part = cv2.connectedComponents(np.uint8(off > MISSED ** 2), connectivity=8)
+    ring = np.pad(part, 1)
+    border = sum(np.bincount(part[ring[1 + dy:H + 1 + dy, 1 + dx:W + 1 + dx] != part], minlength=n) for dy, dx in SIDES)
+    seen = np.bincount(part.ravel(), off.ravel()) > MISSED ** 2 * np.maximum(border, 1)
+    seen[0] = False
+    new = np.where(seen[part], len(of) + part, own)
+    names = np.unique(new)
+    edge = rims(np.searchsorted(names, new), cv2.erode(np.uint8(seen[part]), np.ones((5, 5), np.uint8)) > 0, image.astype(np.float64), hair=False)
+    seen[names[edge & (names >= len(of))] - len(of)] = False
+    names, new = np.unique(np.where(seen[part], len(of) + part, own), return_inverse=True)
+    last = int(of.max()) + 1
+    return new.reshape(own.shape), np.array([of[k] if k < len(of) else last + k for k in names])
+
+
 def inward(line: np.ndarray) -> np.ndarray:
     """The points where an area's outline turns inwards."""
     p = contour.even(line)
@@ -517,45 +585,26 @@ def find(im: Image.Image) -> Shapes:
     thin(label, solid, beside() <= FADE, colour, flat)
     between(label, ~solid, beside(), off, which, image)
     own = areas(label)
-    # a speck is of the shape beside it that has nearly its colour, if there is one; so is a strip along a shape's edge, where the
-    # image is only sharpened, and a thin line goes on in the next piece of it; a line on a shape, or running out of it, is its own
-    while True:
-        sizes, kind = np.bincount(own.ravel()), np.zeros(int(own.max()) + 1, np.int64)
-        kind[own] = label
-        one, by, times = contacts(own, np.ones(len(sizes), bool))
-        around = np.bincount(one, times)
-        apart = ((flat[kind[one]] - flat[kind[by]]) ** 2).sum(1)
-        plain = np.full(len(sizes), np.inf)
-        np.minimum.at(plain, one, apart)
-        small, strip = (sizes < SPECK) & ((sizes < SPECK // 3) | (plain < (8 * NEAR) ** 2)), 2 * sizes < EDGE * around
-        joins = (apart < (3 * NEAR) ** 2) & (sizes[by] > sizes[one]) & ~small[by] & (small[one] | strip[one] & (times < 0.7 * around[one]) & (strip[by] | (times > 0.3 * around[one])))
-        if not joins.any():
-            break
-        for at in np.nonzero(joins)[0][np.argsort(-apart[joins], kind="stable")]:
-            kind[one[at]] = kind[by[at]]
-        label = kind[own]
-        own = areas(label)
-    gone = (small | rims(own, sizes, like == 9, calm.astype(np.float64)))[own]
+    own, kind = joined(own, label, colour)
+    label = kind[own]
+    gone = ((np.bincount(own.ravel()) < SPECK // 3) | rims(own, like == 9, calm.astype(np.float64)))[own]
     solid &= ~gone
     between(label, gone, beside(), off, which, image)
-    own = areas(label)
+    for c in np.unique(label[gone]):      # to the nearest area of the colour that it is given
+        mine, there = gone & (label == c), ~gone & (label == c)
+        own[mine] = nearest(own, mine, ~there if there.any() else gone)[0]
+    own = areas(own)
     gone = (np.bincount(own.ravel()) < SPECK // 3)[own]
     if gone.any():
-        label[gone] = nearest(label, gone)[0]
-        own = areas(label)
+        own[gone] = nearest(own, gone)[0]
+        own = areas(own)
     own, fading = faded(own, image)
     own, of = parted(own)
+    own, of = missed(own, of, painted(own, coloured(own, of, image), {n: fading[a] for n, a in enumerate(of.tolist()) if a in fading}), image)
     sizes = np.bincount(own.ravel())
     order = np.argsort(-sizes, kind="stable")
     own, of, sizes = np.argsort(order)[own], of[order], sizes[order]
-    ring = np.pad(own, 1, mode="edge")
-    deep = np.logical_and.reduce([ring[1 + dy:H + 1 + dy, 1 + dx:W + 1 + dx] == own for dy, dx in SIDES])
-    area = of[own]
-    deep |= (np.bincount(area.ravel(), deep.ravel()) == 0)[area]
-    order = np.argsort(area[deep], kind="stable")
-    parts = np.split(image[deep][order], np.cumsum(np.bincount(area[deep]))[:-1])      # all the pieces of an area have its colour
-    colours = np.array([np.median(px, 0) for px in parts])[of]
-    return Shapes(image, own, colours, sizes, boxes(own), of, {n: fading[a] for n, a in enumerate(of.tolist()) if a in fading})
+    return Shapes(image, own, coloured(own, of, image), sizes, boxes(own), of, {n: fading[a] for n, a in enumerate(of.tolist()) if a in fading})
 
 
 def of(file: Path) -> Shapes:
