@@ -79,7 +79,7 @@ def services(module) -> None:
 
 
 def versions(module) -> None:
-    module.pinned = lambda package, found, name: f"{package} {found}"
+    module.re = type("re", (), {"M": 0, "findall": staticmethod(lambda *_, **__: [])})
 
 
 if importlib.util.find_spec("cairosvg") is None:

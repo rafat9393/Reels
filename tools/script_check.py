@@ -30,7 +30,8 @@ and once «العناصر» is written:
               that is not small Latin letters and digits, with - or _ between them, or stands twice in its image, or lies in what its row
               does not name; an image that is a place and holds things too
   motion      a line of the voice with which nothing goes, turns, bends, grows or changes colour; a row of «الحركة» that names no thing, joint or
-              part of «العناصر», that does not say what is seen, or that says how far in no way that is measured; a joint or a part of a thing with no row that says what it does
+              part of «العناصر», that does not say what is seen, or that says how far in no way that is measured, or less than a
+              phone shows; a joint or a part of a thing with no row that says what it does
 """
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ from lib import paths, record      # paths goes on in the tools' own Python, so 
 from lib import asked, cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
-from lib.script import ARABIC, COLOUR, LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, described, field, filled, shown, words
+from lib.script import ARABIC, COLOUR, LEAST, LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, described, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210, 225)    # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed, and in 100 with the margin of R10
@@ -224,6 +225,8 @@ class Check:
             for kind, v in far:
                 if kind == "to" and v not in things:
                     self.fail("motion", f"{at}: it becomes {v}, which is no thing of «العناصر»")
+            if a.unseen:
+                self.fail("motion", f"{at}: a phone does not show «{a.how}»: {LEAST['px']} px where it goes farthest, or {LEAST[COLOUR[0]]} of a colour, is the least")
             if any(kind != "to" for kind, _ in far):
                 real.add(a.line)
         if still := [lid for lid in lines if lid not in real]:

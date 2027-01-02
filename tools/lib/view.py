@@ -9,7 +9,7 @@ from dataclasses import replace
 from PIL import Image
 
 from lib import bend, cards, shapes, svg
-from lib.frame import CONTRAST, EDGE, FPS, H, W, contrasts, hexc, letters_mask, worst
+from lib.frame import CONTRAST, EDGE, FPS, TYPED_S, H, W, contrasts, hexc, letters_mask, worst
 from lib.geometry import apply, inverse, mul
 from lib.stage import Plan
 from lib.things import Piece
@@ -97,7 +97,7 @@ def unread(plan: Plan, shot: Callable[[int], Image.Image]) -> list[str]:
         look, found = t["card"]["look"], []
         with Image.open(t["card"]["dir"] / "card.png") as im:
             card = im.convert("RGBA")
-        mask, typed = letters_mask(card, *cards.corner(card, t["x"], t["y"])), min(t["start"] + len(t["steps"]) * t["each"], t["end"] - 1)
+        mask, typed = letters_mask(card, *cards.corner(card, t["x"], t["y"])), min(t["start"] + round(TYPED_S * FPS), t["end"] - 1)
         frames = sorted({typed, t["end"] - 1, *(m for m in plan.moments() if typed < m < t["end"])})
         colours = {k: look[k] for k in ("ink", "accent") if look[k]}
         found = [(*worst(seen(f), colour, mask), name, f) for f in frames for name, colour in colours.items()]

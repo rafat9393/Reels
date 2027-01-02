@@ -56,10 +56,10 @@ scenes, two to a page, scenes/board.png, board-p2.png … And scenes/S03/clip.mp
 scenes/preview.mp4. A place or a thing that is not drawn yet goes whole; what would move, swap or cover in it waits for its drawing.
 It FAILs a line of a script that cannot be, a camera that sees past all that is drawn of a place, a scene without all its lines of text, one of
 them outside the safe area, or under 4.5:1 on what is behind it at any moment while it is up, with the places where it stands; a row of «الحركة»
-that does not happen with its line (from 0.3 s before it starts until the next one does); two seconds or more in which no corner of a thing goes
-40 px, the camera and the text aside; and what no longer touches the thing that it is on, once it has come there or one of its own moves has
-ended. In a scene that passes, Gemini Decision looks at the clip: it FAILs one in which someone or something stands on nothing, a broken piece is
-left in the air, a limb has no body or a large part of something is missing.
+that does not happen with its line (from 0.3 s before it starts until the next one does), or that a phone does not show; a line, or two seconds, in
+which nothing that moves with it goes 40 px where it goes farthest, the camera and the text aside; and what no longer touches the thing that it is
+on, once it has come there or one of its own moves has ended. In a scene that passes, Gemini Decision looks at the clip: it FAILs one in which
+someone or something stands on nothing, a broken piece is left in the air, a limb has no body or a large part of something is missing.
 """
 from __future__ import annotations
 
@@ -168,8 +168,6 @@ def make(video: Path, names: list[str]) -> int:
         said, shown = stage.answered(begun := [sc for sc in asked if sc.sid in new], scenes_of(video), paths.ROOM * 4 // 5)
         later = "".join(f", {sc.script.relative_to(video)}" for sc in begun[len(shown):])
         print("\n\n".join([f"written from their rows, their images and the voice, to go on from{later}:", *said, ""]))
-        if unsure := [f"{sid} {', '.join(names_)}" for sid, names_ in new.items() if names_]:
-            print(f"not surely found in their scene's image, so their numbers are to be set by eye: {'; '.join(unsure)}")
     things.side_by_side(video, [x.partition(".")[0] for sc in asked if sc.script.is_file() for x in stage.used(sc)], things.held)
     with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
         done = list(pool.map(composed, [video] * len(asked), [sc.sid for sc in asked]))

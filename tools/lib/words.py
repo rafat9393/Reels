@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import cv2
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -37,12 +38,14 @@ def settle(sc: stage.Scene) -> dict[str, list[str]]:
         was, near = kept.get(lid, {}), lambda x, y: float(share(passing, card, x, y))
         holds = lambda x, y, ink, accent=None, on=0.0: len(stood(card, x, y, (ink, accent or ink), low, high)) == 2 and near(x, y) <= on + 0.01
         if not (was and was["ink"] == d.get("ink", was["ink"]) and holds(**was)):
-            inks = (d["ink"],) if "ink" in d else (light, dark)
-            find = lambda low, high, spare: spots(card, low, high, passing + 8 * drawn, inks, last, spare, kept_for)
-            places = find(low, high, 0.5) or find(low, high, 0)
-            if not places:      # read at least from when it is typed whole
-                low, high, _ = seen([im for f, im in frames.items() if f >= typed])
-                places = find(low, high, 0) or [(0.0, (W / 2, 420.0), inks[0])]      # with none, its line says so when it is drawn
+            tries, places = [(inks, spare) for inks in ([(d["ink"],)] if "ink" in d else [(light, dark), ("#FFFFFF", "#000000")]) for spare in (0.5, 0)], []
+            for some in ([*frames.values()], [im for f, im in frames.items() if f >= typed]):      # all the time, or at least from when it is typed whole
+                low, high, drawn = (low, high, drawn) if len(some) == len(frames) else seen(some)
+                for inks, spare in tries:
+                    places = places or spots(card, low, high, passing + 8 * drawn, inks, last, spare, kept_for)
+                if places:
+                    break
+            places = places or [(0.0, (W / 2, 420.0), light)]      # with none, its line says so when it is drawn
             (_, (x, y), ink), *more = places
             accent = next(iter(stood(card, x, y, vivid(ink), low, high)), ink)
             was = {"x": x, "y": y, "ink": ink, **({"accent": accent} if "{" in line.text else {}), "on": round(near(x, y), 3)}
@@ -68,9 +71,10 @@ def share(passing: np.ndarray, card: Image.Image, x: float, y: float) -> float:
 
 
 def seen(frames: list[Image.Image]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Of pictures half as large as the frame: how dark and how bright each point of it gets, and how much detail lies about it."""
-    lit, whole = [bright(im) for im in frames], lambda half: half.repeat(2, 0).repeat(2, 1)
-    return whole(np.min(lit, 0)), whole(np.max(lit, 0)), whole(np.mean([detail(im) for im in frames], 0))
+    """Of pictures half as large as the frame: how dark and how bright each point of it gets, with what is beside it, and how much detail lies about
+    it."""
+    lit, whole, beside = [bright(im) for im in frames], lambda half: half.repeat(2, 0).repeat(2, 1), np.ones((5, 5), np.uint8)
+    return whole(cv2.erode(np.min(lit, 0), beside)), whole(cv2.dilate(np.max(lit, 0), beside)), whole(np.mean([detail(im) for im in frames], 0))
 
 
 def spots(card: Image.Image, low: np.ndarray, high: np.ndarray, busy: np.ndarray, inks: tuple, last: str | None, spare: float,

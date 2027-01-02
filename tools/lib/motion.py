@@ -78,37 +78,47 @@ def coloured(plan: Plan, e: Element, what: str, a: int, b: int) -> float:
     return out
 
 
-def less(plan: Plan, act: Act, a: int, b: int) -> str:
-    """What a row says and the scene does not do with its line, or nothing. It does it once it goes as far as a phone shows, or as its row says where that
-    is less."""
-    if any(x in (act.name, act.name.partition(".")[0]) and f0 < b and f1 > a for x, f0, f1, _ in plan.waiting):
-        return ""
+def done(plan: Plan, act: Act, a: int, b: int) -> tuple[str, float]:
+    """What a row says and the scene does not do with its line, or that a phone does not show what it does, or nothing; and how many px its thing goes
+    where it goes farthest, or all that it takes to be seen where a colour changes."""
+    least, size = LEAST["px"], act.size
+    small = lambda px, by: px < least and all(by.get(kind, 0) < LEAST[kind] for kind in ("°", "×"))
+    unseen = lambda px: f"goes {px:.0f} px where it goes farthest: a phone does not show it under {least}"
+    if waits := [px for x, f0, f1, px in plan.waiting if x in (act.name, act.name.partition(".")[0]) and f0 < b and f1 > a]:
+        return unseen(max(waits)) if size and small(max(waits), size) else "", max(waits)
     pieces = lambda e: {p.name for p in (e.first_piece, *(w[2] for w in e.swaps))}
     there = [e for e in plan.elements.values() if act.name in pieces(e) and e.start < b and (e.end is None or e.end > a)]
     if not there:
-        return "is not on the stage then"
-    out, far = [], [got(plan, e, a, b) for e in there]
+        return "is not on the stage then", 0
+    out, ways = [], [got(plan, e, a, b) for e in there]
+    far = {kind: max(x[kind] for x in ways) for kind in ways[0]}
     for kind, asked in act.far:
         if kind == "to":
             if not any(a <= w[1] < b and w[2].name == asked for e in there for w in e.swaps):
                 out.append(f"does not become {asked}")
         elif kind in COLOUR:
-            if max(coloured(plan, e, kind, a, b) * math.copysign(1, asked) for e in there) < min(LEAST[kind], abs(asked)):
+            if max(coloured(plan, e, kind, a, b) * math.copysign(1, asked) for e in there) < LEAST[kind]:
                 out.append(f"its {kind} does not change so")
-        elif max(x["÷" if kind == "×" and asked < 1 else "px" if kind in "xy" else kind] for x in far) < 0.95 * min(LEAST["px" if kind in "xy" else kind], max(asked, 1 / asked) if kind == "×" else abs(asked)):
+            else:
+                far["edge"] = max(far["edge"], least)
+        elif far["÷" if kind == "×" and asked < 1 else "px" if kind in "xy" else kind] < 0.95 * min(LEAST["px" if kind in "xy" else kind], max(asked, 1 / asked) if kind == "×" else abs(asked)):
             out.append("does not go" if kind in "xy" else "does not turn" if kind == "°" else f"does not {'shrink' if asked < 1 else 'grow'}")
-    return ", ".join(dict.fromkeys(out))
+    if size and not out and small(far["edge"], {"°": far["°"], "×": max(far["×"], far["÷"])}):
+        out.append(unseen(far["edge"]))
+    return ", ".join(dict.fromkeys(out)), far["edge"]
 
 
 def short(plan: Plan, acts: list[Act]) -> list[str]:
-    """The rows of a scene's «الحركة» that it does not do with their line."""
+    """The rows of a scene's «الحركة» that it does not do with their line, and the lines with which none of what their rows move is seen to go far."""
     sc, out = plan.scene, []
     starts = [0, *(sc.frame(lid) for lid in sc.lines[1:]), sc.frames]
-    when = {lid: (max(a - round(EARLY * FPS), 0), b) for lid, a, b in zip(sc.lines, starts, starts[1:])}
-    for act in acts:
-        if why := less(plan, act, *when[act.line]):
-            a, b = when[act.line]
-            out.append(f"{act.line} ({a / FPS:.1f}–{b / FPS:.1f} s) {act.name} {why}: {act.said}, {act.how}")
+    for lid, a, b in zip(sc.lines, starts, starts[1:]):
+        rows, when = [act for act in acts if act.line == lid], (max(a - round(EARLY * FPS), 0), b)
+        at, did = f"{lid} ({when[0] / FPS:.1f}–{b / FPS:.1f} s)", [done(plan, act, *when) for act in rows]
+        fails = [f"{at} {act.name} {why}: {act.said}, {act.how}" for act, (why, _) in zip(rows, did) if why]
+        if rows and not fails and (most := max(px for _, px in did)) < LEAST["px"]:
+            fails = [f"{at}: nothing that its rows move goes {LEAST['px']} px; the farthest goes {most:.0f}"]
+        out += fails
     return out
 
 
@@ -164,7 +174,7 @@ def loose(plan: Plan) -> list[str]:
 
 
 def faults(plan: Plan, acts: list[Act]) -> list[str]:
-    return [*short(plan, acts), *(f"nothing is seen to move from {a:.1f} to {b:.1f} s" for a, b in still(plan)), *loose(plan)]
+    return [*plan.unsure, *short(plan, acts), *(f"nothing is seen to move from {a:.1f} to {b:.1f} s" for a, b in still(plan)), *loose(plan)]
 
 
 def laid(plan: Plan) -> tuple[str, str]:

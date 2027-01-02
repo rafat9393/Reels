@@ -148,6 +148,8 @@ class Walk:
         self.run("images.py", "sheet", "VIDEO")
         put(made.SCENES)
         self.run("images.py", "sheet", "VIDEO")
+        self.write("script/scenes-v1.md", made.scenes(True).replace("| x -170 |", "| x -5 |"))      # a way that nobody sees
+        self.run("script_check.py", "VIDEO", "--scenes", code=1, aside=True)
         self.write("script/scenes-v1.md", made.scenes(True))
         self.run("script_check.py", "VIDEO", "--scenes")
         self.run("stage.py", "wait", "VIDEO")
@@ -160,6 +162,11 @@ class Walk:
         self.write("scenes/S02/scene.jsonl", made.scene("S02").replace('"y": 350, "ink"', '"y": 180, "ink"'))      # a line outside the safe area
         self.write("scenes/S05/scene.jsonl", made.scene("S05").replace('"y": 1312', '"y": 1100'))      # a sack over the cart that it is on
         self.run("board.py", "VIDEO", code=1)
+        self.write("script/scenes-v1.md", made.scenes(True).replace("| x 170 |", "| 3° |"))      # and a turn that is seen on a large thing alone
+        self.write("scenes/S05/scene.jsonl", made.scene("S05").replace('"by": {"x": 170}', '"by": {"rotation": 3}'))
+        if "a phone does not show it" not in self.run("board.py", "VIDEO", "S05", code=1, aside=True):
+            self.fails.append("02 board.py: a turn of 3° passed")
+        self.write("script/scenes-v1.md", made.scenes(True))
         self.write("scenes/S02/scene.jsonl", made.scene("S02"))
         self.write("scenes/S05/scene.jsonl", made.scene("S05"))
         self.run("board.py", "VIDEO", "S02", "S05")

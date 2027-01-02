@@ -418,6 +418,7 @@ class Plan:
         self.texts, self.commands, self.names, self.continued, self.colours = [], [], {}, None, {}
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.later = {}      # while a place or a thing is not drawn, the depth of it and of its parts, by their names: until then it goes whole, with the nearest to the stage
+        self.unsure = []      # what its line does not say of things that are not surely found in the scene's image
         self.waiting = []      # what moves or is swapped once it is drawn: its name as its row has it, from which frame to which, and how far its end goes, px
         self.used, self.as_placed = tuple(used(scene)), False      # whether something stands as the scene's image has it
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
@@ -600,8 +601,11 @@ class Plan:
         """What a thing's line does not say of where it stands and how large it is, as it is in the scene's image."""
         if not (left := {"x", "y", "size"} - set(d) - ({"size"} if "scale" in d else set())):
             return d
-        if not (at := placed.stands(self.scene.video, self.scene.sid, name, self.used)):
-            raise Bad(f"it is not found in the image of {self.scene.sid}: its line gives its {', '.join(k for k in ('x', 'y', 'size') if k in left)} (images.py grid <video> {self.scene.sid})")
+        sid, asked = self.scene.sid, [k for k in ("x", "y", "size") if k in left]
+        if not (at := placed.stands(self.scene.video, sid, name, self.used)):
+            if not (at := placed.stands(self.scene.video, sid, name, self.used, likely=True)):
+                raise Bad(f"it is not found in the image of {sid}: its line gives its {', '.join(asked)} (images.py grid <video> {sid})")
+            self.unsure.append(f"{name} is not surely found in the image of {sid}, and is shown at {', '.join(f'{k} {at[k]:.0f}' for k in asked)}: its line says where it stands and how large (images.py grid <video> {sid})")
         self.as_placed = True
         return {**d, **{k: at[k] for k in left}}
 
@@ -737,8 +741,8 @@ class Plan:
             was = {}
             for one in steps:
                 now = next((one[k] for k in ("by", "to", "comes") if isinstance(one.get(k), dict)), {})
-                by = {k: now.get(k, 0) - was.get(k, 0) for k in ("x", "y", "rotation")}
-                self.wait(waits, name, *self.span(one, 0), lambda e: math.hypot(by["x"], by["y"]) + math.radians(abs(by["rotation"])) * e.scale * max(e.piece.size) / 2)
+                by = {k: now.get(k, 0) - was.get(k, 0) for k in ("x", "y", "rotation")} | {"scale": now.get("scale", 1) / was.get("scale", 1) - 1}
+                self.wait(waits, name, *self.span(one, 0), lambda e: math.hypot(by["x"], by["y"]) + (math.radians(abs(by["rotation"])) + abs(by["scale"])) * e.scale * max(e.piece.size) / 2)
                 was = now
         els = self.named(name)
         found = {e.name: dict(e.state) for e in els}
@@ -1042,7 +1046,7 @@ class Plan:
         for spans in lines.values():      # what a line moves at once, copies or parts, is one change
             f0, f1 = min(a for a, _ in spans), max(b for _, b in spans)
             found |= {(f0 + f1) // 2, f1}
-        found |= {t["start"] + len(t["steps"]) * t["each"] for t in self.texts}
+        found |= {start + round(TYPED_S * FPS) for start in (*(t["start"] for t in self.texts), *(begin for _, begin, _ in self.unput))}
         return spaced(sorted({min(f, last) for f in found}), max(FPS // 4, self.scene.frames // 16))
 
     def seen(self, e: Element, f: int) -> bool:

@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field as made
 from pathlib import Path
 
+from lib.frame import H, W
 from lib.paths import newest
 
 LINE = re.compile(r"L\d{2}-\d{2}")
@@ -153,6 +154,14 @@ class Act:
         far = dict(self.far)
         gone = math.hypot(far.pop("x", 0), far.pop("y", 0))
         return {**({"px": gone} if gone else {}), **{kind: max(v, 1 / v) if kind == "×" else abs(v) for kind, v in far.items() if kind != "to"}}
+
+
+    @property
+    def unseen(self) -> bool:
+        """Whether a phone would not show it, were the thing as large as the frame."""
+        size, edge = self.size, math.hypot(W, H) / 2
+        goes = size.get("px", 0) + edge * (math.radians(size.get("°", 0)) + size.get("×", 1) - 1)
+        return bool(size) and goes < LEAST["px"] and all(size.get(kind, 0) < LEAST[kind] for kind in COLOUR)
 
 
 @dataclass

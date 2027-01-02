@@ -18,12 +18,12 @@ from lib.script import COLOUR, Act, Scenes, scenes_of
 K = 0.25      # of a frame's size, to tell which of two things stands before the other
 
 
-def begin(video: Path, sids: list[str]) -> dict[str, list[str]]:
-    """Writes the script of each of these scenes that has none and has its image, and answers with what of each is not surely found in its image."""
+def begin(video: Path, sids: list[str]) -> list[str]:
+    """Writes the script of each of these scenes that has none and has its image, and answers with these."""
     from lib import guides
     new = [sc for sc in stage.scenes(video, sids) if not sc.script.is_file() and guides.find(video, sc.sid)]
     if not new or not scenes_of(video).images:
-        return {}
+        return []
     things.side_by_side(video, [n.partition(".")[0] for sc in new for n in placed.of_scene(video, sc.sid)])
     runs: list[list[str]] = []
     for sc in new:      # in one place, each may go on from the one before it
@@ -33,7 +33,7 @@ def begin(video: Path, sids: list[str]) -> dict[str, list[str]]:
             runs.append([sc.sid])
     with ProcessPoolExecutor(min(len(runs), os.cpu_count() or 1)) as pool:
         list(pool.map(begun, [video] * len(runs), runs))
-    return {sc.sid: [n for n in stage.used(sc) if n in placed.sought(video, sc.sid)[1]] for sc in new}
+    return [sc.sid for sc in new]
 
 
 def begun(video: Path, sids: list[str]) -> None:
@@ -74,7 +74,7 @@ def standing(sc: stage.Scene, table: Scenes) -> list[dict]:
     for n in [*(n for n in names if n not in shape), *order]:
         on = under[n] if n in under and {n, under[n]} <= set(found) else ground
         x = shape.get(n, n)
-        at = {k: round(v) for k, v in (placed.stands(sc.video, sc.sid, x, tuple(again), x not in found) or {}).items()} if x != n or n not in found else {}
+        at = {k: round(v) for k, v in placed.stands(sc.video, sc.sid, x, tuple(again)).items()} if x != n and x in found else {}
         out.append({"add": n, **at, **({"on": on} if on else {})})
     return out
 
