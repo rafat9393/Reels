@@ -6,7 +6,7 @@
   python3 tools/scene.py export <video> S03 [S04 ...]             # full-size frames, and a preview with the voice
   python3 tools/scene.py export <video> --version 1               # the whole reel: renders/preview-v1.mp4
 
-The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 wrote it (tools/board.py --help) and with what moves it:
+The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 left it (tools/board.py --help), and here in full:
 
   {"move": "N02.man.arm", "at": 0.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
   {"move": "N02.man.head", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
@@ -31,9 +31,7 @@ build draws, in the scene's folder, qa/look.png: large, how the scene before end
 «الحركة» says of it; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene; of
 any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before are
 named apart.
-It FAILs a text gone before its line is spoken, and one outside the safe area or under 4.5:1 on what is behind it at any moment; and a row of
-«الحركة» that the scene does less than, or not with its line: from 0.3 s before the line starts until the next one does. px: how far the middle
-of a thing goes over the stage, of a joint or a part over the thing it is of; °: its own turn or bend; ×: its own growth.
+It FAILs what tools/board.py FAILs, on what AniCraft draws, and a text gone before its line is spoken.
 
 export has Gemini Decision look at each scene that passes, by its clip without the voice: it FAILs one in which what a row of «الحركة» says is not
 seen to happen, or in which someone or something stands on nothing, a broken piece is left in the air, a limb has no body or a large part of
@@ -147,7 +145,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
         answers += [ani.run("file.export_png", path=str(p), frame=f, confirm=True) for f, p in full.items()]
         fails = unread(plan, ani, tmp / "text")
     new = fresh(full, renders)
-    fails += motion.short(plan, scenes_of(sc.video).moves(sc.sid))
+    fails += motion.faults(plan, scenes_of(sc.video).moves(sc.sid))
     if any(a.get("left_out") for a in answers):
         fails.append("left_out: AniCraft drew a frame in part, past its work limit: unpack nested symbols, or repeat less")
     if len(frames) == sc.frames:
@@ -297,7 +295,7 @@ def export(video: Path, a) -> int:
         out = video / "renders" / (f"preview-v{a.version}.mp4" if a.version else f"preview-{first.sid}-{last.sid}.mp4") if first is not last else first.dir / "qa" / "preview.mp4"
         length = media.preview([f for _, files in run for f in files], out, sound, first.start)
         print(f"preview: {out} ({length:.2f} s)")
-    fails = judge.moving(video, asked, scenes_of(video).moves)
+    fails = judge.drawn(video, asked, scenes_of(video).moves)
     if a.version:
         tiles = []
         for sc in asked:

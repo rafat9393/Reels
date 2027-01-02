@@ -67,7 +67,7 @@ class Look:
     acts: list[Act]
     of: str                                   # all that it is made from, as it is now
     version: str                              # how it stands and moves, in steps that are seen (lib/motion.py, laid)
-    blocks: Callable[[bool], list[dict]]      # the input, in the first look or the closer one
+    film: Callable[[], bytes]                 # its clip, without the voice: that would say what should be seen
 
 
 # ---------- asking ----------
@@ -79,22 +79,10 @@ def questions(acts: list[Act]) -> dict[str, dict]:
             **{name: ask(said, {"true_description": "نعم، ويُرى ذلك بوضوح.", "false_description": no}) for name, (said, no) in FAULTS.items()}}
 
 
-def block(kind: str, data: bytes, mime: str, **more) -> dict:
-    return {"type": kind, "data": base64.b64encode(data).decode(), "mime_type": mime, "resolution": "high", **more}
-
-
-def clip(data: bytes, closer: bool) -> list[dict]:
-    return [block("video", data, "video/mp4", **({"processing": {"type": "static", "fps": CLOSER}} if closer else {}))]
-
-
-def pictures(frames: list[bytes], closer: bool) -> list[dict]:
-    size = {"resolution": "ultra_high"} if closer else {}
-    return [{"type": "text", "text": "صور منه بترتيبها، من أوله إلى آخره."}, *(block("image", x, "image/jpeg") | size for x in frames)]
-
-
-def answered(blocks: list[dict], asked: dict[str, dict]) -> dict[str, float]:
-    """How sure the service is of yes to each question."""
-    body = json.dumps({"model": MODEL, "input": [{"type": "text", "text": SHOWN}, *blocks], "questions": asked}).encode()
+def answered(clip: bytes, asked: dict[str, dict], closer: bool) -> dict[str, float]:
+    """How sure the service is of yes to each question about a clip."""
+    sent = {"type": "video", "data": base64.b64encode(clip).decode(), "mime_type": "video/mp4", "resolution": "high", **({"processing": {"type": "static", "fps": CLOSER}} if closer else {})}
+    body = json.dumps({"model": MODEL, "input": [{"type": "text", "text": SHOWN}, sent], "questions": asked}).encode()
     request = urllib.request.Request(SERVICE, body, {"Content-Type": "application/json", "x-goog-api-key": key(), "User-Agent": "scene-tools/1.0"})
     why, lately = "", lambda: [n for t, n in SPENT if time.time() - t < 60]
     for wait in WAITS:
@@ -134,12 +122,12 @@ def stopped(q: str, sure: list[float]) -> bool:
     return all((p >= SURE) == (q in FAULTS) for p in sure)
 
 
-def judged(blocks: Callable[[bool], list[dict]], asked: dict[str, dict]) -> dict[str, list[float]]:
+def judged(clip: bytes, asked: dict[str, dict]) -> dict[str, list[float]]:
     """A scene's answers; what the first look would stop is looked at again, closer."""
-    out = {q: [p] for q, p in answered(blocks(False), asked).items()}
+    out = {q: [p] for q, p in answered(clip, asked, False).items()}
     if again := {q: asked[q] for q, sure in out.items() if stopped(q, sure)}:
         with contextlib.suppress(Unfit, Blocked):
-            for q, p in answered(blocks(True), again).items():
+            for q, p in answered(clip, again, True).items():
                 out[q].append(p)
     return out
 
@@ -181,7 +169,7 @@ def stops(video: Path, looks: list[Look]) -> list[str]:
                 return [*out, NO_KEY]
             began, failed = time.time(), ""
             try:
-                answers = judged(look.blocks, asked)
+                answers = judged(look.film(), asked)
             except Blocked:
                 answers = {}
             except NoAnswer as e:
@@ -212,23 +200,12 @@ def unsettled(video: Path, sids: list[str]) -> dict[str, list[str] | None]:
 
 # ---------- the scenes as they are shown ----------
 
-def moving(video: Path, scenes: list, acts: Callable[[str], list[Act]]) -> list[str]:
-    """What stops these scenes, each as the clip of its full-size frames, without the voice: it would say what should be seen."""
+def drawn(video: Path, scenes: list, acts: Callable[[str], list[Act]]) -> list[str]:
+    """What stops these scenes, each by the clip of its full-size frames."""
     from lib import media, motion, stage
 
-    def look(sc) -> Look:
-        made: list[bytes] = []
-
-        def blocks(closer: bool) -> list[dict]:
-            if not made:
-                with tempfile.TemporaryDirectory() as tmp:
-                    media.preview(sc.drawn(), file := Path(tmp) / "scene.mp4")
-                    made.append(file.read_bytes())
-            return clip(made[0], closer)
-        return Look(sc.sid, acts(sc.sid), *motion.laid(stage.Plan(sc)), blocks)
-    return stops(video, [look(sc) for sc in scenes])
-
-
-def still(video: Path, shown: dict[str, tuple[tuple[str, str], list[bytes]]]) -> list[str]:
-    """What stops these scenes before they move, each by what it is (lib/motion.py, laid) and frames of it: the faults alone are asked."""
-    return stops(video, [Look(sid, [], *said, functools.partial(pictures, frames)) for sid, (said, frames) in shown.items()])
+    def film(sc) -> bytes:
+        with tempfile.TemporaryDirectory() as tmp:
+            media.preview(sc.drawn(), file := Path(tmp) / "scene.mp4")
+            return file.read_bytes()
+    return stops(video, [Look(sc.sid, acts(sc.sid), *motion.laid(stage.Plan(sc)), functools.partial(film, sc)) for sc in scenes])

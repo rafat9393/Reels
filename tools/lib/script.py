@@ -19,10 +19,12 @@ SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 MODEL = "المشهد النموذج"
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
 COLOUR = ("brightness", "contrast", "saturation", "hue")
-# how far a thing goes, turns or bends, and grows: a row of «الحركة» says it in these, or how its colour changes, or what it becomes
-FAR = re.compile(rf"(?P<px>\d+(?:\.\d+)?)\s*(?:px|بكسل)|(?P<turn>\d+(?:\.\d+)?)\s*(?:°|درجة)|[×x]\s*(?P<size>\d+(?:\.\d+)?)(?![\d.]|\s*px)"
-                 rf"|(?P<colour>{'|'.join(COLOUR)})\s*(?P<by>[+-]?\d+)|(?P<to>{DRAWING.pattern}\.{NAME}(?:\.{NAME})*)")
+NUMBER = r"[+-]?\d+(?:\.\d+)?"
+# where a thing goes, how it turns or bends, and grows: a row of «الحركة» says it in these, as its script will, or how its colour changes, or what it becomes
+FAR = re.compile(rf"(?P<way>[xy])\s*(?P<px>{NUMBER})|(?P<turn>{NUMBER})\s*(?:°|درجة)|×\s*(?P<size>\d+(?:\.\d+)?)"
+                 rf"|(?P<colour>{'|'.join(COLOUR)})\s*(?P<by>{NUMBER})|(?P<to>{DRAWING.pattern}\.{NAME}(?:\.{NAME})*)")
 LEAST = {"px": 40, "°": 8, "×": 1.1, **dict.fromkeys(COLOUR, 20)}      # less than this is not seen on a phone
+AWAY = re.compile(r"(-?\d+)\s*px")      # how far behind the stage a place is, or a part of it
 
 
 def western(s: str) -> str:
@@ -125,16 +127,30 @@ class Act:
     name: str      # as «العناصر» names it: N02.man, N02.man.arm
     said: str      # what is seen
     how: str       # as it is written
+    row: int       # of its table: what moves together is in one
 
     @property
     def far(self) -> list[tuple[str, float | str]]:
-        """How far, each way that it is said: ("px", 300), ("°", 40), ("×", 1.5), ("hue", -60), or ("to", "N02.cup-broken"), what it becomes;
-        nothing where something else is written."""
-        if re.search(r"[^\W_]", re.sub(r"\bو", "", FAR.sub(" ", western(self.how)))):
+        """How far, each way that it is said: ("x", 300), ("y", -120), ("°", -40), ("×", 1.5), ("hue", -60), or ("to", "N02.cup-broken"), what it
+        becomes; nothing where something else is written."""
+        how = re.sub(r"^\s*من\b", "", western(self.how).replace("−", "-"))
+        if re.search(r"[^\W_]", re.sub(r"\bو", "", FAR.sub(" ", how))):
             return []
-        far = [("px", float(m["px"])) if m["px"] else ("°", float(m["turn"])) if m["turn"] else ("×", float(m["size"])) if m["size"] else
-                (m["colour"], float(m["by"])) if m["colour"] else ("to", m["to"]) for m in FAR.finditer(western(self.how))]
+        far = [(m["way"], float(m["px"])) if m["px"] else ("°", float(m["turn"])) if m["turn"] else ("×", float(m["size"])) if m["size"] else
+                (m["colour"], float(m["by"])) if m["colour"] else ("to", m["to"]) for m in FAR.finditer(how)]
         return [] if ("×", 0.0) in far else far
+
+    @property
+    def comes(self) -> bool:
+        """Whether it enters then, and comes to its place from so far."""
+        return bool(re.match(r"\s*من\b", self.how))
+
+    @property
+    def size(self) -> dict[str, float]:
+        """The same with no direction, by the kinds of LEAST: of a growth, how many times, or how many times smaller."""
+        far = dict(self.far)
+        gone = math.hypot(far.pop("x", 0), far.pop("y", 0))
+        return {**({"px": gone} if gone else {}), **{kind: max(v, 1 / v) if kind == "×" else abs(v) for kind, v in far.items() if kind != "to"}}
 
 
 @dataclass
@@ -147,6 +163,7 @@ class Picture:
     said: dict[str, str] = made(default_factory=dict)              # what each is
     moves: dict[str, tuple] = made(default_factory=dict)           # what its row says of its joints and of its parts, or that it has none
     scenes: dict[str, str] = made(default_factory=dict)            # the scene whose image each is made from
+    away: dict[str, float] = made(default_factory=dict)            # of a place and its parts, those whose row says how many px behind the stage
     place: bool = False
     twice: list[str] = made(default_factory=list)
 
@@ -205,7 +222,7 @@ class Scenes:
         self.rows: list[SceneRow] = []
         self.images: dict[str, Picture] = {}
         self.acts: list[Act] = []
-        for c in table(self.text):
+        for i, c in enumerate(table(self.text)):
             if SCENE.fullmatch(c[0]):
                 said = next((x for x in c[1:] if LINE.match(x)), "")
                 self.rows.append(SceneRow(c[0], expand(said, order), said, cards.get(c[0])))
@@ -213,13 +230,17 @@ class Scenes:
                 self.picture(*(([*c[:3], "", *c[3:]] if len(c) < 6 else c) + [""] * 5)[:6])      # a row with a cell short has none for its joints
             elif LINE.fullmatch(c[0]):
                 _, name, said, how = (c + [""] * 3)[:4]
-                self.acts += [Act(c[0], x, said, how.replace("`", "")) for x in latin(name) or [""]]      # what does the same is in one row
+                names, hows = latin(name) or [""], [x.strip() for x in how.replace("`", "").split("/")]      # what moves together is in one row, each as far or by its own
+                self.acts += [Act(c[0], x, said, far, i) for x, far in zip(names, hows if len(hows) == len(names) else ["/".join(hows)] * len(names))]
         self.model = next(iter(SCENE.findall(field(self.head, MODEL) or "")), "")      # the scene the looks were made of
 
     def picture(self, name: str, thing: str, said: str, bends: str, parts: str, scene: str) -> None:
         """A row of «العناصر»."""
         p, thing = self.images.setdefault(name, Picture(name)), "".join(latin(thing)[:1])
         p.place = p.place or not thing
+        if not thing:      # the place itself is as far as the farthest of it
+            p.away = {name: float(px[1]) for name, cell in [("", said), *((name, cell) for name, cell in re.findall(r"`([\w.-]+)`([^`]*)", parts))] if (px := AWAY.search(western(cell)))}
+            parts = AWAY.sub("", western(parts))
         p.twice += [thing or name] if thing in p.things else []
         p.joints[thing], p.things[thing] = ([f"{thing}.{x}" if thing else x for x in latin(cell)] for cell in (bends, parts))
         p.said[thing], p.moves[thing], p.scenes[thing] = said, (bends, parts), next(iter(SCENE.findall(scene)), "")
@@ -231,9 +252,8 @@ class Scenes:
 
     def lowered(self, before: Scenes) -> list[str]:
         """What moves here less than it did in an earlier version, or not at all with that line."""
-        size = lambda act: {kind: abs(math.log(v)) if kind == "×" else abs(v) for kind, v in act.far if kind != "to"}
         now = {(a.line, a.name): a for a in self.acts}
-        gone = lambda was, act: not act or any(size(act).get(kind, 0) < v for kind, v in size(was).items())
+        gone = lambda was, act: not act or any(act.size.get(kind, 0) < v for kind, v in was.size.items())
         return [f"{a.line} {a.name} ({a.how}، وصار {act.how if act else 'بلا صف'})" for a in before.acts if gone(a, act := now.get((a.line, a.name)))]
 
     def change(self, sid: str) -> list[str]:

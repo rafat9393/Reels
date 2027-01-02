@@ -194,6 +194,8 @@ class Check:
             for thing, sid in p.scenes.items():
                 if sid not in {s.id for s in scenes.rows}:
                     self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say which scene's image it is made from")
+            if p.things.get("") and (near := [x or name for x in ("", *p.things[""]) if x not in p.away]):
+                self.fail("elements", f"{name}: its row does not say how far behind the stage it is, with its parts ({', '.join(near)}): 900 px beside what the place is, and beside each part its own")
         self.motion(scenes)
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
         self.report.append(f"the scenes' elements on {len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
@@ -212,7 +214,6 @@ class Check:
             inner |= {f"{of}.{x}" for x in p.inner}
             asked |= {f"{of}.{x}" for x in (sum(p.joints.values(), []) if p.place else p.inner)}      # a place's parts are its distances
         lines, real = [lid for s in scenes.rows for lid in s.lines], set()
-        seen = lambda kind, v: max(v, 1 / v) >= LEAST["×"] if kind == "×" else abs(v) >= LEAST[kind]
         for a in scenes.acts:
             at, far = f"{a.line} {a.name or 'a row with no name'}", a.far
             if a.line not in lines:
@@ -222,12 +223,12 @@ class Check:
             if len(words(a.said)) < 2:
                 self.fail("motion", f"{at}: its row does not say what is seen")
             if not far:
-                self.fail("motion", f"{at}: «{a.how}» does not say how far: 300 px, 40°, ×1.5, {COLOUR[0]} -40 (or {', '.join(COLOUR[1:])}), or the name of what it becomes")
+                self.fail("motion", f"{at}: «{a.how}» does not say how far: x 300, y -120, 40° (clockwise; -40° the other way), ×1.5, {COLOUR[0]} -40 (or {', '.join(COLOUR[1:])}), or the name of what it becomes")
             for kind, v in far:
                 if kind == "to" and v not in things:
                     self.fail("motion", f"{at}: it becomes {v}, which is no thing of «العناصر»")
-                elif kind != "to" and not seen(kind, v):
-                    self.fail("motion", f"{at}: a phone does not show «{a.how}»")
+            if any(v < LEAST[kind] for kind, v in a.size.items()):
+                self.fail("motion", f"{at}: a phone does not show «{a.how}»")
             if any(kind != "to" for kind, _ in far):
                 real.add(a.line)
         if still := [lid for lid in lines if lid not in real]:

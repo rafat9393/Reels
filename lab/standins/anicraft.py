@@ -26,16 +26,14 @@ COMMANDS = {"file.new": "{width, height, fps}", "file.save": "{path, confirm}", 
             "library.place": "{symbol | bitmap, x, y}", "element.set_transform": "{x?, y?, sx?, sy?, rotation?}", "element.set_alpha": "{alpha}", "element.set_filters": "{filters}", "element.swap_symbol": "{symbol}",
             "modify.transformation_point": "{x, y}", "modify.convert_to_symbol": "{name, kind}", "symbol.edit": "{symbol}", "symbol.exit": "{all?}", "symbol.set_kind": "{kind, symbol?}",
             "camera.add": "{}", "camera.set": "{frame, x?, y?, zoom?, rotation?}", "ease.save": "{name, easing, replace?}", "ease.info": "{saved}", "ease.delete": "{name}"}
-CURVES = json.loads((Path(__file__).parent / "easings.json").read_text(encoding="utf-8"))      # as AniCraft 0.3.0 says them (ease.info)
+CURVES = json.loads((Path(__file__).parents[2] / "tools" / "lib" / "easings.json").read_text(encoding="utf-8"))      # as AniCraft 0.3.0 says them (ease.info)
 
 
 def points(easing) -> list[tuple]:
     """An easing as the points of its curve, one after another: a start, then two controls and an end for every piece."""
     if isinstance(easing, dict):
-        return [tuple(p) for p in easing["custom"]]
-    if isinstance(easing, list) and len(easing) == 4:
-        return [(0, 0), tuple(easing[:2]), tuple(easing[2:]), (1, 1)]
-    if easing not in CURVES:
+        return [tuple(p) for p in easing["custom"]] if "custom" in easing else [(0, 0), tuple(easing["bezier"][:2]), tuple(easing["bezier"][2:]), (1, 1)]
+    if not isinstance(easing, str) or easing not in CURVES:
         raise ValueError(f"no easing {easing!r}")
     return [tuple(p) for p in CURVES[easing]]
 

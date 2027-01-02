@@ -20,9 +20,9 @@ FINE = 2      # a drawing is drawn at up to so many times its size, for what is 
 @functools.lru_cache(64)
 def picture(file, when: float, size: tuple, k: float, whole: bool, bent: tuple) -> tuple[Image.Image, float, float]:
     """What a piece shows, k pixels to one of its image, and where its corner lies from its middle. bent: its joints (Plan.bent)."""
-    if file.suffix != ".svg":
+    if file.suffix != ".svg":      # k: 1, a half, a quarter … of the image
         with Image.open(file) as im:
-            return im.convert("RGBA"), 0, 0
+            return im.convert("RGBA").reduce(round(1 / k)), 0, 0
     data, past = file.read_bytes(), shapes.PAST if whole else 4      # a place goes on past the frame
     x, y, w, h = svg.box(data)
     ends = [c + s * v / 2 for s in (-1, 1) for c, v in zip((x + w / 2, y + h / 2), size)]
@@ -35,26 +35,26 @@ def picture(file, when: float, size: tuple, k: float, whole: bool, bent: tuple) 
 def put(frame: Image.Image, piece: Piece, m: tuple, alpha: float, bent: tuple = ()) -> None:
     """Draws a piece on the frame; m: from its image's pixels, about its middle, to the frame's."""
     if alpha > 0 and (seen := on_frame(piece.file, piece.file.stat().st_mtime, tuple(piece.size), piece.corner and tuple(c - m for c, m in zip(piece.corner, piece.centre)),
-                                       not piece.part, tuple(round(v, 4) for v in m), alpha, bent)):
+                                       not piece.part, tuple(round(v, 4) for v in m), alpha, bent, frame.size)):
         frame.alpha_composite(*seen)
 
 
 @functools.lru_cache(16)      # what stands still is the same on the next frame
-def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, m: tuple, alpha: float, bent: tuple) -> tuple[Image.Image, tuple] | None:
+def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, m: tuple, alpha: float, bent: tuple, screen: tuple) -> tuple[Image.Image, tuple] | None:
     """What of a piece is on the frame, and where."""
     large = max((m[0] ** 2 + m[1] ** 2) ** 0.5, (m[2] ** 2 + m[3] ** 2) ** 0.5)
     if large < 0.002:
         return None
-    k = 1.0 if corner else 0.25 if large <= 0.25 else 0.5 if large <= 0.5 else 1.0 if large <= 1 else float(FINE)
+    k = next((k for k in (1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2) if large <= k and k * min(size) > 3), 1.0)      # so that none of its pixels is skipped
+    if not corner:
+        k = max(k, 0.25) if large <= 1 else float(FINE)
     im, left, top = picture(file, when, size, k, whole, bent)
     if corner:
         left, top = corner
-        while large * 2 <= 1 and min(im.size) > 3:      # so that none of its pixels is skipped
-            im, k, large = im.reduce(2), k / 2, large * 2
     to = mul(m, (1 / k, 0, 0, 1 / k, left, top))      # from the picture's own pixels
     ends = [apply(to, p) for p in ((0, 0), (im.width, 0), (0, im.height), im.size)]
     x0, y0 = max(int(min(x for x, _ in ends)), 0), max(int(min(y for _, y in ends)), 0)
-    x1, y1 = min(int(max(x for x, _ in ends)) + 2, W), min(int(max(y for _, y in ends)) + 2, H)
+    x1, y1 = min(int(max(x for x, _ in ends)) + 2, screen[0]), min(int(max(y for _, y in ends)) + 2, screen[1])
     if x0 >= x1 or y0 >= y1:
         return None
     back = inverse(mul((1, 0, 0, 1, -x0, -y0), to))
@@ -64,25 +64,33 @@ def on_frame(file, when: float, size: tuple, corner: tuple | None, whole: bool, 
     return out, (x0, y0)
 
 
-def frame(plan: Plan, f: int, text: bool = True, camera: bool = True) -> Image.Image:
-    """The scene on a frame, each line of text there from its start, whole; or, with no camera, as its elements were placed."""
-    out, deepest = Image.new("RGBA", (W, H), "#FFFFFF"), sorted(plan.elements.values(), key=lambda e: -plan.later.get(e.name, e.depth))
+@functools.lru_cache(64)
+def letters(file, k: float) -> Image.Image:
+    with Image.open(file) as im:
+        return im.convert("RGBA").resize((round(im.width * k), round(im.height * k)), Image.LANCZOS) if k != 1 else im.convert("RGBA")
+
+
+def frame(plan: Plan, f: int, text: bool = True, camera: bool = True, k: float = 1.0, typed: bool = False) -> Image.Image:
+    """The scene on a frame, k of its size, each line of text there from its start, whole, or as far as it is typed; or, with no camera, as its
+    elements were placed."""
+    out, deepest = Image.new("RGBA", (round(W * k), round(H * k)), "#FFFFFF"), sorted(plan.elements.values(), key=lambda e: -plan.later.get(e.name, e.depth))
+    small = lambda m: mul((k, 0, 0, k, 0, 0), m) if k != 1 else m
     for e in deepest:
         if not e.piece.joint and (m := plan.matrix(e, f, camera)):
             piece, state = e.at(f)
-            put(out, piece, m, alpha := state["alpha"] if state["scale"] else 0, plan.bent(e, f))
+            put(out, piece, small(m), alpha := state["alpha"] if state["scale"] else 0, plan.bent(e, f))
             if piece.still:
-                put(out, replace(piece, file=piece.still), plan.matrix(e, f, camera, True), alpha)
+                put(out, replace(piece, file=piece.still), small(plan.matrix(e, f, camera, True)), alpha)
     for t in plan.texts if text else ():
         if t["start"] <= f < t["end"]:
-            with Image.open(t["card"]["dir"] / "card.png") as im:
-                out.alpha_composite(im.convert("RGBA"), cards.corner(im, t["x"], t["y"]))
+            im = letters(t["steps"][min((f - t["start"]) // t["each"], len(t["steps"]) - 1)] if typed else t["card"]["dir"] / "card.png", k)
+            out.alpha_composite(im, cards.corner(im, k * t["x"], k * t["y"]))
     return out.convert("RGB")
 
 
 def unread(plan: Plan, shot: Callable[[int], Image.Image]) -> list[str]:
     """The lines that do not stand out from what is behind them at some moment while they are up, each with the nearest place where it does
-    all that time. shot: the scene on a frame, without its text."""
+    all that time, and others clear of it. shot: the scene on a frame, without its text."""
     import numpy as np
     seen, fails = functools.cache(shot), []
     for t in plan.texts:
@@ -98,10 +106,12 @@ def unread(plan: Plan, shot: Callable[[int], Image.Image]) -> list[str]:
             continue
         dull = lambda colours: np.logical_or.reduce([contrasts(seen(f), c)[0] < CONTRAST for f in frames for c in colours])
         said = f"line {t['n']}, {t['id']}: {name} {colours[name]} at worst {ratio:.2f}:1, on {hexc(behind)} at {f / FPS:.2f} s, under {CONTRAST}:1; "
-        if at := cards.nearest(card, t["x"], t["y"], dull(colours.values())):
-            fails.append(f"{said}in these colours it stands at x {at[0]:g}, y {at[1]:g}, the nearest place")
+        near = lambda x, y: np.hypot(x - t["x"], y - t["y"])
+        where = lambda colours: "; ".join(f"x {x:g}, y {y:g}" for x, y in cards.places(card, dull(colours), near))
+        if at := where(colours.values()):
+            fails.append(f"{said}in these colours it stands at {at}, the nearest first")
             continue
-        others = " and ".join(f"{c} at x {at[0]:g}, y {at[1]:g}" for c in ("#FFFFFF", "#000000") if (at := cards.nearest(card, t["x"], t["y"], dull([c]))))
+        others = " and ".join(f"{c} at {at}" for c in ("#FFFFFF", "#000000") if (at := where([c])))
         a, b, c, d = t["card"]["letters"]
         fails.append(f"{said}no place holds its {c - a + 2 * EDGE}×{d - b + 2 * EDGE} in these colours all the time it is up, " + (f"but {others} would" if others else "nor in white or black"))
     return fails
