@@ -508,7 +508,7 @@ def necks(own: np.ndarray, sizes: np.ndarray, boxes: list[tuple]) -> list[np.nda
             x, y = np.rint(line[0] + (line[1] - line[0]) * t).astype(int).T
             a, b, c, d = line[0], line[1], held[:, 0], held[:, 1]
             meet = (held[:, :, None] == line[None, None]).all(3).any((1, 2))
-            if (own[y, x] == n).all() and not ((side(a, b, c) * side(a, b, d) < 0) & (side(c, d, a) * side(c, d, b) < 0) & ~meet).any():
+            if (own[y, x] == n).mean() > 0.9 and not ((side(a, b, c) * side(a, b, d) < 0) & (side(c, d, a) * side(c, d, b) < 0) & ~meet).any():
                 held = np.concatenate([held, line[None]])
         out += list(held)
     return out
