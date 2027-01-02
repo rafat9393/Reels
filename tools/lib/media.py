@@ -13,6 +13,9 @@ from lib.frame import FPS, SECONDS, H, W
 from lib.paths import Fail
 
 LOUDNESS, PEAK = -14, -1      # LUFS ±1, and the highest true peak in dBTP
+HEARD = 16000                 # samples a second: enough to measure a voice by
+OVER = 10                     # dB: how far the voice stands over all else through a line
+WORD = 0.4                    # s: what is as loud as the voice for so long hides a word of it
 
 
 def _tool(argv: list[str]) -> subprocess.CompletedProcess:
@@ -36,12 +39,35 @@ def duration(path: Path) -> float:
         raise Fail(f"{path} has no length that ffprobe can read: WAV, MP3 and M4A do") from e
 
 
+def samples(path: Path):
+    """A sound as one channel, HEARD numbers a second."""
+    import numpy as np
+    return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(HEARD), "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
+
+
+def levels(heard, each: float):
+    """The power of a sound in every stretch of so many seconds."""
+    import numpy as np
+    n = round(each * HEARD)
+    return (np.pad(heard, (0, -len(heard) % n)).reshape(-1, n) ** 2).mean(axis=1)
+
+
 def loudest(path: Path) -> float:
     """The second at which a sound first comes within 1 dB of its loudest twentieth of a second."""
-    import numpy as np
-    heard = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "2", "-ar", "8000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
-    power = (np.pad(heard, (0, -len(heard) % 800)).reshape(-1, 800) ** 2).mean(axis=1)
+    power = levels(samples(path), 0.05)
     return int((power >= power.max(initial=0) * 10 ** -0.1).argmax()) / 20 if len(power) else 0.0
+
+
+def off_by(voice: Path, lines: dict[str, dict]) -> float:
+    """How many seconds after the voice its lines are timed (before it, under 0), or 0 where they go with it: a voice falls between one line and the next."""
+    import numpy as np
+    quiet = np.convolve(np.maximum(10 * np.log10(levels(samples(voice), 0.01) + 1e-9), -60), np.ones(9) / 9, "same")
+    told, shifts = [*lines.values()], np.arange(-300, 301, 5)
+    between = np.array([50 * (a["end"] + b["start"]) for a, b in zip(told, told[1:])])
+    if len(between) < 8 or not len(quiet):
+        return 0.0
+    fall = quiet[np.clip(np.rint(between + shifts[:, None]).astype(int), 0, len(quiet) - 1)].mean(1)
+    return -shifts[fall.argmin()] / 100 if fall[abs(shifts) <= 40].min() - fall.min() > 5 else 0.0
 
 
 def frames_in(folder: Path) -> list[Path]:
@@ -96,6 +122,12 @@ def joined(films: list[Path], out: Path, sound: Path) -> float:
 
 # ---------- the reel ----------
 
+def frame_of(film: Path, second: float, out: Path) -> bool:
+    """A frame of a film as a picture. ffmpeg gives the first one that starts no earlier, so it is asked for half a frame before."""
+    _tool(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(second - 0.5 / FPS, 0):.4f}", "-i", str(film), "-frames:v", "1", str(out)])
+    return out.is_file()
+
+
 def loudness(path: Path) -> tuple[float | None, float | None]:
     said = _tool(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
     last = lambda pattern: next((float(x) for x in reversed(re.findall(pattern, said))), None)
@@ -139,8 +171,48 @@ def length_fails(timings: dict, length: float) -> list[str]:
     return fails
 
 
-def check_reel(reel: Path, timings: dict, qa: Path) -> list[str]:
-    """The exported file by its numbers, and a frame every 5 s with the safe area over it (contact.png). What it fails."""
+def covered(reel: Path, voice: Path, lines: dict[str, dict]) -> tuple[list[float], list[str]]:
+    """How many dB the voice stands over the music and the sounds in each line; and the lines that these come too near to, or hide a word of. What of
+    the reel's sound is the voice, as the export passed it on, is fitted to the voice's own file; the rest is all that is under it."""
+    import numpy as np
+    whole, own = samples(reel), samples(voice)
+    n = max(len(whole), len(own))
+    size = 2 ** (n + HEARD).bit_length()
+    near, far = np.fft.rfft(own, size), np.fft.rfft(whole, size)
+    like = np.fft.irfft(far * near.conj(), size)      # the voice may have come out some samples later, and its tone a little otherwise
+    late = int(np.r_[like[:HEARD // 10], like[-HEARD // 10:]].argmax())
+    late -= 2 * (HEARD // 10) if late >= HEARD // 10 else 0
+    taps = np.arange(late - 32, late + 33)
+    self_like = np.fft.irfft(near * near.conj(), size)
+    by = self_like[np.abs(taps[:, None] - taps)]
+    passed = np.linalg.solve(by + np.eye(len(taps)) * (self_like[0] * 1e-6 + 1e-9), like[taps])
+    kernel = np.zeros(size)
+    kernel[taps] = passed
+    heard = np.fft.irfft(near * np.fft.rfft(kernel), size)[:len(whole)]
+    each, bit = round(WORD / 2 * HEARD), round(WORD / 16 * HEARD)
+    a, b = (np.pad(x, (0, -len(whole) % each)).reshape(-1, bit) for x in (heard, whole))
+    a = a * np.maximum((a * b).sum(1) / ((a * a).sum(1) + 1e-9), 0)[:, None]      # and louder here and softer there
+    speech, rest = ((x ** 2).reshape(-1, each).mean(1) for x in (a, b - a))
+    speaks, fails = speech > speech.max(initial=0) * 1e-3, []
+    stands = {}
+    db = lambda x, y: 10 * float(np.log10((x + 1e-12) / (y + 1e-12)))
+    for lid, line in lines.items():
+        at = [i for i in range(round(line["start"] * HEARD / each), min(round(line["end"] * HEARD / each), len(speaks))) if speaks[i]]
+        if not at:
+            continue
+        over = db(speech[at].mean(), rest[at].mean())
+        hidden = [i for i in at if i + 1 in at and speech[at].mean() / 10 < speech[i:i + 2].mean() < rest[i:i + 2].mean()]
+        stands[lid] = over
+        if hidden and over >= OVER:
+            fails.append(f"{lid}: something at {hidden[0] * each / HEARD:.1f} s is louder than the voice")
+    if near := [f"{lid} {over:.1f}" for lid, over in stands.items() if over < OVER]:
+        fails.append(f"the voice stands less than {OVER} dB over the music and the sounds in {', '.join(near)}")
+    return [*stands.values()], fails
+
+
+def check_reel(reel: Path, video: Path, timings: dict, qa: Path, melted: dict[str, int]) -> list[str]:
+    """The exported file by its numbers, and every join of two scenes with the safe area over it (contact.png). melted: how many frames a scene takes to
+    come in over the one before it, of those that do not with a cut. What it fails."""
     from PIL import Image
     from lib import sheets
     info = probe(reel)
@@ -150,18 +222,21 @@ def check_reel(reel: Path, timings: dict, qa: Path) -> list[str]:
         raise Fail(f"{reel} holds no picture")
     lufs, peak = loudness(reel) if au else (None, None)
     fails = [*picture_fails(v, length), *sound_fails(au, lufs, peak), *length_fails(timings, length)]
+    stands, hides = covered(reel, video / timings["audio"]["file"], timings["lines"]) if au else ([], [])
+    fails += hides
     qa.mkdir(parents=True, exist_ok=True)
     tiles = []
     with tempfile.TemporaryDirectory() as tmp:
-        for t in range(0, max(1, int(length)), 5):
-            png = Path(tmp) / f"{t}.png"
-            _tool(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(reel), "-frames:v", "1", str(png)])
-            if png.is_file():
-                with Image.open(png) as im:
-                    tiles.append(sheets.Tile(sheets.framed(im, 5), f"{t} s"))
-        sheets.pages(tiles, qa / "contact.png", cols=9)
+        for sid, s in timings["scenes"].items():
+            f, by = s["start_frame"], melted.get(sid, 1)
+            for at in sorted({max(f - by, 0), f, *((f + by,) if sid in melted else ())}):
+                if frame_of(reel, at / FPS, png := Path(tmp) / f"{at}.png"):
+                    with Image.open(png) as im:
+                        tiles.append(sheets.Tile(sheets.framed(im, 5), f"{at / FPS:.2f} s", f"to {sid}" if at < f else sid))
+        sheets.pages(tiles, qa / "contact.png", cols=8)
     said = [f"{reel.name}: {v.get('width')}×{v.get('height')}, {length:.2f} s, {v.get('codec_name')} {v.get('pix_fmt')}, "
-            f"{au.get('codec_name') if au else 'no audio'}, {lufs} LUFS, peak {peak} dBTP", *(f"FAIL {f}" for f in fails),
+            f"{au.get('codec_name') if au else 'no audio'}, {lufs} LUFS, peak {peak} dBTP"
+            + (f", the voice {min(stands):.0f} to {max(stands):.0f} dB over the rest" if stands else ""), *(f"FAIL {f}" for f in fails),
             f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]
     (qa / "video-check.txt").write_text("\n".join(said) + "\n", encoding="utf-8")
     print("\n".join(said))

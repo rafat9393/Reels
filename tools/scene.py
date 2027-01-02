@@ -1,51 +1,35 @@
 #!/usr/bin/env python3
-"""Scenes in AniCraft, from the executor's scripts to their frames (stages 04 and 05).
+"""Scenes in AniCraft, from the executor's scripts to their frames (stages 04 and 05). The scripts are those of tools/board.py.
 
   python3 tools/scene.py build  <video> S03 [S04 ...]             # builds, checks, and draws each one's moments
   python3 tools/scene.py build  <video> S03 --look 1.2,3.4        # the same, with these moments too
   python3 tools/scene.py export <video> S03 [S04 ...]             # full-size frames, and a preview with the voice
   python3 tools/scene.py export <video> --version 1               # the whole reel: renders/preview-v1.mp4
 
-The script is the scene's own, scenes/S03/scene.jsonl, as stage 02 left it (tools/board.py --help), and here in full:
+build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over what «الحركة» says
+of it; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene; of any other scene
+its start, its change and its end.
+—
+With the scenes named, one that was built before and continues one of them is built again when its end has changed. A scene's change is its moment
+least like the other two, the text aside. Of the script's commands, those before the first move or swap run when everything is placed and nothing
+has moved yet, the others last; what they change is not carried over to a scene that continues this one.
 
-  {"move": "N02.man.arm", "at": 0.4, "for": 0.4, "by": {"rotation": 35}, "ease": "BackOut"}
-  {"move": "N02.man.head", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
-  {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
-  {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}
-
-move    also of a joint, which bends the drawing there with all that lies beyond it, and of a part, about its axis, each by its name.
-        A run of moves is one line: "by" or "to" is a list of states, taken one after another, with one "for" and one "ease" for all or a
-        list of them; and one "at", from which each starts as the one before it ends, or a list. In a run "by" counts from where the line
-        found the element, so {} is back there. A swap may stand where one of its moves ends and the next starts, in a line after it.
-        An act of several is one line too: each by its name, with its own run of "by", on the times and easings of the line.
-add     also "filters": as AniCraft takes them; "without": ["hat"], a part of it that does not come with it: {"add": "N02.man.hat", "at": 2}
-        brings it in later, where it lies.
-cmd     any AniCraft command (python3 tools/commands.py anicraft <word>), its frames from 0. "@name" is the layer of an element, a text or
-        the camera, "@name#symbol" its symbol; with "as": "x" its answer is kept, "@x#symbol" being one value of it. Those before the first
-        move or swap run when everything is placed and nothing has moved yet, the others last. What it changes is not carried over to a
-        scene that continues this one.
-
-With the scenes named, one that was built before and continues one of them is built again when its end has changed.
-
-build draws, in the scene's folder, qa/look.png: large, how the scene before ended, how this one starts and how it ends, over what
-«الحركة» says of it; then its other moments, never more than a second apart. And in renders/, at full size: every moment of the model scene; of
-any other scene its start, its change (the moment least like the other two, the text aside) and its end. Those that are not as before are
-named apart.
-It FAILs what tools/board.py FAILs, on what AniCraft draws, and a text gone before its line is spoken.
-
-export has Gemini Decision look at each scene that passes, by its clip without the voice: it FAILs one in which what a row of «الحركة» says is not
-seen to happen, or in which someone or something stands on nothing, a broken piece is left in the air, a limb has no body or a large part of
-something is missing. Its answer is a reason to look, and the same scene is not asked about twice.
+build FAILs what tools/board.py FAILs, on what AniCraft draws, and a text gone before its line is spoken. export has Gemini Decision look at each
+scene that passes, by its clip without the voice: it FAILs one in which what a row of «الحركة» says is not seen to happen, or in which someone or
+something stands on nothing, a broken piece is left in the air, a limb has no body or a large part of something is missing. Its answer is a reason
+to look, and the same scene is not asked about twice.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from lib import paths, record
@@ -200,7 +184,7 @@ ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهم�
 
 
 def build(video: Path, a) -> int:
-    from lib import sheets, stage
+    from lib import sheets, stage, words
     from lib.anicraft import Refused
     if a.look and len(set(a.scenes)) > 1:
         raise paths.Fail("--look names moments of one scene")
@@ -234,6 +218,8 @@ def build(video: Path, a) -> int:
             passed = False
         sys.stdout.flush()
         return not passed
+    with ProcessPoolExecutor(min(len(todo), os.cpu_count() or 1)) as pool:
+        list(pool.map(words.settle, [sc for sc in todo if sc.script.is_file()]))
     plans = {sc.sid: ready(sc) for sc in todo}      # every script is read before AniCraft starts
     bad = [sc.sid for sc in todo if not plans[sc.sid] or record.timed(video, f"scene.py build {sc.sid}", one, sc, plans[sc.sid])]
     if len(todo) > 1:
@@ -305,47 +291,6 @@ def export(video: Path, a) -> int:
                         "الريل متتاليًا: هل يختلف كل مشهد عن جاره؟ وهل يبدأ من حيث انتهى ما قبله، أو ينتقل بما في بطاقته؟")
     print("\n".join(f"FAIL {f}" for f in fails), end="\n" if fails else "")
     return 1 if fails else 0
-
-
-# ---------- what the opening of a stage gives ----------
-
-def brief(video: Path, names: list[str]) -> int:
-    """What each scene is built from: its card, its lines on its own time with what moves with each, the joints and parts of its things, and its
-    script."""
-    import board
-    from lib import sheets, stage
-    from lib.script import scenes_of
-    asked, table = stage.scenes(video, names), scenes_of(video)
-    print("\n\n".join("\n".join(of_scene(sc, table, {x.sid for x in asked})) for sc in asked))
-    if len(asked) > 1:
-        shown = [page for page, held in board.pages(video).items() if {sc.sid for sc in asked} & set(held)]
-    else:      # what moves by itself in its things too, for the scene that the others are made after
-        used = stage.used(asked[0]) if asked[0].script.is_file() else []
-        shown = [asked[0].dir / "board.png", *(video / "vectors" / name / "parts.png" for name in dict.fromkeys(x.partition(".")[0] for x in used))]
-    print()
-    sheets.together("as composed", [f for f in shown if f.is_file()])
-    return 0
-
-
-def of_scene(sc, table, asked: set[str]) -> list[str]:
-    from lib import placed, stage, things
-    script = stage.newest_script(sc.video)
-    out = [table.card(sc.sid), "", f"{sc.sid} is {sc.length:.2f} s; its lines, in its seconds, and what moves with each:"]
-    for lid in sc.lines:
-        out.append(f"{lid} {max(sc.voice[lid][0], 0):.2f}–{min(sc.voice[lid][1], sc.length):.2f}: {script.lines[lid].text}")
-        out += [f"  {a.name}, {a.how}: {a.said}" for a in table.moves(sc.sid) if a.line == lid]
-    for name in stage.used(sc) if sc.script.is_file() else []:
-        of, _, part = name.partition(".")
-        whole, *inner = things.held(sc.video, of).whole(part)
-        if inner:
-            out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + (" (a joint)" if p.joint else "" if p.pivot == p.centre and not p.tilt else " (about its axis)") for p in inner))
-    if left := stage.as_in_image(sc) if sc.script.is_file() else []:
-        out.append(f"as it stands in the scene's image: {placed.said(sc.video, sc.sid, left, tuple(stage.used(sc)))}")
-    if (before := sc.before) and before.sid not in asked and before.script.is_file():
-        e = stage.ended(sc.video, before.sid)
-        show = lambda s: ", ".join(f"{k} {round(x, 2):g}" for k, x in s.items())
-        out += [f"{before.sid} ended so: camera {show(e['camera'])}", *(f"{x['name']}: {show(x['state'])}" for x in e["elements"] if not x["root"])]
-    return [*out, f"scenes/{sc.sid}/scene.jsonl:", sc.script.read_text(encoding="utf-8").strip() if sc.script.is_file() else "not written yet"]
 
 
 def run() -> int:

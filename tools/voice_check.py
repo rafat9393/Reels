@@ -16,7 +16,7 @@ Writes voice/timings.json when everything passes, to which script_check.py --sce
 
 FAIL (exit 1; there is no timings.json then): a line with no cue, or cues without ids that are not as many as the lines; a cue
 that shares under a third of its line's words; a cue that ends before it starts, comes out of order, overlaps the next by over
-0.1 s, or ends after the audio; a voice outside 60–100 s.
+0.1 s, or ends after the audio; times that are not where the lines are heard; a voice outside 60–100 s.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from pathlib import Path
 from lib import paths, record      # paths goes on in the tools' own Python, so it comes before what needs its packages
 from lib import cards
 from lib.frame import SECONDS
-from lib.media import duration
+from lib.media import duration, off_by
 from lib.script import LINE, Script, cells, shown, words
 
 AUDIO = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".aif", ".aiff")
@@ -161,6 +161,8 @@ def check(video: Path, a) -> int:
     length, end = duration(audio), max((c["end"] for c in timed.values()), default=0.0)
     if end > length + 0.2:
         fails.append(f"the last cue ends at {end:.2f} s, after the audio's {length:.2f} s")
+    if not fails and (late := off_by(audio, timed)):
+        fails.append(f"the lines are heard about {abs(late):.1f} s {'before' if late > 0 else 'after'} their times: the timing file is of another version of this voice")
     if not SECONDS[0] <= length <= SECONDS[1]:
         fails.append(f"the voice is {length:.2f} s; a reel is {SECONDS[0]}–{SECONDS[1]} s")
     report = [f"{audio.name}: {length:.2f} s; {len(cues)} timed cues for {len(script.order)} lines, the last ends at {end:.2f} s", ""]

@@ -33,9 +33,11 @@ def unsafe(left: float, top: float, right: float, bottom: float) -> str:
 
 def letters_mask(card, x0: int, y0: int):
     """Where a text card's letters sit on the frame, with their EDGE."""
-    from PIL import Image, ImageFilter
+    import numpy as np
+    from PIL import Image
+    from lib.shapes import spread
     mask = Image.new("L", (W, H), 0)
-    mask.paste(card.getchannel("A").point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(2 * EDGE + 1)), (x0, y0))
+    mask.paste(Image.fromarray(np.uint8(spread(np.asarray(card.getchannel("A")) > 40, EDGE)) * 255), (x0, y0))
     return mask
 
 

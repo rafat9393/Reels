@@ -1,72 +1,71 @@
 #!/usr/bin/env python3
 """The scenes composed from their scripts, with their text, before AniCraft: from the images of their elements (stage 02), then from the
-drawings that are made over these (stage 03); and the whole reel as it moves, with the voice. The choice is always made by looking.
+drawings that are made over these (stage 03); and the whole reel as it moves, with the voice.
 
   python3 tools/board.py <video>              # every scene
   python3 tools/board.py <video> S03 S04      # these
 
-The script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). Of a scene that has none the first is written here, from its rows
-of «العناصر» and «الحركة», its image and the voice; from then on it is the executor's.
+A scene's script is scenes/S03/scene.jsonl, one JSON object a line (# starts a comment). The first is written here, from its rows of «العناصر»
+and «الحركة», its image and the voice; from then on it is the executor's.
 
   {"add": "N01", "depth": {"N01": <px>, "floor": <px>}}
   {"add": "N02.man", "on": "N01.floor"}
   {"add": "N03.bird", "x": [120, 540, 900], "y": [300, 220, 410], "size": [90, 130, 80], "at": 0.4, "each": 0.1}
-  {"text": "L01-01", "x": 540, "y": 420, "ink": "#rrggbb", "accent": "#rrggbb"}
-  {"move": "N03.bird", "at": 1.6, "for": 0.5, "to": {"x": [300, 610, 720], "y": 900}}
-  {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}}
-  {"swap": "N02.man.head", "to": "N02.head-tense", "at": "L01-02"}
+  {"text": "L01-01"}
+  {"move": "N02.man", "at": "L01-02", "for": 0.3, "by": {"y": 60, "rotation": -8}, "ease": "CubicOut"}
+  {"move": "N02.man.arm", "at": 1.3, "for": [0.12, 0.3, 0.6], "by": [{"rotation": 14}, {"rotation": -6}, {}], "ease": ["CubicOut", "BackOut", "SineInOut"]}
+  {"move": {"N02.man": [{"x": 30}, {}], "N02.man.arm": [{"rotation": -40}, {}], "camera": [{"zoom": 1.08}, {}]}, "at": "L01-02", "for": [0.1, 0.4]}
   {"move": "camera", "at": 0, "for": 2.8, "from": {"x": <px>, "zoom": <%>}, "to": {"x": <px>, "zoom": <%>}, "ease": "SineInOut"}
-  {"sound": "<what is heard>", "at": 2.1}
+  {"swap": "N02.man.head", "to": "N02.head-tense", "at": "L01-02"}
   {"remove": "N03.bird", "at": 3.4}
+  {"sound": "<what is heard>", "at": 2.1}
   {"continue": "S02", "drop": ["N07.cup"]}
 
 Times are seconds from the scene's start, or a line of the voice: "L01-02" (it starts), "L01-02.end", "L01-02+0.3".
-add     a place, N01, which fills the frame, or a thing of an image, N02.man, with the joints and parts that its row names once it is drawn:
-        until then what moves, swaps or covers with these waits. x, y: where its middle stands. "size": the px of its longer side on the
-        frame, or "scale" (1 = as on its image). What a thing's line does not say of these is as the thing stands in the scene's image.
-        "on": what it stands on, is in or is held by, on the stage already: it is as deep as that, and over it. A place, or a part of one; or a
-        thing, a part of it or a joint, which carries it from then on: it moves, turns and grows with that.
-        "at", "until" (default the whole scene), "rotation", "alpha", "flip": true turns it to face the other way.
-        "behind": what it goes under; the first added is at the back. "as": a name of its own, for one more of the same thing.
-        "depth": px behind the stage, 0 unless it is said, up to 10000; below 0, down to -500, it stands before the stage. While the camera
-        rests everything is as it was placed; as it moves, what is deeper goes and grows less: at 1000 half as far as at 0, at -500 twice as
-        far. The nearer covers the deeper. One number is for all of it; else each has its own by its name, and what is not named is as deep
-        as what it is of. A place that is not drawn yet goes whole, behind the rest, with what of it is nearest the stage.
-        A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and N03.bird is all of them.
-continue the scene starts with all that the one before ended with, as it stood on its last frame, but for "drop".
-move    x, y (px on the stage), scale (1 = as it was placed), rotation (degrees, any number of turns) and alpha (0–1). "to" is where it ends,
-        "by" how far it goes from where it is (scale and alpha times so much). "comes" is how far from its place it starts, and its place is where
-        it ends. "from" is where it starts, and where an element added in this scene stands until its first move. What ends at scale 0 or alpha 0
-        has left the stage. The numbers of what is on a thing are said as that thing was placed, wherever it has gone since. "ease": Quad, Cubic, Quart, Quint, Sine, Circ, Back, Elastic or Bounce with In,
-        Out or InOut (CubicOut), {"bezier": [x1, y1, x2, y2]} or {"custom": [[0, 0], …, [1, 1]]}; without it the move goes evenly.
-        The camera's: x, y (where on the stage it looks), zoom (percent: 100 is the whole frame) and rotation. The closer it is, the farther
-        it can go within the place's image.
-swap    it shows another thing from then on, in its place, pivot on pivot where both are drawn with one, at its scale and as it is turned, or
-        at "x", "y", "size"; it keeps its name.
-remove  it leaves the stage, with what it carries.
-"each"  of an add, a move, a swap or a remove of several: how many seconds each comes after the one before it. A list in a move gives each
-        its own value.
-text    the line's card, typed from the start of the line in the voice, on top of everything and fixed to the screen, until "until" (default
-        the scene's end, or a later line that takes its place). x, y: the middle of its card. "ink", "accent": its colour and its keyword's;
-        they stay for the lines after it. "type": "letter" types it by letters, not words; "align": "right".
-sound   what is heard then, for stage 06.
-
+add     a place, which fills the frame, or a thing of an image with its joints and parts. x, y: where its middle stands. "size": the px of its
+        longer side on the frame, or "scale" (1 = as on its image). What is left out of these is as the thing stands in the scene's image.
+        "on": what it stands on, is in or is held by, on the stage already: a place or a part of one, or a thing, its part or its joint, which
+        carries it from then on. "behind": what it goes under; the first added is at the back. "at", "until", "rotation", "alpha",
+        "flip": true faces it the other way. "as": a name of its own, for one more of the same thing. "without": ["hat"], a part that does not
+        come with it. "filters": as AniCraft takes them. A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and
+        N03.bird is all of them.
+        "depth": px behind the stage, 0 unless it is said, from -500 (before it) to 10000; one number, or each part its own. The nearer covers
+        the deeper, and as the camera moves it goes and grows more: at 1000 half as much as at 0, at -500 twice as much.
+move    of a thing, of a part about its axis, or of a joint, which bends the drawing there with all that lies beyond it: x, y (px), scale
+        (1 = as it was placed), rotation (degrees, any number of turns), alpha (0–1). "by" is how far it goes from where it is, "to" where it
+        ends, "from" where it starts; "comes" how far from its own place it starts, to end there. What ends at scale 0 or alpha 0 has left.
+        "ease": Quad, Cubic, Quart, Quint, Sine, Circ, Back, Elastic or Bounce with In, Out or InOut, {"bezier": [x1, y1, x2, y2]} or
+        {"custom": [[0, 0], …, [1, 1]]}; without it the move goes evenly.
+        A list of states is a run, each from where the one before it ends, with one "for" and one "ease" for all or a list; in it "by" counts from
+        where the line found the thing, so {} is back there. Several move in one line, each by its name with its own run.
+        The camera's: x, y (where on the stage it looks), zoom (100 is the whole frame) and rotation. The closer it is, the farther it can go
+        within the place's image.
+swap    it shows another thing from then on, pivot on pivot, at its scale and as it is turned; it keeps its name. It may stand where one of its
+        moves ends and the next starts.
+text    a line, typed as it is spoken, over everything and fixed to the screen, where it is read best and clear of what passes there, until the next
+        line; "x", "y" (the middle of its card), "ink", "accent" and "until" are for one that is to be otherwise. "type": "letter" types it by letters.
+"each"  of several: how many seconds each comes after the one before it. A list in a move gives each its own value.
+continue  the scene starts with all that the one before ended with, as it stood then, but for "drop".
+cmd     {"cmd": "layer.select", "params": {"layer": "@N02.man", "select": true}}: any AniCraft command (tools/commands.py anicraft <word>), its
+        frames from 0. "@name" is the layer of an element, a text or the camera, "@name#symbol" its symbol; "as": "x" keeps its answer.
+—
 It draws scenes/S03/board.png: large, the scene's image (images/S03.png) beside the frame of the scene that is most like it, first as it was
 placed where the camera has moved; then its other frames, how it starts, what has changed once each change has settled, and how it ends; over
-what is said in it, what moves with it, and how far the camera takes what stands at each depth over the screen, the nearest first. And of several scenes, two to a
-page, scenes/board.png, board-p2.png …
-And it makes scenes/S03/clip.mp4, the scene as it moves, and of all of them, with the voice, scenes/preview.mp4.
+what is said in it, what moves with it, and how far the camera takes what stands at each depth over the screen, the nearest first. And of several
+scenes, two to a page, scenes/board.png, board-p2.png … And scenes/S03/clip.mp4, the scene as it moves, and of all of them, with the voice,
+scenes/preview.mp4. A place or a thing that is not drawn yet goes whole; what would move, swap or cover in it waits for its drawing.
 It FAILs a line of a script that cannot be, a camera that sees past all that is drawn of a place, a scene without all its lines of text, one of
 them outside the safe area, or under 4.5:1 on what is behind it at any moment while it is up, with the places where it stands; a row of «الحركة»
-that does not happen with its line (from 0.3 s before it starts until the next one does); seconds in which nothing is seen to move: two or more
-of them, and no corner of a thing goes 40 px, the camera and the text aside; and what no longer touches the thing that it is on, once it has come
-there or one of its own moves has ended. What waits for its drawing counts as it will move. In a scene that passes, Gemini Decision looks at the
-clip: it FAILs one in which someone or something stands on nothing, a broken piece is left in the air, a limb has no body or a large part of
-something is missing.
+that does not happen with its line (from 0.3 s before it starts until the next one does); two seconds or more in which no corner of a thing goes
+40 px, the camera and the text aside; and what no longer touches the thing that it is on, once it has come there or one of its own moves has
+ended. In a scene that passes, Gemini Decision looks at the clip: it FAILs one in which someone or something stands on nothing, a broken piece is
+left in the air, a limb has no body or a large part of something is missing.
 """
 from __future__ import annotations
 
 import argparse
+import functools
+import json
 import os
 import shutil
 from concurrent.futures import ProcessPoolExecutor
@@ -104,33 +103,53 @@ def strip(plan):
     return sheets.under(guides.row(rows, 0), said)
 
 
-def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool, tuple | None]:
-    """A scene drawn from its script: what fails in it, its picture, whether that is as it was, and how it moves."""
-    from lib import motion, sheets, stage, view
+def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool, tuple | None, dict]:
+    """A scene drawn from its script: what fails in it, its picture, whether that is as it was, how it moves, and the other places of its text. One
+    that is as it was last drawn in this stage is not drawn again."""
+    from lib import guides, motion, sheets, stage, view, words
     from lib.script import scenes_of
-    sc = stage.Scene(video, sid)
+    sc, table, in_hand = stage.Scene(video, sid), scenes_of(video), record.in_hand(video)[0]
+    out, clip, kept = sc.dir / "board.png", sc.dir / "clip.mp4", sc.dir / "board.json"
     if not sc.script.is_file():
-        return [f"{sid}: no {sc.script}"], None, False, None
+        return [f"{sid}: no {sc.script}"], None, False, None, {}
+    was, image = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}, guides.find(video, sid)
+
+    def now(plan) -> tuple[str, str, str]:
+        """All that it is made from and shown beside; how it moves; and what it is drawn and checked by besides."""
+        of, version = motion.laid(plan)
+        beside = [table.moves(sid), table.change(sid), guides.digest(image) if image else "", in_hand, tools()]
+        return of, version, record.short(f"{of} {sc.start} {sc.frames} {sc.voice} {beside}")
+    plan = stage.Plan(sc)
+    if was and out.is_file() and clip.is_file() and not plan.errors:
+        of, version, made = now(plan)
+        if made == was["made"]:
+            return was["fails"], out, True, (of, version, clip), {}
+    others = words.settle(sc)
     if (plan := stage.Plan(sc)).errors:
-        return [f"{sid} line {n}: {why}" for n, why in plan.errors], None, False, None
+        return [f"{sid} line {n}: {why}" for n, why in plan.errors], None, False, None, {}
     fails = [f"{sid}: no text line for {', '.join(silent)}"] if (silent := [lid for lid in sc.lines if lid not in {t["id"] for t in plan.texts}]) else []
     fails += [f"{sid} {why}" for why in view.unread(plan, lambda f: view.frame(plan, f, text=False))]
-    if record.in_hand(video)[0] != "03":      # how it moves is the business of the stages before and after the drawings
-        fails += [f"{sid}: {why}" for why in motion.faults(plan, scenes_of(video).moves(sid))]
-    out = sheets.saved(strip(plan), sc.dir / "board.png")
-    return fails, out, out in sheets.AS_BEFORE, moving(plan)
+    if in_hand != "03":      # how it moves is the business of the stages before and after the drawings
+        fails += [f"{sid}: {why}" for why in motion.faults(plan, table.moves(sid))]
+    sheets.saved(strip(plan), out)
+    of, version, made = now(plan)
+    drawn = record.short(f"{of} {sc.start} {sc.frames} {sc.voice}")
+    if not (clip.is_file() and was.get("clip") == drawn):
+        film(plan, clip)
+    kept.write_text(json.dumps({"made": made, "clip": drawn, "fails": fails}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return fails, out, out in sheets.AS_BEFORE, (of, version, clip), others
 
 
-def moving(plan) -> tuple[str, str, Path]:
-    """A scene's clip, its text typed with the voice, kept until something that it is made from is another; and all of that, and how it moves."""
-    from lib import media, motion, view
-    sc, (of, version) = plan.scene, motion.laid(plan)
-    out, kept, now = sc.dir / "clip.mp4", sc.dir / "clip.txt", record.short(f"{of} {sc.start} {sc.frames} {sc.voice}")
-    if not (out.is_file() and kept.is_file() and kept.read_text(encoding="utf-8") == now):
-        twice = 1 + any(e.piece.file.suffix == ".svg" for e in plan.elements.values())      # drawings take longer: each of their frames stands for two
-        media.film((im for f in range(0, sc.frames, twice) for im in [view.frame(plan, f, k=0.5, typed=True)] * min(twice, sc.frames - f)), out)
-        kept.write_text(now, encoding="utf-8")
-    return of, version, out
+@functools.cache
+def tools() -> str:
+    return record.short(b"".join(f.read_bytes() for f in sorted((paths.REPO / "tools").rglob("*.py"))))
+
+
+def film(plan, out: Path) -> None:
+    """A scene's clip, its text typed with the voice."""
+    from lib import media, view
+    frames, twice = plan.scene.frames, 1 + any(e.piece.file.suffix == ".svg" for e in plan.elements.values())      # drawings take longer: each of their frames stands for two
+    media.film((im for f in range(0, frames, twice) for im in [view.frame(plan, f, k=0.5, typed=True)] * min(twice, frames - f)), out)
 
 
 def pages(video: Path) -> dict[Path, list[str]]:
@@ -143,9 +162,12 @@ def pages(video: Path) -> dict[Path, list[str]]:
 def make(video: Path, names: list[str]) -> int:
     from PIL import Image
     from lib import first, guides, judge, media, sheets, stage, things
+    from lib.script import scenes_of
     asked = stage.scenes(video, names)
     if new := first.begin(video, names):
-        print(f"written from their rows, their images and the voice, to go on from: {' '.join(f'scenes/{sid}/scene.jsonl' for sid in new)}")
+        said, shown = stage.answered(begun := [sc for sc in asked if sc.sid in new], scenes_of(video), paths.ROOM * 4 // 5)
+        later = "".join(f", {sc.script.relative_to(video)}" for sc in begun[len(shown):])
+        print("\n\n".join([f"written from their rows, their images and the voice, to go on from{later}:", *said, ""]))
         if unsure := [f"{sid} {', '.join(names_)}" for sid, names_ in new.items() if names_]:
             print(f"not surely found in their scene's image, so their numbers are to be set by eye: {'; '.join(unsure)}")
     things.side_by_side(video, [x.partition(".")[0] for sc in asked if sc.script.is_file() for x in stage.used(sc)], things.held)
@@ -153,15 +175,17 @@ def make(video: Path, names: list[str]) -> int:
         done = list(pool.map(composed, [video] * len(asked), [sc.sid for sc in asked]))
     fails = [f for said, *_ in done for f in said]
     if record.in_hand(video)[0] in ("02", "03"):
-        fails += judge.stops(video, [judge.Look(sc.sid, [], of, version, clip.read_bytes) for sc, (said, *_, now) in zip(asked, done) if not said for of, version, clip in [now]])
-    if not names and all(now for *_, now in done):
+        fails += judge.stops(video, [judge.Look(sc.sid, [], of, version, clip.read_bytes) for sc, (said, _, _, now, _) in zip(asked, done) if not said for of, version, clip in [now]])
+    if not names and all(now for *_, now, _ in done):
         reel = video / "scenes" / "preview.mp4"
-        length = media.joined([now[-1] for *_, now in done], reel, video / stage.timings(video)["audio"]["file"])
+        length = media.joined([now[-1] for *_, now, _ in done], reel, video / stage.timings(video)["audio"]["file"])
         print(f"the reel as it moves now, with the voice: {reel} ({length:.2f} s)")
+    if others := "; ".join(f"{lid} at {' or '.join(at)}" for *_, more in done for lid, at in more.items()):
+        print(f"where the text is read too: {others}")
     print("\n".join(f"FAIL {f}" for f in fails) or "every scene stands as its script says, and every line stands out in it")
     files = {sc.sid: file for sc, (_, file, *_) in zip(asked, done) if file}
     record.made(video, ("02",), "scenes", {sc.sid: stage.told_apart(sc) for sc in asked if sc.sid in files})
-    sheets.AS_BEFORE.update(file for _, file, same, _ in done if same)
+    sheets.AS_BEFORE.update(file for _, file, same, *_ in done if same)
     seen = list(files.values())
     if len(files) > 1:
         seen = []

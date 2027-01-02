@@ -12,7 +12,8 @@ comment). "as" names what a line makes (a list of names for an import of several
 whose "clip" is several runs once for each. A file's path is absolute, or starts from the video's folder.
 
 With --version it FAILs a moment to which a scene's script gives a sound, and no sound of its own that begins, or is loudest, within half a second
-of it. The exported file is checked by its numbers, and renders/qa/contact.png shows a frame of it every 5 s, the safe area over it.
+of it. The exported file is checked by its numbers, and by how far the voice stands in it over the music and the sounds: it FAILs a line that they come
+within 10 dB of, or that a sound hides a word of. renders/qa/contact.png shows every join of two scenes, the safe area over it.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from lib import paths, record
 LONGEST = 3 * 3600      # s: an export on a machine with no graphics card
 NAMED = re.compile(r"(S\d{2,3})-(\d+(?:\.\d+)?)")
 PRESET = "YouTube Shorts 1080×1920"
+TITLE = 100            # characters
 # The preset levels the reel to −14 LUFS under a peak of −1 dBTP, and the AAC encoding after it passed it by 0.7 dB on hard clicks.
 SETTINGS = {"effects": {"loudness": {"true_peak_dbtp": -2.0}}}
 
@@ -274,10 +276,38 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
     record.passed(video, "FilmCraft", "reel", [(c, p) for n, c, p in sorted(fc.steps, key=lambda s: not s[0])])      # the script's own first
     given = lambda kind: b"".join(f.name.encode() + f.read_bytes() for f in sorted((edit / kind).glob("*")) if f.is_file())
     record.made(video, ("06",), "reel", {"reel": {"المستويات والوصلات": record.steps(script), "الموسيقى": given("music"), "المؤثرات": given("sfx")}})
-    fails = media.check_reel(out, timings, out.parent / "qa") if out else []
+    melted = {str(d["params"].get("clip")).lstrip("@"): int(d["params"].get("frames", 1)) for _, d in lines if d["id"] == "sequence.applyVideoTransition"}
+    fails = media.check_reel(out, video, timings, out.parent / "qa", melted) if out else []
     if out or seen:
         sheets.together("the reel", [*seen, *([out.parent / "qa" / "contact.png"] if out else [])])
     return 1 if fails else 0
+
+
+def package(video: Path, version: int) -> list[str]:
+    """What the publishing package lacks (stages/06-assembly/package-template.md); and the covers, made of the moments that it names."""
+    from lib import media, sheets
+    from PIL import Image
+    file, reel = video / "publish" / f"package-v{version}.md", video / "renders" / f"reel-v{version}.mp4"
+    if not file.is_file():
+        return [f"no {file}"]
+    said = re.sub(r"<[^>]*>", "", file.read_text(encoding="utf-8"))
+    part = {name.strip(): text for name, text in re.findall(r"^## (.*)\n((?:(?!## ).*\n?)*)", said, flags=re.M)}
+    titles = [x.strip() for x in re.findall(r"^\d+[.)][ \t]*(.*)$", part.get("العناوين", ""), flags=re.M) if x.strip()]
+    moments = [float(x) for x in re.findall(r"^-[ \t]*(\d+(?:\.\d+)?)\b", part.get("الغلاف", ""), flags=re.M)]
+    fails = [] if len(titles) == 3 else [f"{len(titles)} titles under «العناوين», not 3"]
+    fails += [f"«{x}»: {len(x)} characters, a title has {TITLE}" for x in titles if len(x) > TITLE]
+    fails += [] if part.get("الوصف", "").strip() else ["nothing under «الوصف»"]
+    fails += [] if len(moments) == 3 else [f"{len(moments)} moments under «الغلاف», each the second of the reel that it is taken from, not 3"]
+    fails += [f"no {t:g} s in the reel" for t in moments if reel.is_file() and t > media.duration(reel)]
+    if fails or not reel.is_file():
+        return [f"{file.name}: {x}" for x in fails]
+    tiles = []
+    for n, t in enumerate(moments, 1):
+        media.frame_of(reel, t, out := file.with_name(f"cover-v{version}-{n}.png"))
+        with Image.open(out) as im:
+            tiles.append(sheets.Tile(sheets.framed(im, 3, safe=False), out.name, f"{t:g} s"))
+    sheets.together("the covers", sheets.pages(tiles, video / "renders" / "qa" / "covers.png", cols=3))
+    return []
 
 
 def run() -> int:

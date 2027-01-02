@@ -17,7 +17,9 @@ PART = rf"{NAME}(?:\.{NAME})*"      # what an image holds, as its drawing calls 
 TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 SCRIPT_HEAD = re.compile(r"^#{1,6}\s*3\s*\.\s*الاسكربت")
 MODEL = "المشهد النموذج"
-SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين")
+SCENE_FIELDS = ("ماذا نرى", "التحول", "الصورة", "من القريب إلى البعيد", "ما يتحرك", "مكان النص")
+BAND = re.compile(r"\b(top|middle|bottom)\b")      # of what the frame keeps safe for text
+ARABIC = re.compile(r"[\u0621-\u064A]")
 COLOUR = ("brightness", "contrast", "saturation", "hue")
 NUMBER = r"[+-]?\d+(?:\.\d+)?"
 # where a thing goes, how it turns or bends, and grows: a row of «الحركة» says it in these, as its script will, or how its colour changes, or what it becomes
@@ -147,7 +149,7 @@ class Act:
 
     @property
     def size(self) -> dict[str, float]:
-        """The same with no direction, by the kinds of LEAST: of a growth, how many times, or how many times smaller."""
+        """The same with no direction: of a growth, how many times, or how many times smaller."""
         far = dict(self.far)
         gone = math.hypot(far.pop("x", 0), far.pop("y", 0))
         return {**({"px": gone} if gone else {}), **{kind: max(v, 1 / v) if kind == "×" else abs(v) for kind, v in far.items() if kind != "to"}}
@@ -191,8 +193,13 @@ def within(name: str, names) -> str | None:
 
 
 def latin(cell: str) -> list[str]:
-    """The names in a cell, as they are written."""
-    return [x.strip(".") for x in re.findall(r"[\w.-]*[A-Za-z][\w.-]*", cell)]
+    """The names in a cell, as they are written: those between `, where there are any, since what follows one may say what it is."""
+    return re.findall(r"`([A-Za-z][\w.-]*)`", cell) or [x.strip(".") for x in re.findall(r"[\w.-]*[A-Za-z][\w.-]*", cell)]
+
+
+def described(cell: str) -> list[tuple[str, str]]:
+    """The joints or the parts that a cell names, `wheel` the left wheel، و`load` the load on it, each with what it is."""
+    return [(name, re.sub(r"[،,;؛\s]+و?\s*$", "", AWAY.sub("", western(said))).strip()) for name, said in re.findall(r"`([A-Za-z][\w.-]*)`([^`]*)", cell)]
 
 
 def expand(spec: str, order: list[str]) -> list[str] | None:

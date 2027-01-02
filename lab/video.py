@@ -128,9 +128,9 @@ def room() -> list:
 
 # each image of elements: a place, or its things with their corner and their size in it
 PLACES = {"N01": field_(), "N03": room()}
-APART = {"N02": {"mill": (60, 120, 1.0), "man": (640, 200, 1.1), "bird": (760, 1000, 1.4), "cart": (240, 1300, 1.1)},
-         "N04": {"stone": (60, 120, 1.0), "sack-full": (700, 140, 1.3), "sack-empty": (720, 680, 1.3), "tower": (200, 960, 1.0)}}
-GROUND = {"N02": "#FF00FF", "N04": "#FF00FF"}
+APART = {"N02": {"mill": (40, 60, 0.85), "man": (430, 80, 1.0), "bird": (800, 300, 1.4), "cart": (40, 790, 0.9)},
+         "N04": {"stone": (580, 810, 0.9), "sack-full": (60, 1250, 1.2), "sack-empty": (380, 1250, 1.2), "tower": (710, 1160, 0.8)}}
+JOINED, GROUND = "N02-N04", "#FF00FF"      # both come as one picture
 # each scene's image: its place, and its things as they stand there
 SCENES = {"S01": ("N01", {"mill": (120, 660, 1.0), "man": (640, 1110, 0.8)}), "S02": ("N01", {"mill": (330, 560, 1.15), "bird": (160, 700, 0.9)}), "S03": ("N03", {"stone": (250, 1180, 1.1), "sack-full": (40, 1260, 1.0)}),
           "S04": ("N03", {"stone": (250, 1180, 1.1), "sack-full": (40, 1260, 1.0), "man": (700, 980, 1.0)}), "S05": ("N01", {"tower": (560, 560, 0.95), "cart": (60, 1290, 0.8)})}
@@ -148,7 +148,7 @@ def painted(layers: list[tuple[list, float, float, float]], ground: str = "#FFFF
 def images() -> dict[str, Image.Image]:
     """Every image that an executor asks a generator for, by its name."""
     out = {name: painted([(shapes, 0, 0, 1)]) for name, shapes in PLACES.items()}
-    out |= {name: painted([(THINGS[t][0], *at) for t, at in held.items()], GROUND[name]) for name, held in APART.items()}
+    out[JOINED] = painted([(THINGS[t][0], *at) for held in APART.values() for t, at in held.items()], GROUND)
     out |= {sid: painted([(PLACES[place], 0, 0, 1), *((THINGS[t][0], *at) for t, at in held.items())]) for sid, (place, held) in SCENES.items()}
     out["look-1"] = out["S01"]
     for n, order in ((2, (1, 2, 0)), (3, (2, 0, 1)), (4, (0, 2, 1))):
@@ -181,34 +181,42 @@ def script(version: int = 1) -> str:
                       "| الجولة | السؤال | أضعف سطر، ولماذا | ما فُعل به |", "|---|---|---|---|", "| 1 | أيها أقل فهمًا لو ظهر وحده؟ (R4) | L05-02 | صار فيه المحور |", ""])
 
 
-def voice(folder: Path) -> None:
-    """A sound as long as the reel, and the times of its lines, each by how many letters it has."""
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=180:duration={LENGTH}", "-af", "tremolo=f=4:d=0.7", str(folder / "voice.wav")], check=True)
+def voice(folder: Path, late: float = 0) -> None:
+    """A sound as long as the reel that falls silent between its lines, and the times of these, each by how many letters it has. late: how far
+    the times are off."""
     said = [ln.split(" | ") for ln in LINES.splitlines()]
-    size, at, out = sum(len(x[1]) for x in said), 0.2, ["id,start,end"]
+    size, at, out, heard = sum(len(x[1]) for x in said), 0.2, ["id,start,end"], []
     for lid, text, _ in said:
         long = (LENGTH - 0.6) * len(text) / size
-        out.append(f"{lid.strip()},{at:.2f},{at + long - 0.1:.2f}")
+        out.append(f"{lid.strip()},{at + late:.2f},{at + long - 0.1 + late:.2f}")
+        heard.append(f"between(t,{at:.2f},{at + long - 0.1:.2f})")
         at += long
     (folder / "voice.csv").write_text("\n".join(out) + "\n", encoding="utf-8")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=180:duration={LENGTH}", "-af", f"tremolo=f=4:d=0.7,volume='{'+'.join(heard)}':eval=frame", str(folder / "voice.wav")], check=True)
 
 
-CARDS = {"S01": ("طاحونة على تل، ورجل يرفع ذراعه نحوها", "الأذرع تدور، والرجل يرفع ذراعه ثم يخفضها", "من بعيد، والرجل قريب، والأسطر في السماء"),
-         "S02": ("الطاحونة من قرب وفوقها طيور", "الأذرع تسرع، والطيور تعبر السماء أمامها", "من أسفل، والأسطر فوقها في السماء"),
-         "S03": ("حجر الرحى في غرفته وبجانبه كيس", "الحجر العلوي يدور، والكيس يكبر ثم يُفرغ", "من أعلى قليلًا، والأسطر على الجدار الداكن"),
-         "S04": ("الغرفة نفسها، والرجل بجانب الحجر", "الحجر يبطئ، والرجل يلوّح بذراعه، واللون يحمرّ", "كما انتهى ما قبله، والرجل يدخل من اليمين"),
-         "S05": ("برج حديث على التل، وعربة أمامه", "شفرات البرج تدور، والعربة تمضي بعجلتها", "من بعيد، والعربة أقرب، والأسطر في السماء")}
+CARDS = {"S01": ("طاحونة على تل، ورجل يرفع ذراعه نحوها", "الأذرع تدور، والرجل يرفع ذراعه ثم يخفضها", "A windmill on a hill, its arms wide open, with a man who reaches up to it",
+                 "the man on the near ground, the mill on its hill behind him, far blue hills under the sky", "the arms of the mill, the man and his arm", "top, on the plain light sky"),
+         "S02": ("الطاحونة من قرب وفوقها طيور", "الأذرع تسرع، والطيور تعبر السماء أمامها", "The windmill from below, larger than the hill that it stands on, as birds cross in front of it",
+                 "the birds, the mill, far blue hills under the sky", "the arms of the mill, the birds", "top, on the plain light sky"),
+         "S03": ("حجر الرحى في غرفته وبجانبه كيس", "الحجر العلوي يدور، والكيس يكبر ثم يُفرغ", "Two millstones on the floor of a dark room, seen a little from above, with a full sack beside them",
+                 "the sack, the stones, the dark wall with one lit window", "the upper stone, the sack", "middle, on the dark wall"),
+         "S04": ("الغرفة نفسها، والرجل بجانب الحجر", "الحجر يبطئ، والرجل يلوّح بذراعه، واللون يحمرّ", "The same room as the man comes in beside the stones, his arm up",
+                 "the man, the stones and the sack, the dark wall", "the man and his arm, the stones", "middle, on the dark wall"),
+         "S05": ("برج حديث على التل، وعربة أمامه", "شفرات البرج تدور، والعربة تمضي بعجلتها", "A tall white wind turbine on the same hill, as an old wooden cart passes before it",
+                 "the cart on the near ground, the turbine on the hill, far blue hills under the sky", "the blades of the turbine, the cart and its wheel", "top, on the plain light sky")}
+AS_IN = {"S04": "S01: the man؛ S03: the room"}
 RANGES = {"S01": "L01-01..L01-04", "S02": "L02-01..L02-03", "S03": "L03-01..L03-04", "S04": "L04-01..L04-03", "S05": "L05-01..L05-04"}
-ELEMENTS = """| N01 | | التل والسماء، بلا طاحونة ولا رجل، 900 px | لا شيء | `near` الأرض القريبة 0 px | S01 |
-| N03 | | غرفة الرحى خالية، 600 px | لا شيء | `floor` الأرضية 0 px | S03 |
-| N02 | `mill` | طاحونة حجرية كاملة | لا شيء | `blades` الأذرع الأربع | S01 |
-| N02 | `man` | طحّان واقف يرفع ذراعه | `arm`، و`arm.hand` | `head` الرأس | S01 |
-| N02 | `bird` | طائر يفرد جناحيه | لا شيء | لا شيء | S02 |
-| N02 | `cart` | عربة خشبية كاملة | لا شيء | `wheel` العجلة | S05 |
-| N04 | `stone` | حجر فوق حجر | لا شيء | `top` الحجر العلوي | S03 |
-| N04 | `sack-full` | كيس ممتلئ | لا شيء | لا شيء | S03 |
-| N04 | `sack-empty` | الكيس نفسه فارغًا | لا شيء | لا شيء | S03 |
-| N04 | `tower` | برج ريح حديث | لا شيء | `blades` شفراته | S05 |"""
+ELEMENTS = """| N01 | | the hills under the sky, 900 px | لا شيء | `near` the near ground 0 px | S01 |
+| N03 | | the empty mill room, 600 px | لا شيء | `floor` the floor 0 px | S03 |
+| N02 | `mill` | the stone windmill, complete | لا شيء | `blades` the four arms | S01 |
+| N02 | `man` | the miller, standing, his arm up | `arm` the raised arm، و`arm.hand` its forearm | `head` the head | S01 |
+| N02 | `bird` | a bird with its wings spread | لا شيء | لا شيء | S02 |
+| N02 | `cart` | the wooden cart, complete | لا شيء | `wheel` the wheel | S05 |
+| N04 | `stone` | the two millstones, one on the other | لا شيء | `top` the upper stone | S03 |
+| N04 | `sack-full` | the sack, full | لا شيء | لا شيء | S03 |
+| N04 | `sack-empty` | the same sack, empty | لا شيء | لا شيء | S03 |
+| N04 | `tower` | the wind turbine, complete | لا شيء | `blades` its blades | S05 |"""
 MOTION = """| L01-01 | `N02.mill.blades` | أذرع الطاحونة تبدأ الدوران | 60° |
 | L01-02 | `N02.man.arm` | الرجل يرفع ذراعه | -50° |
 | L01-02 | `N02.man.arm.hand` | كفه تميل مع ذراعه | -40° |
@@ -235,33 +243,35 @@ MOTION = """| L01-01 | `N02.mill.blades` | أذرع الطاحونة تبدأ ا
 def scenes(whole: bool, version: int = 1) -> str:
     """The scene descriptions: the ideas alone, or with their elements and their motion."""
     out = [f"# المشاهد: الطاحونة (الإصدار v{version}، من الاسكربت v1)", "", "- **الجولات** (الأفكار، ثم صور المشاهد، ثم عناصرها، ثم المشاهد مركّبة): الأفكار: أضعفها S04 لأنه ساكن، فصار الحجر يحمرّ", "",
-           "## 0. ما يجمع الريل (`rules/DESIGN.md` §1)", "", "- **الهوية** (الألوان كما تدخل في وصف كل صورة، وهيئة من يعود): أزرق سماوي وأخضر داكن وبرتقالي دافئ، والطحّان بقميص برتقالي وشعر بني",
-           "- **المشهد النموذج** (الذي وُلّدت له الأنماط الأربعة): S01", "- **جو الموسيقى**: هادئ ثم أسرع قليلًا", "", "## 1. جدول المشاهد", "", "| المشهد | الأسطر |", "|---|---|",
+           "## 0. ما يجمع الريل (`rules/DESIGN.md` §1)", "", "- **المشهد النموذج** (الذي تُولَّد له الأنماط الأربعة): S01", "- **الأنماط** (بالإنجليزية: ألوان كل منها، ثم `|` وتكوينه إن خالف تكوين البطاقة):",
+           "  - look-1: sky blue, deep green, warm orange", "  - look-2: pink dusk, violet, cream | from much closer", "  - look-3: pale gold, teal, rust", "  - look-4: night blue, silver, amber",
+           "- **الهوية** (ألوان النمط المختار بكلماتها): sky blue, deep green, warm orange", "- **جو الموسيقى**: هادئ ثم أسرع قليلًا", "", "## 1. جدول المشاهد", "", "| المشهد | الأسطر |", "|---|---|",
            *(f"| {sid} | {lines} |" for sid, lines in RANGES.items()), "", "## 2. المشاهد", ""]
-    for sid, (seen, change, frame) in CARDS.items():
-        out += [f"### {sid}: مشهد", "", f"- **ماذا نرى** (ما يدور عنه الكلام): {seen}", f"- **التحول** (ماذا يحدث له مع كل سطر): {change}", f"- **التكوين** (من أين ننظر): {frame}", ""]
+    for sid, (seen, change, image, near, moving, text) in CARDS.items():
+        out += [f"### {sid}: مشهد", "", f"- **ماذا نرى** (ما يدور عنه الكلام): {seen}", f"- **التحول** (ماذا يحدث له مع كل سطر): {change}", f"- **الصورة** (المشهد في أقوى لحظاته): {image}", f"- **من القريب إلى البعيد**: {near}",
+                f"- **ما يتحرك**: {moving}", f"- **مكان النص**: {text}", *([f"- **كما في**: {AS_IN[sid]}"] if sid in AS_IN else []), ""]
     if whole:
         out += ["## 3. العناصر", "", "| الصورة | الشيء | ما هو | مفاصله | أجزاؤه | من مشهد |", "|---|---|---|---|---|---|", ELEMENTS, "",
                 "## 4. الحركة", "", "| السطر | ما يتحرك | ماذا نراه يفعل | كم |", "|---|---|---|---|", MOTION, ""]
     return "\n".join(out)
 
 
-def texts(sid: str, ink: str, accent: str) -> list[dict]:
-    lines = [ln.split(" | ") for ln in LINES.splitlines() if ln.startswith(f"L{sid[1:]}-")]
-    return [{"text": lid.strip(), "x": 540, "y": {"L02-03": 350, "L04-01": 520}.get(lid.strip(), 380), **({"ink": ink, "accent": accent} if not i else {})} for i, (lid, *_) in enumerate(lines)]
+def texts(sid: str, **own: dict) -> list[dict]:
+    """A scene's lines, each put by the tool but for what its script says of it."""
+    return [{"text": lid, **own.get(lid.replace("-", "_"), {})} for lid in (ln.split(" ")[0] for ln in LINES.splitlines()) if lid.startswith(f"L{sid[1:]}-")]
 
 
 # the scenes as the executor leaves them: what stands in each, and what it does
 COMPOSED = {
-    "S01": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N02.mill", "depth": 400}, {"add": "N02.man", "on": "N01.near"}, *texts("S01", "#10243A", "#8C1D18"),
+    "S01": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N02.mill", "depth": 400}, {"add": "N02.man", "on": "N01.near"}, *texts("S01"),
             {"move": "camera", "at": 0, "for": 9, "from": {"x": 560, "zoom": 112}, "to": {"x": 520, "zoom": 106}, "ease": "SineInOut"}, {"sound": "صرير خشب", "at": 0.4}],
     "S02": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N02.mill", "depth": 300}, {"add": "N02.bird", "as": "flock", "x": [200, 330, 250], "y": [760, 820, 900], "size": [130, 110, 90], "at": 0.3, "each": 0.15},
-            *texts("S02", "#10243A", "#8C1D18"), {"move": "flock", "at": 0.5, "for": 3.6, "by": {"x": 420, "y": -60}, "each": 0.1, "ease": "SineInOut"}],
-    "S03": [{"add": "N03", "depth": {"N03": 600, "floor": 0}}, {"add": "N04.stone", "on": "N03.floor"}, {"add": "N04.sack-full", "behind": "N04.stone"}, *texts("S03", "#FFFFFF", "#F4C95D"),
+            *texts("S02", L02_03={"x": 540, "y": 350, "ink": "#10243A"}), {"move": "flock", "at": 0.5, "for": 3.6, "by": {"x": 420, "y": -60}, "each": 0.1, "ease": "SineInOut"}],
+    "S03": [{"add": "N03", "depth": {"N03": 600, "floor": 0}}, {"add": "N04.stone", "on": "N03.floor"}, {"add": "N04.sack-full", "behind": "N04.stone"}, *texts("S03"),
             {"swap": "N04.sack-full", "to": "N04.sack-empty", "at": "L03-04+0.4"}, {"sound": "حجر على حجر", "at": "L03-02"}],
-    "S04": [{"continue": "S03"}, {"add": "N02.man", "x": 900, "y": 1270, "size": 560, "at": 0}, *texts("S04", "#FFFFFF", "#F4C95D"),
+    "S04": [{"continue": "S03"}, {"add": "N02.man", "x": 900, "y": 1270, "size": 560, "at": 0}, *texts("S04"),
             {"move": "N02.man", "at": 0.2, "for": 1.6, "from": {"x": 1240}, "to": {"x": 900}, "ease": "CubicOut"}],
-    "S05": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N04.tower", "depth": 500}, {"add": "N02.cart", "on": "N01.near"}, {"add": "N04.sack-full", "x": 210, "y": 1312, "size": 170, "on": "N02.cart"}, *texts("S05", "#10243A", "#8C1D18"),
+    "S05": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N04.tower", "depth": 500}, {"add": "N02.cart", "on": "N01.near"}, {"add": "N04.sack-full", "x": 210, "y": 1312, "size": 170, "on": "N02.cart"}, *texts("S05"),
             {"move": "N02.cart", "at": "L05-02", "for": 2.4, "by": {"x": 170}, "ease": "SineInOut"}, {"sound": "عجلة على حصى", "at": "L05-02+0.2"}]}
 MOVED = {
     "S01": [{"move": "N02.mill.blades", "at": 0.3, "for": 3.0, "by": {"rotation": 75}, "ease": "SineIn"}, {"move": {"N02.man.arm": [{"rotation": -50}, {"rotation": -4}], "N02.man.arm.hand": [{"rotation": -40}, {}]}, "at": "L01-02+0.1", "for": [1.6, 1.4], "ease": "SineInOut"},
@@ -307,4 +317,4 @@ def drawing(name: str, begun: str) -> str:
 REEL = [{"id": "file.import", "params": {"paths": ["edit/music/bed.wav"]}, "as": "bed"}, {"id": "timeline.place", "params": {"item": "@bed", "track": "A2", "frame": 0, "duration": {"frame": round(LENGTH * 30)}}, "as": "music"},
         {"id": "clip.audioGain", "params": {"clips": ["@music"], "mode": "set", "db": -18}}, {"id": "clip.audioGain", "params": {"clips": ["@sounds"], "mode": "set", "db": -8}},
         {"id": "sequence.applyAudioTransition", "params": {"clip": "@music", "edge": "out", "frames": 45}}]
-PACKAGE = "# حزمة النشر\n\n1. كيف صنعت الريح خبز قرية؟ (الموصى به)\n2. الطاحونة\n3. من الخبز إلى الكهرباء\n"
+PACKAGE = "# حزمة النشر: الطاحونة\n\n## العناوين\n\n1. كيف صنعت الريح خبز قرية؟\n2. الطاحونة\n3. من الخبز إلى الكهرباء\n\n## الوصف\n\nآلة واحدة عمرها 1300 سنة.\n\n## الغلاف\n\n- 4.0: الرجل والطاحونة\n- 31.5: الحجر يدور\n- 50: البرج والعربة\n"

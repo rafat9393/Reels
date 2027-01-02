@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+ROOM = 45_000      # bytes: of a longer answer the executor's environment may cut the head
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")      # the scenes and the drawings are worked out side by side already
 
 
 class Fail(Exception):

@@ -79,8 +79,9 @@ def coloured(plan: Plan, e: Element, what: str, a: int, b: int) -> float:
 
 
 def less(plan: Plan, act: Act, a: int, b: int) -> str:
-    """What a row says and the scene does not do with its line, or nothing."""
-    if any(x in (act.name, act.name.partition(".")[0]) and f0 < b and f1 > a for x, f0, f1 in plan.waiting):
+    """What a row says and the scene does not do with its line, or nothing. It does it once it goes as far as a phone shows, or as its row says where that
+    is less."""
+    if any(x in (act.name, act.name.partition(".")[0]) and f0 < b and f1 > a for x, f0, f1, _ in plan.waiting):
         return ""
     pieces = lambda e: {p.name for p in (e.first_piece, *(w[2] for w in e.swaps))}
     there = [e for e in plan.elements.values() if act.name in pieces(e) and e.start < b and (e.end is None or e.end > a)]
@@ -92,9 +93,9 @@ def less(plan: Plan, act: Act, a: int, b: int) -> str:
             if not any(a <= w[1] < b and w[2].name == asked for e in there for w in e.swaps):
                 out.append(f"does not become {asked}")
         elif kind in COLOUR:
-            if max(coloured(plan, e, kind, a, b) * math.copysign(1, asked) for e in there) < LEAST[kind]:
+            if max(coloured(plan, e, kind, a, b) * math.copysign(1, asked) for e in there) < min(LEAST[kind], abs(asked)):
                 out.append(f"its {kind} does not change so")
-        elif max(x["÷" if kind == "×" and asked < 1 else "px" if kind in "xy" else kind] for x in far) < LEAST["px" if kind in "xy" else kind]:
+        elif max(x["÷" if kind == "×" and asked < 1 else "px" if kind in "xy" else kind] for x in far) < 0.95 * min(LEAST["px" if kind in "xy" else kind], max(asked, 1 / asked) if kind == "×" else abs(asked)):
             out.append("does not go" if kind in "xy" else "does not turn" if kind == "°" else f"does not {'shrink' if asked < 1 else 'grow'}")
     return ", ".join(dict.fromkeys(out))
 
@@ -113,7 +114,7 @@ def short(plan: Plan, acts: list[Act]) -> list[str]:
 
 def still(plan: Plan) -> list[tuple[float, float]]:
     """The seconds of a scene, from and to, in which nothing that is seen goes, turns or grows as far as a phone shows, the camera and the text
-    aside. What enters, leaves or is swapped is no motion; what waits for its drawing counts as it will move."""
+    aside. What enters, leaves or is swapped is no motion; what waits for its drawing counts as far as its end will go."""
     frames, step = plan.scene.frames, FPS // 10
     window, ways = min(round(STILL * FPS), frames - 1) // step * step, {}
     for e in plan.elements.values():
@@ -122,7 +123,7 @@ def still(plan: Plan) -> list[tuple[float, float]]:
                 piece, _ = e.at(f)
                 w, h, m = piece.size[0] / 2, piece.size[1] / 2, plan.matrix(e, f, camera=False)
                 ways.setdefault((e.name, piece.name), {})[f] = [apply(m, (x, y)) for x in (-w, w) for y in (-h, h)]
-    busy = [(f0, f1) for _, f0, f1 in plan.waiting] + [(a, b) for said in filters(plan).values() for (a, was), (b, now) in zip(said, said[1:]) if was != now]
+    busy = [(f0, f1) for _, f0, f1, px in plan.waiting if px >= LEAST["px"]] + [(a, b) for said in filters(plan).values() for (a, was), (b, now) in zip(said, said[1:]) if was != now]
     out = []
     for a in range(0, max(frames - window, 1), step):
         b = a + window

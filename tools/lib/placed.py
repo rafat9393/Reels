@@ -3,12 +3,11 @@ of its place alone, the surest first, so that what stands before another is know
 is said to be so, and is placed by eye."""
 from __future__ import annotations
 
+import fcntl
 import functools
 import hashlib
 import json
 import math
-import os
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +18,8 @@ from lib.frame import H, W
 
 Q = 2              # px of the frame to one of the arrays that a scene is looked at in
 OFF = 14.0         # steps of colour (lib/shapes.py) from which one colour is no longer the other
-FLATS = 10         # colours that a thing is searched by
+FLATS = 10         # colours that a thing is searched by, at most
+REST = 0.06        # of a thing: what these leave out of it
 SIZES = [60 * 1.08 ** k for k in range(46)]      # px of its longer side on the frame
 AT = 1800          # points that a thing is compared at
 BESIDE = 0.5       # how much it counts against a place that the thing's colours go on past its edge
@@ -105,7 +105,7 @@ def flats(lit: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     some = lit[mask]
     some = some[np.random.default_rng(7).permutation(len(some))[:500]]
     far, left, found = np.minimum(shapes.far(some, some), OFF ** 2), np.full(len(some), OFF ** 2), []
-    while len(found) < FLATS:
+    while len(found) < FLATS and left.mean() > REST * OFF ** 2:
         found.append(int(np.maximum(left - far, 0).sum(1).argmax()))
         left = np.minimum(left, far[found[-1]])
     return some[found], np.stack([((lit - some[i]) ** 2).sum(-1) for i in found]).argmin(0)
@@ -221,13 +221,16 @@ def taken(scene: Scene, thing: Thing, pose: np.ndarray) -> np.ndarray:
     return shapes.spread(mine, 2) & ~(mine & off)
 
 
-def matched(scene: Scene, sought: list[Thing]) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
-    """Where each of these things stands, of those that are surely found; and where each of the others most likely does."""
+def matched(scene: Scene, sought: list[Thing], there: list[tuple[Thing, np.ndarray]] = ()) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
+    """Where each of these things stands, of those that are surely found; and where each of the others most likely does. there: what was found in the
+    scene before."""
     by, places, found, again = {t.name: t for t in sought}, {}, {}, True
+    for thing, pose in there:
+        scene.free[taken(scene, thing, pose)] = 0
     best: dict[str, tuple] = {}
 
     def look(name: str, poses: np.ndarray, step: float) -> None:
-        sizes = [(found[n][0], by[n].long) for n in found]
+        sizes = [*((pose[0], thing.long) for thing, pose in there), *((found[n][0], by[n].long) for n in found)]
         poses = [*apart(np.array([settled(scene, by[name], p, step) for p in poses]), 6)]
         how = [judged(scene, by[name], p, sizes) for p in poses]
         for i, p in enumerate(poses):
@@ -248,7 +251,7 @@ def matched(scene: Scene, sought: list[Thing]) -> tuple[dict[str, np.ndarray], d
             scene.free[taken(scene, by[name], found[name])] = 0
             for n in [n for n in by if n not in found]:
                 look(n, places[n], 0.015)
-        elif again:
+        elif again and found:
             again = False      # once more, over all that is left of the scene
             for n in [n for n in by if n not in found]:
                 look(n, np.concatenate([places[n], looked(scene, by[n])]).reshape(-1, 3), 0.06)
@@ -291,32 +294,44 @@ def found(video: Path, sid: str, used: tuple[str, ...] = ()) -> dict[str, tuple[
 def sought(video: Path, sid: str, used: tuple[str, ...] = ()) -> tuple[dict, dict]:
     """How the things of a scene stand in its image: those whose rows are made from it, and what else its script uses. Of each that is surely
     there, what takes a pixel of its image to the frame, times the first and then as far as the other two; so it holds for the thing as it is
-    cut and as it is drawn, and for what is in it. And the same of each of the others, where it most likely stands. Kept in images/cut/ until one of the images or their rows are others."""
-    pictures, names, files = guides.pictures(video), of_scene(video, sid, used), sources(video, sid, used)
-    if not names or not guides.find(video, sid):
+    cut and as it is drawn, and for what is in it. And the same of each of the others, where it most likely stands. Each is looked for once, and
+    kept in images/cut/ until its image, the scene's or the place's is another."""
+    names, whole = of_scene(video, sid, used), guides.find(video, sid)
+    if not names or not whole:
         return {}, {}
-    now = hashlib.sha256("".join([Path(__file__).read_text(encoding="utf-8"), *names, *(f"{f.stem} {guides.digest(f)}" for f in files)]).encode()).hexdigest()
-    keep = video / "images" / "cut" / f"{sid}-{now[:12]}.json"
-    if keep.is_file():
-        said = json.loads(keep.read_text(encoding="utf-8"))
-        return tuple({name: tuple(at) for name, at in said[k].items()} for k in ("found", "likely"))
-    whole, places = guides.fitted(files[0]), [guides.fitted(f) for f in files if f.stem in pictures and pictures[f.stem].place]
-    scene, cut, corner = Scene(whole, min(places, key=functools.partial(far, whole), default=None)), [], {}
-    for name in names:
+    pictures = guides.pictures(video)
+    places = [f for f in sources(video, sid, used)[1:] if f.stem in pictures and pictures[f.stem].place]
+    now = hashlib.sha256("".join([Path(__file__).read_text(encoding="utf-8"), *(f"{f.stem} {guides.digest(f)}" for f in (whole, *places))]).encode()).hexdigest()
+    keep, of = video / "images" / "cut" / f"{sid}-{now[:12]}.json", {n: f"{n} {guides.digest(guides.find(video, n.partition('.')[0]))}" for n in names}
+    keep.parent.mkdir(exist_ok=True)
+    with keep.with_suffix(".lock").open("w") as one:      # scenes are drawn side by side, and one that continues another looks for its things too
+        fcntl.flock(one, fcntl.LOCK_EX)
+        kept = json.loads(keep.read_text(encoding="utf-8")) if keep.is_file() else {}
+        own = [n for n in names if n in of_scene(video, sid)]
+        for some in (own, names):      # its own first: they are surely there
+            if new := [n for n in some if of[n] not in kept]:
+                kept |= {of[n]: at for n, at in looked_for(video, whole, places, new, {n: kept[of[n]] for n in names if of[n] in kept and kept[of[n]]["sure"]}).items()}
+                keep.write_text(json.dumps(kept, indent=1), encoding="utf-8")
+    return tuple({n: tuple(kept[of[n]]["at"]) for n in names if of[n] in kept and kept[of[n]]["sure"] == sure} for sure in (True, False))
+
+
+def looked_for(video: Path, whole: Path, places: list[Path], names: list[str], there: dict[str, dict]) -> dict[str, dict]:
+    """Where these things stand in a scene's image beside what was found in it before: each as sought() has it, whether that is sure, and its size and
+    middle on the frame."""
+    fitted = guides.fitted(whole)
+    scene, cut, corner = Scene(fitted, min((guides.fitted(f) for f in places), key=functools.partial(far, fitted), default=None)), {}, {}
+    for name in (*names, *there):
         piece = things.cut(video, name.partition(".")[0]).pieces[name.partition(".")[2]]
         with Image.open(piece.file) as im:
-            cut.append(Thing(name, im.convert("RGBA")))
-            corner[name] = piece.corner, im.size
+            cut[name], corner[name] = Thing(name, im.convert("RGBA")), (piece.corner, im.size)
 
-    def on_frame(name: str, pose) -> list[float]:
+    def said(name: str, pose, sure: bool) -> dict:
         (size, x, y), (left, top), (w, h) = pose, *corner[name]
         k = size / max(w, h)
-        return [round(float(v), 4) for v in (k, x - Q * scene.shift[0] - k * (left + w / 2), y - Q * scene.shift[1] - k * (top + h / 2))]
-    out = [{name: on_frame(name, pose) for name, pose in at.items()} for at in matched(scene, cut)]
-    keep.parent.mkdir(exist_ok=True)
-    (new := keep.with_name(f"{sid}-{os.getpid()}.json")).write_text(json.dumps({"found": out[0], "likely": out[1]}, indent=1), encoding="utf-8")
-    new.replace(keep)
-    return tuple({name: tuple(at) for name, at in x.items()} for x in out)
+        at = (k, x - Q * scene.shift[0] - k * (left + w / 2), y - Q * scene.shift[1] - k * (top + h / 2))
+        return {"sure": sure, "at": [round(float(v), 4) for v in at], "pose": [round(float(v), 2) for v in pose]}
+    found, likely = matched(scene, [cut[n] for n in names], [(cut[n], np.array(x["pose"])) for n, x in there.items()])
+    return {name: said(name, pose, at is found) for at in (found, likely) for name, pose in at.items()}
 
 
 def of_scene(video: Path, sid: str, used: tuple[str, ...] = ()) -> list[str]:
@@ -349,13 +364,3 @@ def said(video: Path, sid: str, names: list[str], used: tuple[str, ...] = ()) ->
     at = {name: stands(video, sid, name, used) for name in names}
     return "; ".join([*(f"{name} x {p['x']:.0f}, y {p['y']:.0f}, size {p['size']:.0f}" for name, p in at.items() if p),
                       *([f"not found: {', '.join(gone)}"] if (gone := [name for name, p in at.items() if not p]) else [])])
-
-
-def all_of(video: Path, sids: list[str]) -> dict[str, list[str]]:
-    """The things of these scenes, each looked for in its scene's image, and the scenes side by side."""
-    looked_for = {sid: names for sid in sids if (names := of_scene(video, sid)) and guides.find(video, sid)}
-    things.side_by_side(video, [n.partition(".")[0] for names in looked_for.values() for n in names])
-    if looked_for:
-        with ProcessPoolExecutor(min(len(looked_for), os.cpu_count() or 1)) as pool:
-            list(pool.map(found, [video] * len(looked_for), looked_for))
-    return looked_for
