@@ -5,6 +5,7 @@ state_version: 0
 stage_current: 01
 stage_status: in_progress | delivered | changes_requested | approved
 output_version: v1
+tool:
 ```
 
 | البوابة | ما اعتُمد | التاريخ |

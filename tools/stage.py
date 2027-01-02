@@ -33,6 +33,7 @@ import argparse
 import contextlib
 import io
 import re
+import shlex
 import shutil
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -120,10 +121,10 @@ class State:
     def write(self) -> None:
         """The state with its next version, and the command that the work goes on with from it."""
         self["state_version"] = int(re.sub(r"\D", "", self["state_version"]) or 0) + 1
-        run_ = lambda what, then="": f"`python3 ~/reels/tools/repo/tools/stage.py {what} {self.file.parent.name}{then}`"
+        run_ = lambda what, then="": f"`python3 {shlex.quote(str(paths.REPO / 'tools' / 'stage.py'))} {what} {self.file.parent.name}{then}`"
         on = (f"بعد رد رافت، «التالي» {run_('next')}، أو ملاحظة {run_('open', f' {self.stage}')}" if self["stage_status"] == "delivered" else run_("next" if self["stage_status"] == "approved" else "open"))
         self.text = re.sub(rf"\n*^{GOES_ON}.*", "", self.text, flags=re.M | re.S).rstrip() + f"\n\n{GOES_ON} {on}\n"
-        self.file.write_text(self.text, encoding="utf-8")
+        paths.whole(self.file, self.text)
 
 
 def with_folders(video: Path) -> Path:
@@ -135,10 +136,10 @@ def with_folders(video: Path) -> Path:
 def packed(video: Path) -> Path:
     """The video's one file, made again: all that its folder is built from."""
     out = video / f"{video.name}.zip"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+    with zipfile.ZipFile(part := out.with_suffix(".part"), "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
         for f in (f for pattern in KEPT for f in sorted(video.glob(pattern)) if f.is_file() and not re.fullmatch(r"images/(looks|scenes|sheet)-v.*", str(f.relative_to(video)))):
             z.write(f, Path(video.name) / f.relative_to(video))
-    return out
+    return part.replace(out)      # so that the one before it is there until this one is whole
 
 
 def unpacked(given: str) -> str | Path:
@@ -211,8 +212,8 @@ def the_voice(video: Path) -> str:
     import script_check
     import voice_check
     script = paths.newest(video / "script", "script")
-    plan, report, own = re.search(r"^## 2\..*?(?=^## )", script.read_text(encoding="utf-8"), flags=re.M | re.S), video / "voice" / "voice-check.txt", ("timings.json", "voice-check.txt")
-    given = [f.stat().st_mtime for f in (script, *(f for f in (video / "voice").glob("*") if f.name not in own))]
+    plan, report = re.search(r"^## 2\..*?(?=^## )", script.read_text(encoding="utf-8"), flags=re.M | re.S), video / "voice" / "voice-check.txt"
+    given = [f.stat().st_mtime for f in (script, *(f for f in (video / "voice").glob("*") if f.name not in voice_check.OWN))]
     if (video / "voice" / "timings.json").is_file() and report.is_file() and report.stat().st_mtime > max(given):
         said = report.read_text(encoding="utf-8")
     else:
@@ -568,7 +569,7 @@ def open_(video: Path, a) -> int:
         from lib import things
         things.parted(video)
     status = state["stage_status"]
-    if a.stage and (a.stage != state.stage or status == "delivered"):
+    if a.stage and (a.stage != state.stage or status in ("delivered", "approved")):
         given = state.version if a.stage == state.stage else state.approved(a.stage)      # the last version of it that Rafat saw
         state.begin(a.stage, given + 1, "changes_requested" if given else "in_progress")
     elif status == "delivered":
@@ -617,6 +618,7 @@ def new(video_id: str, summary: Path) -> Path:
     shutil.copyfile(summary, with_folders(video) / "source" / "summary.txt")
     (video / "00-state.md").write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
     state = State(video)
+    state["tool"] = paths.commit()
     state.begin("01", 1, "in_progress")
     return video
 

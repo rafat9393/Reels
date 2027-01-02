@@ -133,6 +133,9 @@ class Walk:
         made.voice(self.video / "voice", late=1)
         self.run("voice_check.py", "VIDEO", code=1, aside=True)
         made.voice(self.video / "voice")
+        shutil.copyfile(self.video / "voice" / "voice.wav", self.video / "voice" / "take-1.wav")      # two of them, and the one that is chosen stays so
+        self.run("voice_check.py", "VIDEO", "--audio", "voice.wav", aside=True)
+        os.utime(self.video / "script" / "script-v1.md")
         pictures_ = made.images()
 
         def put(names, folder: Path = self.video / "images") -> None:
@@ -140,7 +143,8 @@ class Walk:
             folder.mkdir(exist_ok=True)
             for n in names:
                 pictures_[n].save(folder / f"{n}.png", compress_level=1)
-        self.run("stage.py", "next", "VIDEO")
+        if "Result: PASS" not in self.run("stage.py", "next", "VIDEO"):
+            self.fails.append("02 stage.py next: the voice that was chosen is not the one that is read")
         self.state(stage_current="02", stage_status="in_progress", output_version="v1")
         self.write("script/scenes-v1.md", made.scenes(False))
         self.run("script_check.py", "VIDEO", "--scenes")
@@ -181,6 +185,9 @@ class Walk:
         good = script("N02").read_text(encoding="utf-8")
         script("N02").write_text(re.sub(r'("part": "man.head".*"pivot": )\[.*?\]', r"\1[500, 100]", good), encoding="utf-8")      # an axis that is off its part
         self.run("vectors.py", "draw", "VIDEO", code=1)
+        script("N02").write_text(re.sub(r'("joint": "man.arm", "at": )\[.*?\]', r"\1[500, 560]", good), encoding="utf-8")      # an arm that would take the body with it
+        if "is a part of its own" not in self.run("vectors.py", "draw", "VIDEO", "N02", code=1, aside=True):
+            self.fails.append("03 vectors.py: an arm that takes the body with it passed")
         script("N02").write_text(good, encoding="utf-8")
         self.write("vectors/rounds.md", "N02، الجولة 1: محور الرأس خارج الجسد ← نُقل إلى العنق\n")
         self.run("vectors.py", "draw", "VIDEO")

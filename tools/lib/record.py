@@ -126,7 +126,7 @@ def made(video: Path, stages: tuple[str, ...], kind: str, now: dict[str, dict[st
         kept = whole.setdefault(stage, {}).setdefault(str(version), {}).setdefault(kind, {})
         for name, ways in now.items():
             said = {way: short(x) for way, x in ways.items()}
-            kept[name] = {"first": kept.get(name, {}).get("first", said), "now": said}
+            kept[name] = {"first": {**said, **kept.get(name, {}).get("first", {})}, "now": said}      # what it says of a thing for the first time is first too
         fh.seek(0)
         fh.truncate()
         fh.write(json.dumps(whole, ensure_ascii=False, indent=1))

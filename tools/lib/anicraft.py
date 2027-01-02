@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import tempfile
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -14,6 +12,7 @@ from lib import bend, easing, rig, svg, turning
 from lib.frame import FPS, H, W
 from lib.geometry import apply, inverse, mul
 from lib.paths import Fail, program
+from lib.programs import Open, Refused
 from lib.stage import NEAREST, REST, Element, Plan
 from lib.things import Piece
 
@@ -21,53 +20,31 @@ LEAST, MOST = 20, 160      # degrees that one tween of a longer turn takes: AniC
 TRANSFORM = ("x", "y", "sx", "sy", "rotation")
 
 
-class Refused(Exception):
-    """A step AniCraft refused."""
-
-    def __init__(self, command: str, params: dict, message: str):
-        super().__init__(message)
-        self.command, self.params, self.message = command, params, message
-
-
-class AniCraft:
-    """One AniCraft session (`anicraft-cli serve`): a request a line in, an answer a line out, the document kept open."""
+class AniCraft(Open):
+    """One AniCraft session (`anicraft-cli serve`), the document kept open."""
 
     def __init__(self, *document: str):
-        self.err = tempfile.TemporaryFile("w+", encoding="utf-8")
-        self.proc = subprocess.Popen([program("anicraft"), "serve", *document], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err,
-                                     text=True, encoding="utf-8", bufsize=1)
+        super().__init__([program("anicraft"), "serve", *document])
         self.steps, self.line, self.docs = [], 0, None      # line: the script's line whose steps run now, 0 when no one line asks for them
-        if not self._read().get("ready"):
-            raise Fail("anicraft-cli serve did not start")
+        if not (said := self.read("its start")).get("ready"):
+            raise Fail(f"AniCraft did not start: {json.dumps(said, ensure_ascii=False)}")
 
     def __enter__(self) -> AniCraft:
         return self
 
     def __exit__(self, *_) -> None:
-        self.proc.stdin.close()
-        try:
-            self.proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-
-    def _read(self) -> dict:
-        raw = self.proc.stdout.readline()
-        if not raw:
-            self.err.seek(0)
-            raise Fail(f"AniCraft stopped: {self.err.read().strip() or 'no message'}")
-        return json.loads(raw)
+        self.close()
 
     def ask(self, command: str, params: dict) -> dict:
-        self.proc.stdin.write(json.dumps({"id": len(self.steps), "cmd": command, "params": params}, ensure_ascii=False) + "\n")
-        self.proc.stdin.flush()
-        return self._read()
+        self.send({"id": len(self.steps), "cmd": command, "params": params})
+        return self.read(command)
 
     def run(self, command: str, **params) -> dict:
         began, answer = time.time(), self.ask(command, params)
         self.steps.append({"line": self.line, "cmd": command, "params": params, "seconds": round(time.time() - began, 3),
                            **({"result": answer.get("result")} if answer.get("ok") else {"error": answer.get("error")})})
         if not answer.get("ok"):
-            raise Refused(command, params, str(answer.get("error")))
+            raise Refused(str(answer.get("error")), self.line, command, params)
         return answer.get("result") or {}
 
     def takes(self, command: str) -> str:

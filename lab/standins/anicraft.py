@@ -417,20 +417,11 @@ def serve(document: str | None) -> None:
     hooks.noted(program="AniCraft", steps=len(steps), seconds=round(busy, 2))
 
 
-def mcp() -> None:
-    for raw in sys.stdin:
-        asked = json.loads(raw)
-        if "id" in asked:
-            print(json.dumps({"jsonrpc": "2.0", "id": asked["id"], "result": {"tools": [{"name": "command_run"}]}}), flush=True)
-
-
 if __name__ == "__main__":
     what = sys.argv[1:] or ["--version"]
     if what[0] == "--version":
         print(f"anicraft {VERSION}")
     elif what[0] == "commands":
         print(json.dumps([{"id": k, "params": v} for k, v in COMMANDS.items()]))
-    elif what[0] == "mcp":
-        mcp()
     else:
         serve(what[1] if len(what) > 1 else None)

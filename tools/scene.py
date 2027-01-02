@@ -185,7 +185,7 @@ ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهم�
 
 def build(video: Path, a) -> int:
     from lib import sheets, stage, words
-    from lib.anicraft import Refused
+    from lib.programs import Refused
     if a.look and len(set(a.scenes)) > 1:
         raise paths.Fail("--look names moments of one scene")
     todo = stage.scenes(video, a.scenes)
@@ -260,7 +260,7 @@ def draw_frames(sc) -> list[Path]:
 def export(video: Path, a) -> int:
     from PIL import Image
     from lib import guides, judge, media, sheets, stage
-    from lib.anicraft import Refused
+    from lib.programs import Refused
     from lib.script import scenes_of
     if bool(a.scenes) == bool(a.version):
         raise paths.Fail("export takes scenes, or --version for the whole reel")

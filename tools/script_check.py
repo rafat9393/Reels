@@ -274,7 +274,7 @@ def check(video, with_scenes: bool) -> int:
     if not found.fails:
         record.made(video, ("01",), "script", {"script": {lid: f"{line.token} {line.text}" for lid, line in script.lines.items()}})
         if with_scenes:
-            record.made(video, ("02",), "cards", {s.id: {"card": scenes.card(s.id), "motion": planned(scenes, s.id)} for s in scenes.rows})
+            record.made(video, ("02",), "cards", {s.id: {"card": scenes.card(s.id), **({"motion": planned(scenes, s.id)} if scenes.moves(s.id) else {})} for s in scenes.rows})
     return 1 if found.fails else 0
 
 

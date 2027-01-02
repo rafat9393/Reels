@@ -4,7 +4,7 @@
   python3 tools/tools_check.py                 # all that is installed
   python3 tools/tools_check.py --stage 04      # what stage 04 needs
 
-The Craft programs answer with their pinned version and start their MCP server; the packages are those of packages.txt; the fonts are the
+The Craft programs answer with their pinned version and start as the tools start them; the packages are those of packages.txt; the fonts are the
 pinned files; ffmpeg and ffprobe run. Stages 02 to 05 need GEMINI_API_KEY in the environment too.
 FAIL (exit 1): one of them is missing or is not the pinned one, so the stage stops: bash tools/install_tools.sh. Only Rafat has the key.
 """
@@ -13,25 +13,20 @@ from __future__ import annotations
 import argparse
 import functools
 import re
-import subprocess
 import sys
-import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from lib import judge, paths
+from lib import judge, paths, programs
 
 CRAFT = {"03": ("vectorcraft", "anicraft"), "04": ("anicraft",), "05": ("anicraft",), "06": ("filmcraft",)}      # what each stage starts of these; all the rest is checked always
 
 
 def first_line(*argv: str) -> str:
-    try:
-        ran = subprocess.run(argv, capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise paths.Fail(f"{argv[0]}: {e}") from e
-    if ran.returncode:
-        raise paths.Fail(f"{' '.join(argv)}: {ran.stderr.strip()[:200]}")
-    return (ran.stdout.splitlines() or [""])[0]
+    done = programs.ran([*argv])
+    if done.returncode:
+        raise paths.Fail(f"{' '.join(argv)}: {done.stderr.strip()[:200]}")
+    return (done.stdout.splitlines() or [""])[0]
 
 
 def python() -> str:
@@ -68,18 +63,17 @@ def fonts() -> str:
 
 
 def craft(name: str) -> str:
-    from lib.mcp import Session
+    """A program at its version, which starts as the tools start it."""
     exe = paths.program(name)
     said, want = first_line(exe, "--version").split()[-1], paths.pins()[f"{name.upper()}_VERSION"]
     if said != want:
         raise paths.Fail(f"{name} {said}, not the pinned {want}")
-    with tempfile.TemporaryDirectory() as tmp:
-        roots = ["--automation-read-root", tmp, "--automation-write-root", tmp]
-        session = Session([exe, "mcp", *{"vectorcraft": ["--headless", *roots], "anicraft": roots, "filmcraft": []}[name]], 120)
-        try:
-            return f"{name} {said}, its MCP server answers with {len(session.tools())} tools"
-        finally:
-            session.close()
+    if name == "anicraft":
+        from lib.anicraft import AniCraft
+        AniCraft().close()
+    elif name == "filmcraft":
+        programs.Server([exe, "mcp"]).close()
+    return said
 
 
 def ffmpeg() -> str:

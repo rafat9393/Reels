@@ -336,6 +336,15 @@ class Bent:
                     mine |= left == left[y, x]
         return mine & self.there, [at * PX + self.low, *(e * PX + self.low for e in ends)]
 
+    def off(self, j: Joint, mine: np.ndarray) -> float:
+        """How far what a joint moves lies off the way from it to its end, and off those of the joints it carries, but for its last twentieth."""
+        y, x = np.nonzero(mine)
+        p, far = np.stack([x, y], 1) * PX + self.low, np.inf
+        for o in (o for o in self.joints if f"{o.name}.".startswith(f"{j.name}.")):
+            at, way = np.array(o.at), np.subtract(o.to, o.at)
+            far = np.minimum(far, np.hypot(*(p - at - np.clip((p - at) @ way / (way @ way), 0, 1)[:, None] * way).T))
+        return float(np.percentile(far, 95))
+
     def narrowest(self, at: np.ndarray, to: np.ndarray) -> list[np.ndarray]:
         """Where a cut through a joint leaves the drawing on either side of the way to what it moves: the shortest that has more than a
         sliver before it and behind it."""
@@ -362,6 +371,9 @@ class Bent:
         self.whose, self.cuts, found = np.zeros(self.there.shape, int), [None], {}
         for i, j in enumerate(self.joints, 1):
             mine, cut = self.beyond(j)
+            if (off := self.off(j, mine)) > max(math.dist(j.at, j.to) / 2, sum(math.dist(cut[0], end) for end in cut[1:])):
+                raise Fail(f"joint {j.name}: {100 * mine.sum() / self.there.sum():.0f}% of the drawing would go with it, as far as {off:.0f} px off the way from its \"at\" to its \"to\": "
+                           f"what lies over the rest, or touches it beyond the joint, is a part of its own, {{\"part\": \"{j.name}\", …}}")
             for k, other in found.items():
                 carried, shared = f"{j.name}.".startswith(f"{k}."), (mine & other).sum()
                 if carried and shared < 0.9 * mine.sum():
