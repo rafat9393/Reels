@@ -1,0 +1,444 @@
+{
+ "images": {
+  "part N01.pillow": {
+   "shapes": 7,
+   "shared": 0,
+   "pixels": 142284
+  },
+  "part N01.head": {
+   "shapes": 8,
+   "shared": 0,
+   "pixels": 113385
+  },
+  "part N01.brain": {
+   "shapes": 38,
+   "shared": 0,
+   "pixels": 93056
+  },
+  "part N01.lamp": {
+   "shapes": 4,
+   "shared": 0,
+   "pixels": 26068
+  },
+  "part N01.eyebrow": {
+   "shapes": 1,
+   "shared": 0,
+   "pixels": 1746
+  },
+  "part N01.eyelid": {
+   "shapes": 1,
+   "shared": 0,
+   "pixels": 376
+  },
+  "part N01.mouth": {
+   "shapes": 1,
+   "shared": 0,
+   "pixels": 310
+  },
+  "parts of N01": {
+   "shapes": 85,
+   "parts": "7 of 7"
+  },
+  "part N09.mouse": {
+   "shapes": 6,
+   "shared": 0,
+   "pixels": 66513
+  },
+  "part N09.mouse-head": {
+   "shapes": 7,
+   "shared": 0,
+   "pixels": 24706
+  },
+  "part N09.mouse-tail": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 10337
+  },
+  "part N09.cube-5": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 10148
+  },
+  "part N09.cube-3": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 7471
+  },
+  "part N09.mouse-ear-1": {
+   "shapes": 2,
+   "shared": 1,
+   "pixels": 4454
+  },
+  "part N09.cube-1": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 6838
+  },
+  "part N09.cube-4": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 6213
+  },
+  "part N09.cube-2": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 5925
+  },
+  "part N09.question-mark": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 5099
+  },
+  "part N09.mouse-ear-2": {
+   "shapes": 1,
+   "shared": 0,
+   "pixels": 2619
+  },
+  "parts of N09": {
+   "shapes": 112,
+   "parts": "11 of 11"
+  },
+  "part N11.dolphin": {
+   "shapes": 10,
+   "shared": 0,
+   "pixels": 165753
+  },
+  "part N11.water-wave": {
+   "shapes": 10,
+   "shared": 0,
+   "pixels": 66200
+  },
+  "part N11.dolphin-fin-2": {
+   "shapes": 2,
+   "shared": 1,
+   "pixels": 5892
+  },
+  "part N11.dolphin-tail-1": {
+   "shapes": 0,
+   "shared": 1,
+   "pixels": 0
+  },
+  "part N11.brain-1": {
+   "shapes": 9,
+   "shared": 0,
+   "pixels": 14639
+  },
+  "part N11.brain-2": {
+   "shapes": 15,
+   "shared": 0,
+   "pixels": 13664
+  },
+  "part N11.dolphin-fin-1": {
+   "shapes": 3,
+   "shared": 0,
+   "pixels": 12272
+  },
+  "part N11.dolphin-fin-3": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 8406
+  },
+  "part N11.dolphin-tail-2": {
+   "shapes": 1,
+   "shared": 0,
+   "pixels": 7207
+  },
+  "part N11.bubble-3": {
+   "shapes": 3,
+   "shared": 0,
+   "pixels": 2030
+  },
+  "part N11.eye": {
+   "shapes": 4,
+   "shared": 0,
+   "pixels": 1811
+  },
+  "part N11.bubble-2": {
+   "shapes": 4,
+   "shared": 0,
+   "pixels": 1029
+  },
+  "part N11.bubble-5": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 812
+  },
+  "part N11.bubble-1": {
+   "shapes": 3,
+   "shared": 0,
+   "pixels": 858
+  },
+  "part N11.bubble-4": {
+   "shapes": 2,
+   "shared": 1,
+   "pixels": 148
+  },
+  "parts of N11": {
+   "shapes": 77,
+   "parts": "15 of 17"
+  },
+  "part N12.man": {
+   "shapes": 8,
+   "shared": 0,
+   "pixels": 110662
+  },
+  "part N12.window": {
+   "shapes": 10,
+   "shared": 0,
+   "pixels": 116146
+  },
+  "part N12.leg-1": {
+   "shapes": 3,
+   "shared": 1,
+   "pixels": 42668
+  },
+  "part N12.head": {
+   "shapes": 10,
+   "shared": 0,
+   "pixels": 36193
+  },
+  "part N12.arm-1": {
+   "shapes": 3,
+   "shared": 1,
+   "pixels": 423
+  },
+  "part N12.leg-2": {
+   "shapes": 2,
+   "shared": 2,
+   "pixels": 27579
+  },
+  "part N12.clock": {
+   "shapes": 3,
+   "shared": 0,
+   "pixels": 28771
+  },
+  "part N12.arm-2": {
+   "shapes": 6,
+   "shared": 1,
+   "pixels": 12955
+  },
+  "part N12.round-icon-2": {
+   "shapes": 4,
+   "shared": 1,
+   "pixels": 2329
+  },
+  "part N12.round-icon-3": {
+   "shapes": 5,
+   "shared": 0,
+   "pixels": 8445
+  },
+  "part N12.hand-1": {
+   "shapes": 3,
+   "shared": 0,
+   "pixels": 7215
+  },
+  "part N12.round-icon-1": {
+   "shapes": 5,
+   "shared": 0,
+   "pixels": 6827
+  },
+  "part N12.hand-2": {
+   "shapes": 7,
+   "shared": 0,
+   "pixels": 6282
+  },
+  "part N12.plant-1": {
+   "shapes": 4,
+   "shared": 0,
+   "pixels": 6154
+  },
+  "part N12.question-mark": {
+   "shapes": 2,
+   "shared": 0,
+   "pixels": 5459
+  },
+  "part N12.plant-2": {
+   "shapes": 0,
+   "shared": 1,
+   "pixels": 0
+  },
+  "part N12.clock-hand-1": {
+   "shapes": 1,
+   "shared": 0,
+   "pixels": 650
+  },
+  "parts of N12": {
+   "shapes": 111,
+   "parts": "17 of 20"
+  },
+  "parts": {
+   "seconds": {
+    "images.py shapes N01 N09 N11 N12": 48.4
+   }
+  },
+  "N07": {
+   "drawing": "ok",
+   "paths": 344,
+   "unlike": 2.25
+  },
+  "N08": {
+   "drawing": "ok",
+   "paths": 203,
+   "unlike": 1.03
+  },
+  "S04": {
+   "board": "ok",
+   "build": "ok",
+   "places": {
+    "N08.soldier": [
+     0.495,
+     276.7722,
+     939.3399
+    ],
+    "N08.banner-near": [
+     0.4848,
+     -188.8095,
+     1019.2833
+    ],
+    "N08.crate": [
+     0.6258,
+     54.3858,
+     694.4584
+    ]
+   },
+   "seconds": {
+    "script_check.py  --scenes": 0.7,
+    "board.py  S04": 16.5,
+    "vectors.py draw N08": 50.3,
+    "vectors.py draw N07": 61.6,
+    "scene.py build S04": 20.3
+   }
+  },
+  "N05": {
+   "drawing": "ok",
+   "paths": 295,
+   "unlike": 2.46
+  },
+  "N06": {
+   "drawing": "ok",
+   "paths": 187,
+   "unlike": 1.1
+  },
+  "S03": {
+   "board": "FAIL S03 line 3: add N06.door-left: it is not found in the image of S03: its line gives its x, y, size (images.py grid <video> S03)",
+   "build": "ok",
+   "places": {
+    "N06.soldier-rear": [
+     0.9182,
+     -344.2849,
+     336.222
+    ],
+    "N06.soldier-front": [
+     0.8148,
+     -38.3927,
+     424.356
+    ],
+    "N06.cart": [
+     0.9393,
+     -61.637,
+     -146.1535
+    ],
+    "N06.door-right": [
+     0.857,
+     183.9326,
+     600.6325
+    ]
+   },
+   "seconds": {
+    "script_check.py  --scenes": 0.7,
+    "board.py  S03": 23.1,
+    "vectors.py draw N06": 50.0,
+    "vectors.py draw N05": 56.9,
+    "scene.py build S03": 19.7
+   }
+  },
+  "N15": {
+   "drawing": "ok",
+   "paths": 276,
+   "unlike": 1.82
+  },
+  "N16": {
+   "drawing": "ok",
+   "paths": 144,
+   "unlike": 1.4
+  },
+  "S08": {
+   "board": "ok",
+   "build": "ok",
+   "places": {
+    "N16.general-left": [
+     0.9376,
+     49.0661,
+     604.8439
+    ],
+    "N16.general-right": [
+     0.9396,
+     25.8289,
+     603.6395
+    ],
+    "N16.guards": [
+     0.6058,
+     333.5679,
+     447.1313
+    ]
+   },
+   "seconds": {
+    "script_check.py  --scenes": 0.6,
+    "board.py  S08": 18.2,
+    "vectors.py draw N16": 43.4,
+    "vectors.py draw N15": 55.1,
+    "scene.py build S08": 22.5
+   }
+  }
+ },
+ "walk": [
+  {
+   "stage": "01",
+   "requests": 5,
+   "seconds": 1.0,
+   "characters": 9250,
+   "the longest": 6934,
+   "pictures": 0
+  },
+  {
+   "stage": "02",
+   "requests": 16,
+   "seconds": 29.4,
+   "characters": 49670,
+   "the longest": 15674,
+   "pictures": 10
+  },
+  {
+   "stage": "03",
+   "requests": 8,
+   "seconds": 45.6,
+   "characters": 16909,
+   "the longest": 11677,
+   "pictures": 17
+  },
+  {
+   "stage": "04",
+   "requests": 8,
+   "seconds": 13.4,
+   "characters": 18310,
+   "the longest": 16821,
+   "pictures": 7
+  },
+  {
+   "stage": "05",
+   "requests": 9,
+   "seconds": 33.6,
+   "characters": 23183,
+   "the longest": 20802,
+   "pictures": 10
+  },
+  {
+   "stage": "06",
+   "requests": 7,
+   "seconds": 6.4,
+   "characters": 8205,
+   "the longest": 7339,
+   "pictures": 3
+  }
+ ]
+}
