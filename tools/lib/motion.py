@@ -1,5 +1,5 @@
-"""Whether a scene moves as «الحركة» in the scene descriptions says: with each line of the voice, each thing that it names, as far as it says or
-farther, measured as the scene's script moves it."""
+"""Whether a scene moves as its rows of «الحركة» say and as long as it is spoken, as the scene's script moves it: each row with its line of the
+voice, something seen to move at every time, and what stands on a thing still on it."""
 from __future__ import annotations
 
 import json
@@ -7,16 +7,16 @@ import math
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from lib.frame import FPS, W
+from lib.frame import FPS, H, W
 from lib.geometry import apply, inverse, mul
 from lib.script import COLOUR, LEAST, Act
 from lib.stage import Element, Plan
 
 EARLY = 0.3      # s: a move may begin so long before its line
-ENOUGH = 0.9     # of how far its row says
-TIP = 20         # px: a turn, a bend or a growth that takes no corner of a thing so far is not seen on a phone
+STILL = 2.0      # s: while nothing goes as far as a phone shows (LEAST) in so long, the scene stands still
+TOUCH = 12       # px between a thing and what it stands on, and it is still on it
 
 
 def bare(plan: Plan, file: Path) -> Image.Image:
@@ -52,20 +52,25 @@ def got(plan: Plan, e: Element, a: int, b: int) -> dict[str, float]:
     return out
 
 
-def coloured(plan: Plan, e: Element, what: str, a: int, b: int) -> float:
-    """How far the script's commands take a colour of an element, up or down, from what a frame finds it at until another."""
-    of = lambda filters: next((x.get(what, 0) for x in filters or [] if x.get("type") == "adjust_color"), 0)
-    frame, chosen, now, out = 0, "", of(e.extra.get("filters")), 0.0
-    said = []
+def filters(plan: Plan) -> dict[str, list[tuple[int, list]]]:
+    """The filters that the script's commands give an element, each with its frame, in the order of their time."""
+    frame, chosen, out = 0, "", {}
     for *_, d in plan.commands:
         params = d.get("params", {})
         if d["cmd"] == "timeline.goto":
             frame = params.get("frame", frame)
         elif d["cmd"] == "layer.select":
             chosen = str(params.get("layer", "")).lstrip("@")
-        elif d["cmd"] == "element.set_filters" and chosen == e.name:
-            said.append((frame, of(params.get("filters"))))
-    for frame, v in sorted(said):
+        elif d["cmd"] == "element.set_filters":
+            out.setdefault(chosen, []).append((frame, params.get("filters") or []))
+    return {name: sorted(said, key=lambda x: x[0]) for name, said in out.items()}
+
+
+def coloured(plan: Plan, e: Element, what: str, a: int, b: int) -> float:
+    """How far the script's commands take a colour of an element, up or down, from what a frame finds it at until another."""
+    of = lambda said: next((x.get(what, 0) for x in said or [] if x.get("type") == "adjust_color"), 0)
+    now, out = of(e.extra.get("filters")), 0.0
+    for frame, v in ((frame, of(said)) for frame, said in filters(plan).get(e.name, [])):
         if frame <= a:
             now = v
         elif frame < b:
@@ -74,44 +79,91 @@ def coloured(plan: Plan, e: Element, what: str, a: int, b: int) -> float:
 
 
 def less(plan: Plan, act: Act, a: int, b: int) -> str:
-    """What a row asks for and the scene does not have with its line, or nothing."""
+    """What a row says and the scene does not do with its line, or nothing."""
+    if any(x in (act.name, act.name.partition(".")[0]) and f0 < b and f1 > a for x, f0, f1 in plan.waiting):
+        return ""
     pieces = lambda e: {p.name for p in (e.first_piece, *(w[2] for w in e.swaps))}
     there = [e for e in plan.elements.values() if act.name in pieces(e) and e.start < b and (e.end is None or e.end > a)]
     if not there:
         return "is not on the stage then"
-    far, edge, out = [got(plan, e, a, b) for e in there], 0, []
+    out, far = [], [got(plan, e, a, b) for e in there]
     for kind, asked in act.far:
         if kind == "to":
             if not any(a <= w[1] < b and w[2].name == asked for e in there for w in e.swaps):
                 out.append(f"does not become {asked}")
-            continue
-        if kind in COLOUR:
-            has = max((coloured(plan, e, kind, a, b) for e in there), key=lambda v: v * asked)
-            short, said = has * asked < ENOUGH * asked ** 2, (f"{kind} {asked:+g}", f"{has:+g}")
-        elif kind == "×":
-            has = max(x["×" if asked >= 1 else "÷"] for x in far)
-            has, edge = has if asked >= 1 else 1 / has, TIP
-            short, said = abs(math.log(has)) < ENOUGH * abs(math.log(asked)), (f"×{asked:g}", f"×{has:.2g}")
-        else:
-            has, edge = max(x[kind] for x in far), TIP
-            short, said = has < ENOUGH * asked, tuple(f"{v:.0f} px" if kind == "px" else f"{v:.0f}°" for v in (asked, has))
-        if short:
-            out.append(f"asked for {said[0]}, there is {said[1]}")
-    if not out and max(x["edge"] for x in far) < edge:
-        out.append(f"it turns or grows as asked, and no corner of it goes {TIP} px: a phone does not show it")
-    return ", ".join(out)
+        elif kind in COLOUR:
+            if max(coloured(plan, e, kind, a, b) * math.copysign(1, asked) for e in there) < LEAST[kind]:
+                out.append(f"its {kind} does not change so")
+        elif max(x["÷" if kind == "×" and asked < 1 else "px" if kind in "xy" else kind] for x in far) < LEAST["px" if kind in "xy" else kind]:
+            out.append("does not go" if kind in "xy" else "does not turn" if kind == "°" else f"does not {'shrink' if asked < 1 else 'grow'}")
+    return ", ".join(dict.fromkeys(out))
 
 
 def short(plan: Plan, acts: list[Act]) -> list[str]:
-    """The rows of a scene's «الحركة» that it does less than, or not with their line."""
+    """The rows of a scene's «الحركة» that it does not do with their line."""
     sc, out = plan.scene, []
     starts = [0, *(sc.frame(lid) for lid in sc.lines[1:]), sc.frames]
     when = {lid: (max(a - round(EARLY * FPS), 0), b) for lid, a, b in zip(sc.lines, starts, starts[1:])}
     for act in acts:
         if why := less(plan, act, *when[act.line]):
             a, b = when[act.line]
-            out.append(f"{act.line} ({a / FPS:.1f}–{b / FPS:.1f} s) {act.name}: {why}: {act.said}")
+            out.append(f"{act.line} ({a / FPS:.1f}–{b / FPS:.1f} s) {act.name} {why}: {act.said}, {act.how}")
     return out
+
+
+def still(plan: Plan) -> list[tuple[float, float]]:
+    """The seconds of a scene, from and to, in which nothing that is seen goes, turns or grows as far as a phone shows, the camera and the text
+    aside. What enters, leaves or is swapped is no motion; what waits for its drawing counts as it will move."""
+    frames, step = plan.scene.frames, FPS // 10
+    window, ways = min(round(STILL * FPS), frames - 1) // step * step, {}
+    for e in plan.elements.values():
+        for f in range(0, frames, step):
+            if plan.seen(e, f):
+                piece, _ = e.at(f)
+                w, h, m = piece.size[0] / 2, piece.size[1] / 2, plan.matrix(e, f, camera=False)
+                ways.setdefault((e.name, piece.name), {})[f] = [apply(m, (x, y)) for x in (-w, w) for y in (-h, h)]
+    busy = [(f0, f1) for _, f0, f1 in plan.waiting] + [(a, b) for said in filters(plan).values() for (a, was), (b, now) in zip(said, said[1:]) if was != now]
+    out = []
+    for a in range(0, max(frames - window, 1), step):
+        b = a + window
+        if any(f0 < b and f1 > a for f0, f1 in busy):
+            continue
+        seen = ([way[f] for f in range(a, b + 1, step) if f in way] for way in ways.values())
+        if not any(math.dist(p, q) >= LEAST["px"] for ends in seen for now in ends[1:] for p, q in zip(ends[0], now)):
+            if out and a <= out[-1][1]:
+                out[-1][1] = b
+            else:
+                out.append([a, b])
+    return [(a / FPS, b / FPS) for a, b in out]
+
+
+def loose(plan: Plan) -> list[str]:
+    """What is not on the thing that its line stands it on, once it has come there or one of its own moves has ended."""
+    from lib import view
+    k, out = 0.25, []
+
+    def shape(e: Element, f: int) -> Image.Image:
+        im = Image.new("RGBA", (round(W * k), round(H * k)))
+        for x in (e, *plan.own(e)):
+            if not x.piece.joint and (now := x.at(f)) and (m := plan.matrix(x, f, camera=False)):
+                view.put(im, now[0], mul((k, 0, 0, k, 0, 0), m), 1, plan.bent(x, f))
+        return im.getchannel("A")
+    for e in plan.elements.values():
+        if not e.on or e.on.piece.joint:
+            continue
+        rests = {m[2] for m in e.moves} | ({e.start} if all(m[1] > e.start for m in e.moves) else set())
+        for f in sorted(rests - {m[1] for m in e.moves}):
+            if f >= plan.scene.frames or not (plan.seen(e, f) and plan.seen(e.on, f)):
+                continue
+            mine = shape(e, f).filter(ImageFilter.MaxFilter(2 * round(TOUCH * k) + 1))
+            if not ImageChops.multiply(mine, shape(e.on, f)).point(lambda v: 255 * (v > 60)).getbbox():
+                out.append(f"{e.name} stands on {e.on.name}, and at {f / FPS:.2f} s it does not touch it")
+                break
+    return out
+
+
+def faults(plan: Plan, acts: list[Act]) -> list[str]:
+    return [*short(plan, acts), *(f"nothing is seen to move from {a:.1f} to {b:.1f} s" for a, b in still(plan)), *loose(plan)]
 
 
 def laid(plan: Plan) -> tuple[str, str]:

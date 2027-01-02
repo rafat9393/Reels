@@ -15,11 +15,13 @@ ground (stage 02); and an image of elements as the drawing is made over it (stag
 The files, as the generator gives them (png, jpg or webp), in <video>/images/: look-1 … look-4, S01, S02 … by the scenes' names, and N01,
 N02 … as «العناصر» lists them. A scene and a place are seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image
 that is missing, one of things whose ground is not one flat colour or is near a colour of their scenes, one on which fewer stand apart than
-its rows name, and images of the scenes with no «الهوية» at the head of their file.
+its rows name, and images of the scenes with no «الهوية» at the head of their file. Before the elements are there it says where in each scene's
+image its lines of text are read, and FAILs one that holds none of its lines anywhere.
 """
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from lib import paths, record
@@ -82,11 +84,25 @@ def sheet(video: Path, a) -> int:
         fails += [f"{f.name}: neither «العناصر» nor the scenes' table lists it" for f in sorted((video / "images").glob("[SN][0-9]*")) if f.is_file() and f.stem not in listed]
         if whole:
             sheets.together("the scenes, each whole", sheets.pages([sheets.Tile(sheets.framed(im, 3), sid) for sid, im in whole.items()], video / "images" / f"scenes-v{version}.png", cols=3, per=6), ASKED["scenes"])
+            if not [*(video / "images").glob("N[0-9]*")]:      # while an image of a scene is still asked for again at no cost to its elements
+                fails += room(video, [*whole])
         fails += elements(video, table, {sid: small(im) for sid, im in whole.items()}, small)
     files = [f for f in (guides.find(video, name) for name in (*(f"look-{n}" for n in range(1, 5)), *(s.id for s in table.rows), *table.images)) if f]
     record.made(video, ("02",), "images", {f.stem: {"image": f.read_bytes()} for f in files if not any(why.startswith(f"{f.stem}:") for why in fails)})
     print("\n".join(f"FAIL {f}" for f in fails) or "every image that was asked for is there, and holds what its rows name")
     return 1 if fails else 0
+
+
+def room(video: Path, sids: list[str]) -> list[str]:
+    """Says how high in its scene's image each line of text is read best, and answers with the lines that no place there holds."""
+    from concurrent.futures import ProcessPoolExecutor
+    from lib import cards, first, stage
+    asked, script = stage.scenes(video, sids), stage.newest_script(video)
+    with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
+        held = dict(zip((sc.sid for sc in asked), pool.map(first.readable, asked)))
+    print("where the text is read in each image, px from its top, the best place first: " + "; ".join(f"{sid} " + ", ".join(f"{lid} {' or '.join(map(str, at)) or 'nowhere'}" for lid, at in lines.items()) for sid, lines in held.items()))
+    size = lambda lid: "×".join(map(str, cards.room(script.lines[lid])))
+    return [f"{sid}: no place in its image holds {', '.join(f'{lid} ({size(lid)})' for lid in none)} in a light colour or a dark one" for sid, lines in held.items() if (none := [lid for lid, at in lines.items() if not at])]
 
 
 def elements(video: Path, table, whole: dict, small) -> list[str]:
@@ -111,22 +127,6 @@ def elements(video: Path, table, whole: dict, small) -> list[str]:
     sheets.together("the scenes' elements, each beside the image it is made from",
                     sheets.pages(tiles, video / "images" / f"sheet-v{paths.version(table.path)}.png", cols=1, per=3), ASKED["elements"])
     return fails
-
-
-def stand(video: Path) -> None:
-    """Where every thing stands in its scene's image, and how large, in the frame's own pixels; and those images under a grid, three to a
-    page, in which one is not found."""
-    from lib import guides, placed, sheets
-    from lib.frame import H, W
-    from lib.script import scenes_of
-    whole, held = (0, 0, W, H), placed.all_of(video, [s.id for s in scenes_of(video).rows])
-    print("\n".join(f"{sid}: {placed.said(video, sid, names)}" for sid, names in held.items()))
-    tiles = [sheets.Tile(guides.ruled(guides.part(guides.fitted(guides.named(video, sid)), whole, 540), whole), sid) for sid, names in held.items() if len(placed.found(video, sid)) < len(names)]
-    if tiles:
-        (video / "images" / "grid").mkdir(exist_ok=True)
-        pages = sheets.pages(tiles, video / "images" / "grid" / "scenes.png", cols=3, per=3)
-        sheets.AS_BEFORE.difference_update(pages)      # an opening shows them to eyes that have not seen them
-        sheets.together("under the frame's grid, the scenes in which one is not found", pages)
 
 
 def region(text: str) -> tuple[int, ...]:

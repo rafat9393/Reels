@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 from lib.frame import FPS, SECONDS, H, W
@@ -63,6 +64,34 @@ def preview(frames: list[Path], out: Path, sound: Path | None = None, start: flo
     if said.returncode:
         raise Fail(f"ffmpeg made no preview: {said.stderr.strip()[-400:]}")
     return length
+
+
+def film(pictures: Iterable, out: Path) -> Path:
+    """Pictures of half the frame's size, one after another, as an H.264 file with no sound."""
+    with tempfile.TemporaryFile() as err:
+        try:
+            p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W // 2}x{H // 2}", "-r", str(FPS), "-i", "-",
+                                  "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(out)], stdin=subprocess.PIPE, stderr=err)
+            with p.stdin:
+                for im in pictures:
+                    p.stdin.write(im.convert("RGB").tobytes())
+        except OSError as e:
+            raise Fail(f"ffmpeg made no {out.name}: {e}") from e
+        if p.wait():
+            err.seek(0)
+            raise Fail(f"ffmpeg made no {out.name}: {err.read().decode(errors='replace').strip()[-400:]}")
+    return out
+
+
+def joined(films: list[Path], out: Path, sound: Path) -> float:
+    """Films one after another, with the voice under them; answers with their length."""
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8") as fh:
+        fh.write("".join(f"file '{f.resolve()}'\n" for f in films))
+        fh.flush()
+        said = _tool(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", fh.name, "-i", str(sound), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-shortest", str(out)])
+    if said.returncode:
+        raise Fail(f"ffmpeg made no {out.name}: {said.stderr.strip()[-400:]}")
+    return duration(out)
 
 
 # ---------- the reel ----------

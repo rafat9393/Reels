@@ -119,7 +119,7 @@ def scene(of: Path, sid: str, out: Path, root) -> dict:
     for n in used:
         svg = read(v.folder / "vectors" / n / "edit" / f"{n}.svg")
         got[n] = {"drawing": verdict(drawn, n), "paths": svg.count("<path"), "unlike": unlike(v.folder / "vectors" / n / "drawing.png", v.folder / "images" / f"{n}.png")}
-    places = read(v.folder / "images" / "cut" / f"{sid}.json")
+    places = next(map(read, sorted((v.folder / "images" / "cut").glob(f"{sid}-*.json"), key=lambda f: f.stat().st_mtime, reverse=True)), "")
     got[sid] = {"board": verdict(board, sid), "build": verdict(v.run("scene.py", "build", sid), sid), "places": json.loads(places)["found"] if places else {}, "seconds": v.seconds}
     return got
 

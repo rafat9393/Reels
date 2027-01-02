@@ -268,7 +268,7 @@
   },
   "parts": {
    "seconds": {
-    "images.py shapes N01 N09 N11 N12": 48.4
+    "images.py shapes N01 N09 N11 N12": 54.6
    }
   },
   "N07": {
@@ -283,7 +283,7 @@
   },
   "S04": {
    "board": "ok",
-   "build": "ok",
+   "build": "FAIL S04: nothing is seen to move from 0.0 to 3.0 s",
    "places": {
     "N08.soldier": [
      0.495,
@@ -303,10 +303,10 @@
    },
    "seconds": {
     "script_check.py  --scenes": 0.7,
-    "board.py  S04": 16.5,
-    "vectors.py draw N08": 50.3,
-    "vectors.py draw N07": 61.6,
-    "scene.py build S04": 20.3
+    "board.py  S04": 29.6,
+    "vectors.py draw N08": 48.9,
+    "vectors.py draw N07": 61.8,
+    "scene.py build S04": 23.4
    }
   },
   "N05": {
@@ -346,10 +346,10 @@
    },
    "seconds": {
     "script_check.py  --scenes": 0.7,
-    "board.py  S03": 23.1,
-    "vectors.py draw N06": 50.0,
-    "vectors.py draw N05": 56.9,
-    "scene.py build S03": 19.7
+    "board.py  S03": 24.7,
+    "vectors.py draw N06": 53.4,
+    "vectors.py draw N05": 59.8,
+    "scene.py build S03": 23.4
    }
   },
   "N15": {
@@ -383,11 +383,11 @@
     ]
    },
    "seconds": {
-    "script_check.py  --scenes": 0.6,
-    "board.py  S08": 18.2,
-    "vectors.py draw N16": 43.4,
-    "vectors.py draw N15": 55.1,
-    "scene.py build S08": 22.5
+    "script_check.py  --scenes": 0.5,
+    "board.py  S08": 30.6,
+    "vectors.py draw N16": 42.2,
+    "vectors.py draw N15": 58.6,
+    "scene.py build S08": 25.6
    }
   }
  },
@@ -395,49 +395,49 @@
   {
    "stage": "01",
    "requests": 5,
-   "seconds": 1.0,
-   "characters": 9250,
-   "the longest": 6934,
+   "seconds": 0.8,
+   "characters": 9331,
+   "the longest": 7015,
    "pictures": 0
   },
   {
    "stage": "02",
-   "requests": 16,
-   "seconds": 29.4,
-   "characters": 49670,
-   "the longest": 15674,
-   "pictures": 10
+   "requests": 18,
+   "seconds": 95.1,
+   "characters": 41874,
+   "the longest": 17048,
+   "pictures": 12
   },
   {
    "stage": "03",
    "requests": 8,
-   "seconds": 45.6,
-   "characters": 16909,
-   "the longest": 11677,
+   "seconds": 71.2,
+   "characters": 17052,
+   "the longest": 11797,
    "pictures": 17
   },
   {
    "stage": "04",
    "requests": 8,
-   "seconds": 13.4,
-   "characters": 18310,
-   "the longest": 16821,
+   "seconds": 13.7,
+   "characters": 19463,
+   "the longest": 17904,
    "pictures": 7
   },
   {
    "stage": "05",
    "requests": 9,
-   "seconds": 33.6,
-   "characters": 23183,
-   "the longest": 20802,
+   "seconds": 36.1,
+   "characters": 25393,
+   "the longest": 23012,
    "pictures": 10
   },
   {
    "stage": "06",
    "requests": 7,
-   "seconds": 6.4,
-   "characters": 8205,
-   "the longest": 7339,
+   "seconds": 6.8,
+   "characters": 8286,
+   "the longest": 7420,
    "pictures": 3
   }
  ]

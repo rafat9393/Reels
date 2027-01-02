@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lib import bend, rig, svg, turning
+from lib import bend, easing, rig, svg, turning
 from lib.frame import FPS, H, W
 from lib.geometry import apply, inverse, mul
 from lib.paths import Fail, program
@@ -92,41 +92,6 @@ def shown(pieces: list[Piece], out: Path) -> dict[str, int]:
     return left
 
 
-def along(points: list[dict], t: float) -> float:
-    """How far a move is, so much of its time after it began, by the points of its easing's curve (ease.info)."""
-    a, b = next(((a, b) for a, b in zip(points, points[1:]) if t <= b["x"]), points[-2:])
-    x, y = ((a[k], a["out"][i], b["in"][i], b[k]) for i, k in enumerate("xy"))
-    at = lambda p, u: (1 - u) ** 3 * p[0] + 3 * (1 - u) ** 2 * u * p[1] + 3 * (1 - u) * u * u * p[2] + u ** 3 * p[3]
-    low, high = 0.0, 1.0
-    for _ in range(30):
-        u = (low + high) / 2
-        low, high = (u, high) if at(x, u) < t else (low, u)
-    return at(y, low)
-
-
-def stretch(points: list[dict], a: float, b: float) -> dict:
-    """The curve of an easing between two moments of it, as an easing of its own."""
-    mix = lambda p, q, u: (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
-    out = []
-    for p, q in zip(points, points[1:]):
-        curve = [(p["x"], p["y"]), tuple(p["out"]), tuple(q["in"]), (q["x"], q["y"])]
-        for end, first in ((b, True), (a, False)):      # what lies past b is cut off, then what lies before a
-            if not curve[0][0] < end < curve[3][0]:
-                continue
-            low, high = 0.0, 1.0
-            for _ in range(40):
-                u = (low + high) / 2
-                one = [mix(x, y, u) for x, y in zip(curve, curve[1:])]
-                two = [mix(x, y, u) for x, y in zip(one, one[1:])]
-                at = mix(*two, u)
-                low, high = (u, high) if at[0] < end else (low, u)
-            curve = [curve[0], one[0], two[0], at] if first else [at, two[1], one[2], curve[3]]
-        if curve[3][0] > a + 1e-9 and curve[0][0] < b - 1e-9:
-            out += curve[bool(out):]
-    (x0, y0), (x1, y1) = out[0], out[-1]
-    return {"custom": [[round((x - x0) / (x1 - x0), 6), round((y - y0) / (y1 - y0), 6)] for x, y in out]}
-
-
 @dataclass
 class Held:
     """An element on a layer of AniCraft's. One that turns at a tilt is on two: its axis, which has its place, its size and its tilt, with what
@@ -185,7 +150,6 @@ class Builder:
         self.names: dict[str, dict] = {}
         self.held: dict[str, list[Held]] = {}
         self.library: dict[tuple | str, int] = {}
-        self.eases: dict[str, list] = {}
         self.poses = self.s.dir / "tmp" / "poses"      # of what bends, a file each until they are in the library
         self.poses.mkdir(parents=True, exist_ok=True)
 
@@ -263,25 +227,13 @@ class Builder:
             self.library[key] = self.a.run("file.import_to_library", path=str(file), name=name)["symbol"]
         return self.library[key]
 
-    def eased(self, ease, t: float) -> float:
-        """How far a move with this easing is, as AniCraft has it."""
-        return along(self.curve(ease), t) if ease else t
-
-    def curve(self, ease) -> list[dict]:
-        """The points of an easing's curve."""
-        if (key := json.dumps(ease)) not in self.eases:
-            self.a.run("ease.save", name="asked", easing=ease, replace=True)
-            self.eases[key] = self.a.run("ease.info", saved="asked")["points"]
-            self.a.run("ease.delete", name="asked")
-        return self.eases[key]
-
     def legs(self, f0: int, f1: int, turn: float, ease) -> list[tuple]:
         """The tweens that a move is made of: the frames each goes between, how far the move is at both, and its easing. A turn of half way
         round or more takes several, as few as go the way it goes."""
         if abs(turn) < 180:
             return [(f0, f1, 0.0, 1.0, ease)]
         last = f1 - f0
-        far = np.array([0.0, *(self.eased(ease, i / last) for i in range(1, last)), 1.0])
+        far = np.array([0.0, *(easing.eased(ease, i / last) for i in range(1, last)), 1.0])
         since, some = {0: 0}, [0]
         while last not in since:
             i = some.pop(0)
@@ -293,7 +245,7 @@ class Builder:
         ends = [last]
         while ends[0]:
             ends.insert(0, since[ends[0]])
-        return [(f0 + i, f0 + j, far[i], far[j], stretch(self.curve(ease), i / last, j / last) if ease and j - i > 1 else None) for i, j in zip(ends, ends[1:])]
+        return [(f0 + i, f0 + j, far[i], far[j], easing.stretch(ease, i / last, j / last) if ease and j - i > 1 else None) for i, j in zip(ends, ends[1:])]
 
     def showing(self, h: Held, start: int) -> int:
         """What an element shows from a frame on, until it leaves or shows another drawing: the drawing, or, while its joints move, a clip of
@@ -302,7 +254,7 @@ class Builder:
         piece = e.at(start)[0]
         if h.axis:
             return self.symbol(*((replace(piece, file=piece.still), (), h.drawing(piece)) if piece.still else (replace(piece, joint=True),)))
-        poses = [self.p.bent(e, f, self.eased) for f in range(start, end)]
+        poses = [self.p.bent(e, f) for f in range(start, end)]
         if not any(poses):
             return self.symbol(piece, (), h.drawing(piece))
         shown = [self.symbol(piece, bent, h.drawing(piece)) for bent in poses]

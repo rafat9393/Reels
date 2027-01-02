@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from lib import cards, craft, paths, placed, turning
+from lib import cards, craft, easing, paths, placed, turning
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
@@ -19,8 +19,8 @@ from lib.shapes import PAST
 from lib.things import Held, Piece, held
 
 KEYS = {"continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
-        "add": {"as", "in", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "on", "behind", "filters", "without"},
-        "move": {"at", "each", "for", "from", "to", "by", "ease"}, "swap": {"to", "at", "each", "x", "y", "size"}, "remove": {"at", "each"},
+        "add": {"as", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "on", "behind", "filters", "without"},
+        "move": {"at", "each", "for", "from", "to", "by", "comes", "ease"}, "swap": {"to", "at", "each", "x", "y", "size"}, "remove": {"at", "each"},
         "text": {"x", "y", "ink", "accent", "at", "until", "align", "type"}}
 PROPS, CAMERA = ("x", "y", "scale", "rotation", "alpha"), ("x", "y", "zoom", "rotation")
 REST = {"x": W / 2, "y": H / 2, "zoom": 100.0, "rotation": 0.0}
@@ -212,7 +212,7 @@ class Element:
         self.home = (*at, rotation)      # where its middle was placed, and how it was turned
         self.rest = {**self.standing(at, 1.0, rotation), "scale": 1.0, "rotation": rotation, "alpha": 1.0}
         self.state, self.first, self.unit = dict(self.rest), dict(self.rest), 1.0      # unit: the scale that its moves call 1
-        self.moves, self.swaps, self.busy, self.start, self.end, self.gone, self.extra, self.carried_over = [], [], 0, start, None, False, extra, False
+        self.moves, self.swaps, self.busy, self.start, self.end, self.gone, self.extra, self.carried_over, self.on = [], [], 0, start, None, False, extra, False, None      # on: what it stands on
 
     @property
     def depth(self) -> float:
@@ -266,9 +266,8 @@ class Element:
         (a, b), (c, d) = self.spun((1, 0), p["rotation"], p["sx"], piece), self.spun((0, 1), p["rotation"], p["sy"], piece)
         return a, b, c, d, p["x"], p["y"]
 
-    def at(self, f: float, eased=lambda ease, t: t) -> tuple[Piece, dict] | None:
-        """What it shows on a frame, and how it stands; None while it is not on the stage. Between a move's ends it goes evenly, or as eased
-        says: how far a move with this easing is, so much of its time after it began."""
+    def at(self, f: float) -> tuple[Piece, dict] | None:
+        """What it shows on a frame, and how it stands; None while it is not on the stage."""
         if f < self.start or self.end is not None and f >= self.end:
             return None
         piece, s = self.first_piece, self.first
@@ -279,7 +278,7 @@ class Element:
                 piece, s = step[2], step[3]
                 continue
             _, f0, f1, start, end, ease = step
-            t = eased(ease, min((f - f0) / (f1 - f0), 1))
+            t = easing.eased(ease, min((f - f0) / (f1 - f0), 1))
             s = {k: start[k] + (end[k] - start[k]) * t for k in start}
         return piece, s
 
@@ -295,7 +294,7 @@ class Element:
     def kept(self) -> dict:
         """What is kept of it for the scene that continues this one."""
         return {"name": self.name, "of": self.piece.of, "part": self.piece.part, "home": self.home, "scale": self.scale, "flip": self.flip, "unit": self.unit,
-                "parent": self.parent and self.parent.name, "root": self.root and self.root.name, "state": self.state, "extra": self.extra}
+                "parent": self.parent and self.parent.name, "root": self.root and self.root.name, "state": self.state, "extra": self.extra, "on": self.on and self.on.name}
 
 
 def bends(joint: Element) -> Element:
@@ -317,11 +316,6 @@ def numbers(said, allowed: tuple, what: str) -> dict:
     return said
 
 
-def in_turn(key: str, said) -> bool:
-    """Whether a move's "at", "for" or "ease" gives one to each state of a run; an easing may be a list of numbers itself."""
-    return isinstance(said, list) and not (key == "ease" and all(isinstance(x, (int, float)) for x in said))
-
-
 def run(d: dict) -> list[dict]:
     """A move of one line as the moves it is made of. "to" or "by" may be a list of states, taken one after another, and "at", "for" and "ease"
     then a list too, with one for each; where "at" is one time, each starts as the one before it ends. In such a list "by" counts from
@@ -333,7 +327,7 @@ def run(d: dict) -> list[dict]:
     key, states = said[0], d[said[0]]
     if not states:
         raise Bad(f'"{key}" is an empty list')
-    own = {k: d[k] for k in ("at", "for", "ease") if in_turn(k, d.get(k))}
+    own = {k: d[k] for k in ("at", "for", "ease") if isinstance(d.get(k), list)}
     if wrong := [k for k, v in own.items() if len(v) != len(states)]:
         raise Bad(f'"{wrong[0]}" is a list of {len(own[wrong[0]])} for {len(states)} states')
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0 for v in own.get("for", [d.get("for")])):
@@ -380,6 +374,7 @@ class Plan:
         self.texts, self.commands, self.names, self.continued, self.colours = [], [], {}, None, {}
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.later = {}      # while a place or a thing is not drawn, the depth of it and of its parts, by their names: until then it goes whole, with the nearest to the stage
+        self.waiting = []      # what moves or is swapped once it is drawn: its name as its row has it, and from which frame to which
         self.used, self.as_placed = tuple(used(scene)), False      # whether something stands as the scene's image has it
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
         self.lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
@@ -477,7 +472,8 @@ class Plan:
             el.state, el.first, el.unit, el.carried_over = dict(k["state"]), dict(k["state"]), k["unit"], True
             self.elements[el.name] = el
         for k in stays:
-            self.elements[k["name"]].parent, self.elements[k["name"]].root = self.elements.get(k["parent"]), self.elements.get(k["root"])
+            e = self.elements[k["name"]]
+            e.parent, e.root, e.on = (self.elements.get(k[x]) for x in ("parent", "root", "on"))
 
     def piece(self, of: str, part: str) -> Piece:
         h, part = self.held(f"{of}.{part}" if part else of)
@@ -495,7 +491,7 @@ class Plan:
     @staticmethod
     def each(d: dict, count: int = 0) -> list[dict]:
         """A line for each of its copies: a list gives each its own value, and "each" makes it later than the one before it."""
-        whole = ("filters", "without", "ease")      # a list of their own
+        whole = {"filters", "without"} | {k for k in ("ease",) if isinstance(d.get(k), dict)}      # a list of their own
         lists = [v for x in (d, *(v for k, v in d.items() if isinstance(v, dict) and k not in whole)) for k, v in x.items() if isinstance(v, list) and k not in whole]
         count = count or max(map(len, lists), default=1)
         if wrong := {len(v) for v in lists} - {count}:
@@ -513,7 +509,7 @@ class Plan:
         before = None
         if behind is not None and not ((under := self.undrawn_in(str(behind))) and not under[0].piece.part):      # until a place is drawn, no part of it stands before the rest
             before = (under or self.named(behind, True))[0].name
-        if not {"x", "y", "in", "as"} & set(d) and (whole := self.targets(base.rpartition(".")[0])):
+        if not {"x", "y", "on", "as"} & set(d) and (whole := self.targets(base.rpartition(".")[0])):
             for e in whole:
                 self.join(e, base.rpartition(".")[2], d)
             return
@@ -532,19 +528,22 @@ class Plan:
         scale = d["size"] / max(top.size) if "size" in d else float(d.get("scale", 1))
         if not scale > 0:
             raise Bad(f"it stands at a size above 0, not {d.get('size', scale)}: what grows from nothing moves from a scale of 0")
-        parent = None
-        if "in" in d:
-            if len(into := self.undrawn_in(str(d["in"])) or self.named(d["in"])) > 1:
-                raise Bad(f"{d['in']} is several: {', '.join(e.name for e in into)}")
-            parent = into[0]
-            if start < parent.start or parent.end is not None and start >= parent.end:
-                raise Bad(f"{parent.name} is not on the stage at {start / FPS:.2f} s")
-            end = parent.end if end is None else min(end, parent.end or end)
+        parent = ground = None
+        if "on" in d:
+            if len(under := self.undrawn_in(str(d["on"])) or self.named(d["on"])) > 1:
+                raise Bad(f"{d['on']} is several: {', '.join(e.name for e in under)}")
+            ground = under[0]
+            if start < ground.start or ground.end is not None and start >= ground.end:
+                raise Bad(f"{ground.name} is not on the stage at {start / FPS:.2f} s")
+            if not held(self.scene.video, ground.piece.of).place:      # a thing carries what stands on it
+                parent = ground
+                end = parent.end if end is None else min(end, parent.end or end)
         without = {str(x) for x in d.get("without") or []}
         inside = {p.part: p.part[len(top.part):].lstrip(".") for p in pieces[1:]}
         if unknown := {w for w in without - set(inside.values()) if h.drawn or f"{top.part}.{w}".lstrip(".") not in pictures(self.scene.video)[top.of].inner}:
             raise Bad(f"without: it has no part {', '.join(sorted(unknown))}; it has {', '.join(inside.values()) or 'none'}")
         e = Element(name, top, (float(d.get("x", W / 2)), float(d.get("y", H / 2))), scale, bool(d.get("flip")), float(d.get("rotation", 0)), parent, start)
+        e.on = ground if ground and ground.piece.part and ground.piece.name == str(d["on"]) else None      # all of a place is under everything
         family = self.with_parts(e, pieces, lambda part: any(inside[part] == w or inside[part].startswith(f"{w}.") for w in without))
         self.dress(family, d)
         for x in family:
@@ -587,7 +586,7 @@ class Plan:
         named is as deep as what carries it."""
         top = next(e for e in family if e.parent not in family)
         own, waits = {e.name[len(top.name):].lstrip(".") or top.name: e for e in family}, set()
-        if not (h := held(self.scene.video, top.piece.of)).drawn:
+        if not held(self.scene.video, top.piece.of).drawn:
             waits = {x[len(top.piece.part):].lstrip(".") for x in pictures(self.scene.video)[top.piece.of].inner if x.startswith(f"{top.piece.part}." if top.piece.part else "")}
         said = self.under(top, d) if "on" in d else d.get("depth")
         depths = said if isinstance(said, dict) else {} if said is None else {top.name: said}
@@ -613,7 +612,7 @@ class Plan:
         if "depth" in d:
             raise Bad('it is as deep as what it stands on: "on" or "depth", not both')
         name = str(d["on"])
-        ground = (self.undrawn_in(name) or self.named(name, True))[0]
+        ground = (self.undrawn_in(name) or self.named(name))[0]
         order = list(self.elements.values())
         if any(self.foot(e) <= order.index(ground) for e in self.targets(str(d.get("behind")))):
             raise Bad(f"it stands on {name}, and {d['behind']}, which it is to go under, lies below that")
@@ -653,6 +652,7 @@ class Plan:
         first = self.scene.frame(d.get("at", 0)) + late
         if isinstance(d.get("for"), bool) or not isinstance(d.get("for"), (int, float)) or d["for"] <= 0:
             raise Bad('"for" is the move\'s length in seconds')
+        easing.points(d.get("ease") or "Linear")
         after = d.get("after", 0)      # in a run, what goes on from the state before it starts on that one's last frame
         f0, f1 = first + round(after * FPS), min(first + max(1, round((after + d["for"]) * FPS)), self.scene.frames - 1)
         if busy - 2 <= f0 < busy < f1:      # seconds that round to a frame or two before the move before it ends
@@ -672,7 +672,7 @@ class Plan:
         most = max((len(v) for v in d["move"].values() if isinstance(v, list)), default=1)
         for name, states in d["move"].items():
             states = states if isinstance(states, list) else [states]
-            timed = {k: v[:len(states)] if k in ("at", "for", "ease") and in_turn(k, v) and len(v) == most else v for k, v in d.items()}      # one with fewer states stops there
+            timed = {k: v[:len(states)] if k in ("at", "for", "ease") and isinstance(v, list) and len(v) == most else v for k, v in d.items()}      # one with fewer states stops there
             try:
                 self.moved(n, name, {**timed, "move": name, "by": states})
             except Undrawn:
@@ -689,6 +689,9 @@ class Plan:
                 with told(i, steps):
                     self.move_camera(n, one, found if isinstance(d.get("by"), list) else None)
             return
+        if waits := not self.targets(name) and self.undrawn_in(name):
+            for one in steps:
+                self.wait(waits, name, *self.span(one, 0))
         els = self.named(name)
         found = {e.name: dict(e.state) for e in els}
         for i, one in enumerate(steps):
@@ -696,11 +699,22 @@ class Plan:
                 for k, (e, own) in enumerate(zip(els, self.each(one, len(els)))):
                     self.move_element(n, e, own, round(k * float(d.get("each", 0)) * FPS), found[e.name] if isinstance(d.get("by"), list) else None)
 
+    def wait(self, things: list[Element], name: str, f0: int, f1: int) -> None:
+        for e in things:
+            own = name[len(re.sub(r":\d+", "", e.name)):] if not name.startswith(e.name) else name[len(e.name):]
+            self.waiting.append((e.piece.name + own, f0, max(f1, f0 + 1)))
+
     def move_element(self, n: int, e: Element, d: dict, late: int, base: dict | None) -> None:
         """base: the state that "by" counts from, where that is not the one the move starts from."""
         f0, f1 = self.span(d, e.busy, late)
         sized = lambda said: {k: v * e.unit if k == "scale" else v for k, v in said.items()} if isinstance(said, dict) else said
         moves = PROPS[:-1] if e.piece.joint else PROPS      # it shows nothing that could fade
+        if "comes" in d:
+            if {"from", "to", "by"} & set(d):
+                raise Bad('"comes" says how far from its place it starts, and its place is where it ends: no from, to or by')
+            far = numbers(d["comes"], moves, "comes")
+            d = {"ease": d.get("ease"), "from": {k: (e.state[k] * v if k in ("scale", "alpha") else e.state[k] + v) / (e.unit if k == "scale" else 1) for k, v in far.items()},
+                 "to": {k: e.state[k] / (e.unit if k == "scale" else 1) for k in far}}
         frm = numbers(sized(d.get("from")), moves, "from")
         start = {**e.state, **frm}
         end = by_and_to(base or start, {"to": sized(d.get("to")), "by": d.get("by")}, moves, base is not None)
@@ -741,6 +755,8 @@ class Plan:
         e.state, e.busy = end, f1
 
     def on_swap(self, n, d):
+        if waits := not self.targets(str(d["swap"])) and self.undrawn_in(str(d["swap"])):
+            self.wait(waits, str(d["swap"]), *[self.scene.frame(d.get("at") if not isinstance(d.get("at"), list) else d["at"][0])] * 2)
         els = self.named(d["swap"], True)
         for i, (e, one) in enumerate(zip(els, self.each(d, len(els)))):
             f = self.scene.frame(one.get("at")) + round(i * float(d.get("each", 0)) * FPS)
@@ -910,10 +926,10 @@ class Plan:
 
     def camera_at(self, f: float) -> dict:
         c = self.camera_first
-        for _, f0, f1, start, end, _ in self.camera_moves:
+        for _, f0, f1, start, end, ease in self.camera_moves:
             if f < f0:
                 break
-            t, a = min((f - f0) / (f1 - f0), 1), start or c
+            t, a = easing.eased(ease, min((f - f0) / (f1 - f0), 1)), start or c
             c = {k: a[k] + (end[k] - a[k]) * t for k in a}
         return c
 
@@ -928,12 +944,12 @@ class Plan:
             m, p = mul(mul(p.matrix(there[1], there[0]), inverse(p.matrix(p.rest, p.first_piece))), m), p.parent
         return m if not camera else (through := self.through(f, e.depth)) and mul(through, m)
 
-    def bent(self, e: Element, f: float, eased=lambda ease, t: t) -> tuple:
+    def bent(self, e: Element, f: float) -> tuple:
         """How far each joint of what an element shows has carried what it moves by a frame, as matrices in that drawing's own numbers; nothing
         while it is as it was drawn."""
         if not (now := e.at(f)):
             return ()
-        stands = lambda x: (x.at(f, eased) or (x.piece, x.rest))[1]
+        stands = lambda x: (x.at(f) or (x.piece, x.rest))[1]
         joints = [x for x in self.elements.values() if x.piece.joint and bends(x) is e and x.at(f)]
         if all(stands(x)[k] == x.rest[k] for x in joints for k in PROPS[:-1]):
             return ()

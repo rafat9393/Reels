@@ -1,6 +1,7 @@
 """The made-up video that the lab takes through the six stages: its text and voice, its images, drawn here from flat shapes, and all that an
 executor writes on the way. It is small, and has one of everything that the tools do: a place with a nearer part, joints, a part that turns at
-a tilt, one that turns about its middle, a swap, copies, a scene that continues another, a camera among depths, a colour that changes."""
+a tilt, one that turns about its middle, a swap, copies, a scene that continues another, a camera among depths, a colour that changes, a thing that
+carries another."""
 from __future__ import annotations
 
 import json
@@ -198,8 +199,8 @@ CARDS = {"S01": ("طاحونة على تل، ورجل يرفع ذراعه نحو
          "S04": ("الغرفة نفسها، والرجل بجانب الحجر", "الحجر يبطئ، والرجل يلوّح بذراعه، واللون يحمرّ", "كما انتهى ما قبله، والرجل يدخل من اليمين"),
          "S05": ("برج حديث على التل، وعربة أمامه", "شفرات البرج تدور، والعربة تمضي بعجلتها", "من بعيد، والعربة أقرب، والأسطر في السماء")}
 RANGES = {"S01": "L01-01..L01-04", "S02": "L02-01..L02-03", "S03": "L03-01..L03-04", "S04": "L04-01..L04-03", "S05": "L05-01..L05-04"}
-ELEMENTS = """| N01 | | التل والسماء، بلا طاحونة ولا رجل | لا شيء | `near` الأرض القريبة | S01 |
-| N03 | | غرفة الرحى خالية | لا شيء | `floor` الأرضية | S03 |
+ELEMENTS = """| N01 | | التل والسماء، بلا طاحونة ولا رجل، 900 px | لا شيء | `near` الأرض القريبة 0 px | S01 |
+| N03 | | غرفة الرحى خالية، 600 px | لا شيء | `floor` الأرضية 0 px | S03 |
 | N02 | `mill` | طاحونة حجرية كاملة | لا شيء | `blades` الأذرع الأربع | S01 |
 | N02 | `man` | طحّان واقف يرفع ذراعه | `arm`، و`arm.hand` | `head` الرأس | S01 |
 | N02 | `bird` | طائر يفرد جناحيه | لا شيء | لا شيء | S02 |
@@ -209,26 +210,26 @@ ELEMENTS = """| N01 | | التل والسماء، بلا طاحونة ولا ر�
 | N04 | `sack-empty` | الكيس نفسه فارغًا | لا شيء | لا شيء | S03 |
 | N04 | `tower` | برج ريح حديث | لا شيء | `blades` شفراته | S05 |"""
 MOTION = """| L01-01 | `N02.mill.blades` | أذرع الطاحونة تبدأ الدوران | 60° |
-| L01-02 | `N02.man.arm` | الرجل يرفع ذراعه | 20° |
-| L01-02 | `N02.man.arm.hand` | كفه تميل مع ذراعه | 15° |
+| L01-02 | `N02.man.arm` | الرجل يرفع ذراعه | -50° |
+| L01-02 | `N02.man.arm.hand` | كفه تميل مع ذراعه | -40° |
 | L01-03 | `N02.mill.blades` | الأذرع تدور حول نفسها | 60° |
-| L01-04 | `N02.man` | الرجل يقترب من الطاحونة | 80 px |
-| L01-04 | `N02.man.head` | رأسه يرتفع نحوها | 10° |
-| L02-01 | `N02.bird` | الطيور تعبر السماء | 200 px |
+| L01-04 | `N02.man` | الرجل يقترب من الطاحونة | x -170 |
+| L01-04 | `N02.man.head` | رأسه يرتفع نحوها | -12° |
+| L02-01 | `N02.bird` | الطيور تعبر السماء | x 420 وy -60 |
 | L02-02 | `N02.mill.blades` | الأذرع تدور أسرع | 180° |
-| L02-03 | `N02.mill` | الطاحونة تكبر ونحن نقترب | ×1.15 |
+| L02-03 | `N02.mill` | الطاحونة تكبر ونحن نقترب | ×1.2 |
 | L03-01 | `N04.stone.top` | الحجر العلوي يبدأ الدوران | 90° |
 | L03-02 | `N04.stone.top` | الحجر العلوي يسرع | 200° |
-| L03-03 | `N04.sack-full` | الكيس يُرفع فوق الحجر | 120 px |
-| L03-04 | `N04.sack-full` | الكيس يهبط وقد فرغ | 100 px، و`N04.sack-empty` |
-| L04-01 | `N02.man` | الرجل يدخل من اليمين | 200 px |
+| L03-03 | `N04.sack-full` | الكيس يُرفع فوق الحجر | y -150 |
+| L03-04 | `N04.sack-full` | الكيس يهبط وقد فرغ | y 130، و`N04.sack-empty` |
+| L04-01 | `N02.man` | الرجل يدخل من اليمين | من x 340 |
 | L04-02 | `N04.stone` | الحجر يسخن فيحمرّ | saturation 60 |
-| L04-03 | `N02.man.arm` | الرجل يخفض ذراعه | 25° |
+| L04-03 | `N02.man.arm` | الرجل يخفض ذراعه | 65° |
 | L05-01 | `N04.tower.blades` | شفرات البرج تدور | 90° |
-| L05-02 | `N02.cart` | العربة تمضي إلى اليمين | 150 px |
+| L05-02 | `N02.cart` | العربة تمضي إلى اليمين | x 170 |
 | L05-02 | `N02.cart.wheel` | عجلتها تدور | 120° |
 | L05-03 | `N04.tower.blades` | الشفرات تسرع | 180° |
-| L05-04 | `N02.cart` | العربة تبتعد | 100 px |"""
+| L05-04 | `N02.cart` | العربة تبتعد | x 130 |"""
 
 
 def scenes(whole: bool, version: int = 1) -> str:
@@ -250,33 +251,33 @@ def texts(sid: str, ink: str, accent: str) -> list[dict]:
     return [{"text": lid.strip(), "x": 540, "y": {"L02-03": 350, "L04-01": 520}.get(lid.strip(), 380), **({"ink": ink, "accent": accent} if not i else {})} for i, (lid, *_) in enumerate(lines)]
 
 
-# the scenes as stage 02 writes them, and what stages 04 and 05 add
+# the scenes as the executor leaves them: what stands in each, and what it does
 COMPOSED = {
     "S01": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N02.mill", "depth": 400}, {"add": "N02.man", "on": "N01.near"}, *texts("S01", "#10243A", "#8C1D18"),
             {"move": "camera", "at": 0, "for": 9, "from": {"x": 560, "zoom": 112}, "to": {"x": 520, "zoom": 106}, "ease": "SineInOut"}, {"sound": "صرير خشب", "at": 0.4}],
     "S02": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N02.mill", "depth": 300}, {"add": "N02.bird", "as": "flock", "x": [200, 330, 250], "y": [760, 820, 900], "size": [130, 110, 90], "at": 0.3, "each": 0.15},
-            *texts("S02", "#10243A", "#8C1D18"), {"move": "flock", "at": 0.9, "for": 3.2, "by": {"x": 420, "y": -60}, "each": 0.1, "ease": "SineInOut"}],
+            *texts("S02", "#10243A", "#8C1D18"), {"move": "flock", "at": 0.5, "for": 3.6, "by": {"x": 420, "y": -60}, "each": 0.1, "ease": "SineInOut"}],
     "S03": [{"add": "N03", "depth": {"N03": 600, "floor": 0}}, {"add": "N04.stone", "on": "N03.floor"}, {"add": "N04.sack-full", "behind": "N04.stone"}, *texts("S03", "#FFFFFF", "#F4C95D"),
             {"swap": "N04.sack-full", "to": "N04.sack-empty", "at": "L03-04+0.4"}, {"sound": "حجر على حجر", "at": "L03-02"}],
     "S04": [{"continue": "S03"}, {"add": "N02.man", "x": 900, "y": 1270, "size": 560, "at": 0}, *texts("S04", "#FFFFFF", "#F4C95D"),
             {"move": "N02.man", "at": 0.2, "for": 1.6, "from": {"x": 1240}, "to": {"x": 900}, "ease": "CubicOut"}],
-    "S05": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N04.tower", "depth": 500}, {"add": "N02.cart", "on": "N01.near"}, *texts("S05", "#10243A", "#8C1D18"),
+    "S05": [{"add": "N01", "depth": {"N01": 900, "near": 0}}, {"add": "N04.tower", "depth": 500}, {"add": "N02.cart", "on": "N01.near"}, {"add": "N04.sack-full", "x": 210, "y": 1312, "size": 170, "on": "N02.cart"}, *texts("S05", "#10243A", "#8C1D18"),
             {"move": "N02.cart", "at": "L05-02", "for": 2.4, "by": {"x": 170}, "ease": "SineInOut"}, {"sound": "عجلة على حصى", "at": "L05-02+0.2"}]}
 MOVED = {
-    "S01": [{"move": "N02.mill.blades", "at": 0.3, "for": 3.0, "by": {"rotation": 75}, "ease": "SineIn"}, {"move": {"N02.man.arm": [{"rotation": -28}, {"rotation": -4}], "N02.man.arm.hand": [{"rotation": -20}, {}]}, "at": "L01-02+0.1", "for": [0.9, 0.7], "ease": "SineInOut"},
-            {"move": "N02.mill.blades", "at": "L01-03+0.1", "for": 2.4, "by": {"rotation": 90}}, {"move": {"N02.man": {"x": -90}, "N02.man.head": {"rotation": -12}}, "at": "L01-04", "for": 1.4, "ease": "CubicInOut"}],
-    "S02": [{"move": "N02.mill.blades", "at": "L02-02", "for": 3.0, "by": {"rotation": 400}, "ease": "SineInOut"}, {"move": "N02.mill", "at": "L02-03", "for": 1.6, "by": {"scale": 1.2}, "ease": "SineInOut"}],
+    "S01": [{"move": "N02.mill.blades", "at": 0.3, "for": 3.0, "by": {"rotation": 75}, "ease": "SineIn"}, {"move": {"N02.man.arm": [{"rotation": -50}, {"rotation": -4}], "N02.man.arm.hand": [{"rotation": -40}, {}]}, "at": "L01-02+0.1", "for": [1.6, 1.4], "ease": "SineInOut"},
+            {"move": "N02.mill.blades", "at": "L01-03+0.1", "for": 2.4, "by": {"rotation": 90}}, {"move": {"N02.man": {"x": -170}, "N02.man.head": {"rotation": -12}}, "at": "L01-04", "for": 4.2, "ease": "SineOut"}],
+    "S02": [{"move": "N02.mill.blades", "at": "L02-02", "for": 3.0, "by": {"rotation": 400}, "ease": "SineInOut"}, {"move": "N02.mill", "at": "L02-03", "for": 3.8, "by": {"scale": 1.2}}],
     "S03": [{"move": "N04.stone.top", "at": "L03-01", "for": 2.6, "by": {"rotation": 110}, "ease": "SineIn"}, {"move": "N04.stone.top", "at": "L03-02+0.1", "for": 2.6, "by": {"rotation": 220}},
-            {"move": "N04.sack-full", "at": "L03-03", "for": 1.2, "by": {"y": -150}, "ease": "BackOut"}, {"move": "N04.sack-full", "at": "L03-04+0.5", "for": 0.8, "by": {"y": 130}, "ease": "BounceOut"}],
+            {"move": "N04.sack-full", "at": "L03-03", "for": 3.0, "by": {"y": -150}, "ease": "SineInOut"}, {"move": "N04.sack-full", "at": "L03-04+0.5", "for": 2.8, "by": {"y": 130}}],
     "S04": [{"cmd": "symbol.set_kind", "params": {"symbol": "@N04.stone#symbol", "kind": "movie_clip"}}, {"cmd": "timeline.goto", "params": {"frame": 0}}, {"cmd": "layer.select", "params": {"layer": "@N04.stone", "select": True}},
-            {"cmd": "element.set_filters", "params": {"filters": [{"type": "adjust_color", "saturation": 0}]}}, {"cmd": "timeline.insert_keyframe", "params": {"layer": "@N04.stone", "frame": 170}}, {"cmd": "timeline.goto", "params": {"frame": 170}},
-            {"cmd": "element.set_filters", "params": {"filters": [{"type": "adjust_color", "saturation": 70}]}}, {"move": "N02.man.arm", "at": "L04-03+0.2", "for": 1.0, "by": {"rotation": 32}, "ease": "CubicInOut"}],
+            {"cmd": "element.set_filters", "params": {"filters": [{"type": "adjust_color", "saturation": 0}]}}, {"cmd": "timeline.insert_keyframe", "params": {"layer": "@N04.stone", "frame": 190}}, {"cmd": "timeline.goto", "params": {"frame": 190}},
+            {"cmd": "element.set_filters", "params": {"filters": [{"type": "adjust_color", "saturation": 70}]}}, {"move": "N02.man.arm", "at": "L04-03", "for": 3.0, "by": {"rotation": 65}, "ease": "SineOut"}],
     "S05": [{"move": "N04.tower.blades", "at": 0.1, "for": 3.0, "by": {"rotation": 120}}, {"move": "N02.cart.wheel", "at": "L05-02", "for": 2.4, "by": {"rotation": 140}, "ease": "SineInOut"},
-            {"move": "N04.tower.blades", "at": "L05-03", "for": 2.4, "by": {"rotation": 210}}, {"move": "N02.cart", "at": "L05-04", "for": 2.0, "by": {"x": 130}, "ease": "SineIn"}]}
+            {"move": "N04.tower.blades", "at": "L05-03", "for": 3.4, "by": {"rotation": 210}}, {"move": "N02.cart", "at": "L05-04", "for": 3.2, "by": {"x": 130}, "ease": "SineIn"}]}
 
 
-def scene(sid: str, moved: bool) -> str:
-    return "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in [*COMPOSED[sid], *(MOVED[sid] if moved else [])])
+def scene(sid: str) -> str:
+    return "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in [*COMPOSED[sid], *MOVED[sid]])
 
 
 # what the opening of stage 03 leaves to be filled in: where a part turns, in its thing's own numbers, and where a joint bends and ends

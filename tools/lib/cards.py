@@ -232,20 +232,22 @@ def drawn_once(folder: Path, line: Line, ink: str, accent: str | None, align: st
     return {**said, "dir": here}
 
 
-def nearest(card: Image.Image, x: float, y: float, dull) -> tuple[float, float] | None:
-    """The place nearest to x, y where a card stands, or None. dull: the pixels of the frame that a colour of it does not stand out from,
-    which none of its letters may lie on, counted at every place of the safe area at once."""
+def places(card: Image.Image, dull, cost, most: int = 3) -> list[tuple[float, float]]:
+    """Where a card stands, x and y of its middle, the best first, and each clear of those before it. dull: the pixels of the frame that a colour
+    of it does not stand out from, which none of its letters may lie on, counted at every place of the safe area at once. cost: what speaks against
+    a place, from the x and the y of its middle."""
     import numpy as np
     size, (w, h) = dull.shape, (card.width, card.height)
     a, b, c, d = card.getchannel("A").getbbox()
     left, top = np.arange(SAFE[0] - a, SAFE[2] - c + 1), np.arange(SAFE[1] - b, SAFE[3] - d + 1)      # the card's corner
     if not len(left) or not len(top):
-        return None
+        return []
     mask = np.asarray(letters_mask(card, 0, 0))[:h, :w] > 0
     under = np.fft.irfft2(np.fft.rfft2(dull, size) * np.conj(np.fft.rfft2(mask, size)), size)
-    clear = under[top[:, None], left] < 0.5
-    if not clear.any():
-        return None
-    far = np.where(clear, np.hypot(left + w / 2 - x, (top + h / 2 - y)[:, None]), np.inf)
-    j, i = np.unravel_index(far.argmin(), far.shape)
-    return float(left[i] + w / 2), float(top[j] + h / 2)
+    against = np.where(under[top[:, None], left] < 0.5, cost(left + w / 2, (top + h / 2)[:, None]), np.inf)
+    out = []
+    while len(out) < most and np.isfinite(against.min()):
+        j, i = np.unravel_index(against.argmin(), against.shape)
+        out.append((float(left[i] + w / 2), float(top[j] + h / 2)))
+        against[max(j - (d - b), 0):j + d - b, max(i - (c - a), 0):i + c - a] = np.inf
+    return out

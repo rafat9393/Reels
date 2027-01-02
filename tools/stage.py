@@ -4,8 +4,10 @@
   python3 tools/stage.py new   <video-id> <summary.txt>   # a new video: its folder and its state, and stage 01 opened
   python3 tools/stage.py open  <video>          # the work as it stands: the stage in hand, or the end block that waits for a reply
   python3 tools/stage.py open  <video-id>.zip   # the same from the video's one file, wherever its folder is gone or is older
+  python3 tools/stage.py open  <video> --images <file> ...      # the same, once these images are put among its own, each under its name
   python3 tools/stage.py open  <video> 03       # back to a stage: notes on what was handed over, or a change after its approval
   python3 tools/stage.py close <video> 03       # the stage's checks, then the video's one file, <video>/<video-id>.zip, and its end block
+  python3 tools/stage.py wait  <video>          # stage 02 stands until images come that are made elsewhere: its file, and the block that says which
   python3 tools/stage.py next  <video>          # «التالي»: what was handed over is approved, and the next stage opened
   python3 tools/stage.py next  <video> 05       # the same after a change that touched nothing before stage 05
 
@@ -18,7 +20,7 @@ close FAILs (exit 1), and hands nothing over, on whatever the stage's own checks
   any      a stage that is not the one in hand: a change to an earlier one starts with open <video> and its number
   02, 03   a composed scene in which Gemini Decision sees a large fault (tools/lib/judge.py)
   04, 05   a scene that is not built as it is written now, or that is not exported; no preview of these frames; a row of «الحركة» that is not
-           as it was approved with stage 02, or that the scene does less than (scene.py --help); a scene that Gemini Decision stops
+           as it was approved with stage 02; a scene that does not move as it should (board.py --help); a scene that Gemini Decision stops
   06       no renders/reel-v<k>.mp4 of these scenes and this edit/reel.jsonl that passed its check; no publish/package-v<k>.md
 The end block says, from what the tools kept of each output (tools/lib/record.py, made.json), what was changed after it was first shown, or in
 a later version since the one before it, and what was not; what «الحركة» asks less of than it was approved with; and which scenes went on without
@@ -46,14 +48,14 @@ END = "— آخر الفتح —"
 GOES_ON = "الأمر التالي:"
 AMMAN = timezone(timedelta(hours=3))
 # what each job of a stage reads, in the order of its jobs: a skill without its description, a rule in these sections alone, a tool as its
-# --help, START, what of the video the stage starts from, and STAND, where everything stands in the images of its scenes
-START, STAND = "ما تبدأ منه المرحلة", "موضع كل شيء في صورة مشهده"
+# --help, and START, what of the video the stage starts from
+START = "ما تبدأ منه المرحلة"
 MOTION = (("skills/anicraft-animation/SKILL.md", ""), ("rules/DESIGN.md", "§4"), ("tools/board.py", ""), ("tools/scene.py", ""), (START, ""))
 READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1 §2"), ("stages/01-script/script-template.md", ""), (START, "")),),
          "02": ((("skills/scene-design/SKILL.md", "§0 §1"), ("rules/DESIGN.md", ""), ("stages/02-scenes/scenes-template.md", ""), (START, "")),
                 (("skills/scene-design/SKILL.md", "§0 §2"), ("rules/DESIGN.md", "§3"), (START, "")),
                 (("skills/scene-design/SKILL.md", "§0 §2 §3"),),
-                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""), (STAND, ""))),
+                (("skills/scene-design/SKILL.md", "§4"), ("rules/DESIGN.md", "§3 §4"), ("rules/ARABIC-TEXT.md", "§3"), ("tools/board.py", ""), (START, ""))),
          "03": ((("skills/vectorcraft-drawing/SKILL.md", "§1"), ("tools/vectors.py", ""), (START, "")),
                 (("skills/vectorcraft-drawing/SKILL.md", "§1 §2"), ("tools/vectors.py", ""), (START, ""))),
          "04": (MOTION,), "05": (MOTION,), "06": ((("skills/filmcraft-assembly/SKILL.md", ""), ("tools/reel.py", ""), (START, "")),)}
@@ -305,20 +307,27 @@ def in_hand(video: Path, stage: str) -> int:
     return 0
 
 
+def due(video: Path) -> list[str]:
+    """The images that stage 02 goes on with, of those that are not there: the looks, then every scene, then their elements."""
+    from lib import guides
+    table, looks = scenes_of(video), [f"look-{n}" for n in range(1, 5)]
+    left = lambda names: [name for name in names if not guides.find(video, name)]
+    return (left(looks) if left(looks) == looks else []) or left(s.id for s in table.rows) or left(table.images)
+
+
 def titled(name: str, sections: str = "") -> str:
     return f"{name} --help" if name.endswith(".py") else f"{name} {sections}".strip()
 
 
 def told(video: Path, stage: str, reads, printed=()) -> list[tuple[str, str]]:
     """What a job reads, each under its title, but for what stands under one of these titles already."""
-    import images
     out, had = [], {}
     for title_ in printed:
         name, _, sections = title_.partition(" ")
         had.setdefault(name, set()).update(re.findall(r"§\d", sections) or [""])
     for name, sections in reads:
-        if name in (START, STAND):
-            if name not in printed and (said := heard(lambda: print(STARTS[stage](video)) if name == START else images.stand(video))[1]):
+        if name == START:
+            if name not in printed and (said := heard(lambda: print(STARTS[stage](video)))[1]):
                 out.append((name, said))
         elif "" not in had.get(name, ()) and not (name.endswith("-template.md") and [*video.glob(MADE[stage][0])]):      # once written, the file itself is shown
             if left := [x for x in sections.split() or [""] if x not in had.get(name, ())]:
@@ -345,9 +354,9 @@ def opening(video: Path, state: State) -> int:
     import tools_check
     now_at = state.stage
     ok, tools = heard(tools_check.check, now_at)
-    jobs = READS[now_at]
+    jobs, job = READS[now_at], in_hand(video, now_at) if state["stage_status"] == "in_progress" else None
     parts = [(titled(p, s), document(p, s)) for p, s in (("WORKFLOW.md", "§3 §4 §7" if now_at in CRAFT else "§3 §4"), (str(card(now_at).relative_to(paths.REPO)), ""))]
-    for reads in [jobs[in_hand(video, now_at)]] if state["stage_status"] == "in_progress" else jobs:
+    for reads in jobs if job is None else [jobs[job]]:
         parts += told(video, now_at, reads, [what for what, _ in parts])
     if now_at in CRAFT and (rows := refused(video, now_at)):
         parts.append(("learned.md", rows))
@@ -356,8 +365,11 @@ def opening(video: Path, state: State) -> int:
     for pattern in MADE[now_at]:
         if files := sorted((f for f in video.glob(pattern) if f.is_file()), key=lambda f: (paths.version(f), str(f))):
             written = files[-1].suffix in (".md", ".jsonl") and "S*" not in pattern
+            text = files[-1].read_text(encoding="utf-8").strip() if written else ""
+            if now_at == "02" and job == 3:      # its tables are in the scenes' scripts from then on
+                text = re.split(r"^## 3\.", text, flags=re.M)[0].strip()
             parts.append((f"{files[-1].relative_to(video) if written else pattern}، كما هو الآن",
-                          files[-1].read_text(encoding="utf-8").strip() if written else "  ".join(str(f.relative_to(video)) if "S*" in pattern else f.name for f in files)))
+                          text if written else "  ".join(str(f.relative_to(video)) if "S*" in pattern else f.name for f in files)))
     head = [f"# المرحلة {now_at}: {title(now_at)}، الإصدار v{state.version}", f"This answer ends with «{END}»; the whole of it is in {video / 'open.md'}"]
     text = "\n\n".join(["\n".join(head), *(f"═══ {what}\n\n{said}" for what, said in parts), END]) + "\n"
     (video / "open.md").write_text(text, encoding="utf-8")
@@ -385,9 +397,9 @@ def animated(video: Path, version: int | None) -> int:
     said = {sc.sid: approved.get(sc.sid, {"now": {}})["now"].get("motion") for sc in scenes}
     if other := [sid for sid, motion_ in said.items() if motion_ and motion_ != record.short(planned(table, sid))]:
         fails.append(f"{', '.join(other)}: «الحركة» is not as Rafat approved it: a change to it is a new version of stage 02 (WORKFLOW.md §5)")
-    fails += [f"{sc.sid}: {why}" for sc in scenes if not sc.unbuilt() for why in motion.short(stage.Plan(sc), table.moves(sc.sid))]
+    fails += [f"{sc.sid}: {why}" for sc in scenes if not sc.unbuilt() for why in motion.faults(stage.Plan(sc), table.moves(sc.sid))]
     if not fails:
-        fails += judge.moving(video, scenes, table.moves)
+        fails += judge.drawn(video, scenes, table.moves)
     print("\n".join(f"FAIL {f}" for f in fails))
     return 1 if fails else 0
 
@@ -473,6 +485,25 @@ def block(video: Path, state: State) -> str:
             f"ردّ بكلمة واحدة:\n• تعديل — واكتب ملاحظاتك بعدها في الرسالة نفسها\n• التالي — يعني اعتماد {gates(state.text)[int(at) - 1]}، ثم: {after}")
 
 
+def wait(video: Path, a) -> int:
+    """Hands over stage 02 as it stands until its images come: nothing is approved, and its next opening goes on from there."""
+    import script_check
+    state = State(video)
+    if state.stage != "02" or state["stage_status"] == "delivered":
+        raise paths.Fail(f"stage {state.stage} is {state['stage_status']}: only stage 02 waits for images")
+    passed, said = heard(script_check.check, video, True)
+    if not passed:
+        print(said)
+        return 1
+    if not (names := due(video)):
+        raise paths.Fail(f"every image is there: python3 tools/stage.py open {video} goes on")
+    packed(video)
+    print(f"to hand over with it: {video / video.name}.zip\n\n"
+          f"— المرحلة 02: {title('02')}، الإصدار {state.version}، وقفت حتى تصل صورها ({len(names)}): {'، '.join(names)}.\n"
+          f"يُكمَل الفيديو من أي مكان بملف واحد ومعه الصور، كل منها باسمها: {video.name}.zip")
+    return 0
+
+
 def close(video: Path, a) -> int:
     state, passed = State(video), True
     if a.stage != state.stage:
@@ -495,7 +526,21 @@ def close(video: Path, a) -> int:
 # ---------- the commands ----------
 
 def open_(video: Path, a) -> int:
+    from lib import guides
+    from lib.script import DRAWING, SCENE
     state = State(video)
+    for f in (given := [f.expanduser() for f in getattr(a, "images", None) or []]):
+        if not f.is_file():
+            raise paths.Fail(f"{f}: no such file")
+        if f.suffix.lower() not in guides.KINDS or not re.fullmatch(rf"look-[1-4]|{SCENE.pattern}|{DRAWING.pattern}", f.stem):
+            raise paths.Fail(f"{f}: not an image by one of the names that the stage waits for: look-1, S02, N03, as png, jpg or webp")
+    for f in given:
+        to = video / "images" / f"{f.stem}{f.suffix.lower()}"
+        if f.resolve() != to.resolve():
+            shutil.copyfile(f, to)
+        for old in (video / "images").glob(f"{f.stem}.*"):
+            if old != to:
+                old.unlink()
     status = state["stage_status"]
     if a.stage and (a.stage != state.stage or status == "delivered"):
         given = state.version if a.stage == state.stage else state.approved(a.stage)      # the last version of it that Rafat saw
@@ -562,6 +607,11 @@ def run() -> int:
         p.add_argument("video")
         p.set_defaults(fn=fn)
         p.add_argument("stage", nargs=None if name == "close" else "?", choices=STAGES)
+        if name == "open":
+            p.add_argument("--images", nargs="+", type=Path, metavar="image")
+    p = sub.add_parser("wait")
+    p.add_argument("video")
+    p.set_defaults(fn=wait)
     a = ap.parse_args()
     video = new(a.video_id, a.summary.expanduser()) if a.cmd == "new" else paths.video(unpacked(a.video) if a.cmd == "open" else a.video)
     return record.timed(video, f"stage.py {a.cmd}" + (f" {a.stage}" if getattr(a, "stage", None) else ""), a.fn, video, a)

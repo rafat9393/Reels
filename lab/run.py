@@ -4,6 +4,7 @@
   python3 lab/run.py                    # a small made-up video through the six stages, then the image tools on real images, where these are
   python3 lab/run.py walk               # the stages alone
   python3 lab/run.py walk --from 03     # from where the last walk stood before that stage; --to 04, no further than this one
+  python3 lab/run.py walk --at-once     # every stage from where the last walk stood before it, side by side: for while only the tools change
   python3 lab/run.py beside 58a38c9     # the same walk with the tools as they were at a commit, and what differs: each output, drawing and scene
   python3 lab/run.py images <folder>    # the image tools alone, on a folder of real images (lab/real.py)
   --out <folder>                        # where it all goes, default /tmp/reels-lab
@@ -74,12 +75,12 @@ class Root:
 class Walk:
     """The executor's part of a video, every time the same."""
 
-    def __init__(self, out: Path, repo: Path):
-        self.out, self.repo, self.root = out, repo, Root(out / "root", repo)
+    def __init__(self, out: Path, repo: Path, stood: Path | None = None):
+        self.out, self.repo, self.root, self.stood, self.alone = out, repo, Root(out / "root", repo), stood or out / "stood", bool(stood)      # stood: how the video stands before each stage; alone: a walk of one stage, which leaves that as it is
         self.video, self.stage, self.steps, self.fails = self.root.folder / "videos" / NAME, "01", [], []
 
-    def run(self, *argv: str, code: int = 0) -> str:
-        """One command as the executor gives it."""
+    def run(self, *argv: str, code: int | None = 0) -> str:
+        """One command as the executor gives it. code: how it ends, None for either way."""
         self.root.log.write_text("", encoding="utf-8")
         argv, began = [str(self.video) if x == "VIDEO" else x for x in argv], time.time()
         ran = subprocess.run(["python3", f"tools/{argv[0]}", *argv[1:]], cwd=self.repo, env=self.root.env, capture_output=True, text=True, encoding="utf-8")
@@ -92,6 +93,7 @@ class Walk:
         n = len(self.steps)
         (self.out / "said").mkdir(exist_ok=True)
         (self.out / "said" / f"{n:02d} {what.replace('/', '-')[:80]}.txt").write_text(said, encoding="utf-8")
+        code = ran.returncode if code is None and ran.returncode in (0, 1) else code or 0
         print(f"{'ok  ' if ran.returncode == code else 'FAIL'} {self.stage} {self.steps[-1]['seconds']:6.1f} s {len(said):6} characters {len(new):2} pictures  {what}", flush=True)
         if ran.returncode != code:
             self.fails.append(f"{self.stage} {what}: exit {ran.returncode}, not {code}")
@@ -125,7 +127,12 @@ class Walk:
     def stage_02(self) -> None:
         made.voice(self.video / "voice")
         pictures_ = made.images()
-        put = lambda names: [pictures_[n].save(self.video / "images" / f"{n}.png", compress_level=1) for n in names]
+
+        def put(names, folder: Path = self.video / "images") -> None:
+            shutil.rmtree(folder, ignore_errors=True) if folder.parent == self.out else None
+            folder.mkdir(exist_ok=True)
+            for n in names:
+                pictures_[n].save(folder / f"{n}.png", compress_level=1)
         self.run("stage.py", "next", "VIDEO")
         self.state(stage_current="02", stage_status="in_progress", output_version="v1")
         self.write("script/scenes-v1.md", made.scenes(False))
@@ -136,15 +143,19 @@ class Walk:
         self.run("images.py", "sheet", "VIDEO")
         self.write("script/scenes-v1.md", made.scenes(True))
         self.run("script_check.py", "VIDEO", "--scenes")
-        self.run("stage.py", "open", "VIDEO")      # the images come later, to one who starts again from the video's folder
-        put([*made.PLACES, *made.APART])
+        self.run("stage.py", "wait", "VIDEO")
+        put([*made.PLACES, *made.APART], given := self.out / "given")      # they come later, to one who goes on from the video's file
+        self.run("stage.py", "open", "VIDEO", "--images", *map(str, sorted(given.iterdir())))
         self.run("images.py", "sheet", "VIDEO")
+        self.run("board.py", "VIDEO", code=None)      # the first scripts, from the rows
         for sid in made.SCENES:
-            self.write(f"scenes/{sid}/scene.jsonl", made.scene(sid, False))
-        self.write("scenes/S02/scene.jsonl", made.scene("S02", False).replace('"y": 380, "ink"', '"y": 180, "ink"'))      # a line outside the safe area
+            self.write(f"scenes/{sid}/scene.jsonl", made.scene(sid))
+        self.write("scenes/S02/scene.jsonl", made.scene("S02").replace('"y": 380, "ink"', '"y": 180, "ink"'))      # a line outside the safe area
+        self.write("scenes/S05/scene.jsonl", made.scene("S05").replace('"y": 1312', '"y": 1100'))      # a sack over the cart that it is on
         self.run("board.py", "VIDEO", code=1)
-        self.write("scenes/S02/scene.jsonl", made.scene("S02", False))
-        self.run("board.py", "VIDEO", "S02")
+        self.write("scenes/S02/scene.jsonl", made.scene("S02"))
+        self.write("scenes/S05/scene.jsonl", made.scene("S05"))
+        self.run("board.py", "VIDEO", "S02", "S05")
         self.run("stage.py", "close", "VIDEO", "02")
         self.state(stage_status="delivered")
 
@@ -164,9 +175,9 @@ class Walk:
 
     def stage_04(self) -> None:
         self.run("stage.py", "next", "VIDEO")
-        self.write("scenes/S01/scene.jsonl", made.scene("S01", True).replace('"rotation": 90', '"rotation": 20'))      # less than its row asks for
+        self.write("scenes/S01/scene.jsonl", made.scene("S01").replace('"rotation": 90', '"rotation": 4'))      # what its row says is not seen
         self.run("scene.py", "build", "VIDEO", "S01", code=1)
-        self.write("scenes/S01/scene.jsonl", made.scene("S01", True))
+        self.write("scenes/S01/scene.jsonl", made.scene("S01"))
         self.write("scenes/rounds.md", "S01، الجولة 1: الأذرع لا تدور مع السطر الثالث ← زادت\n")
         self.run("scene.py", "build", "VIDEO", "S01", "--look", "1.2,L01-02")
         self.run("scene.py", "export", "VIDEO", "S01")
@@ -175,10 +186,8 @@ class Walk:
 
     def stage_05(self) -> None:
         self.run("stage.py", "next", "VIDEO")
-        for sid in list(made.SCENES)[1:]:
-            self.write(f"scenes/{sid}/scene.jsonl", made.scene(sid, True))
         self.run("scene.py", "build", "VIDEO", "S02", "S03", "S04", "S05")
-        self.write("scenes/S03/scene.jsonl", made.scene("S03", True).replace('"rotation": 220', '"rotation": 260'))
+        self.write("scenes/S03/scene.jsonl", made.scene("S03").replace('"rotation": 220', '"rotation": 260'))
         self.run("scene.py", "build", "VIDEO", "S03")      # S04 goes on from it, so it is built too
         self.run("scene.py", "export", "VIDEO", "--version", "1")
         self.run("stage.py", "close", "VIDEO", "05")
@@ -200,25 +209,37 @@ class Walk:
         self.state(stage_status="approved")
 
     def whole(self, first: str, last: str) -> None:
-        keep = self.out / "stood"
         if first != "01":
             shutil.rmtree(self.video, ignore_errors=True)
-            shutil.copytree(keep / first, self.video)
-            self.steps = [s for s in json.loads((self.out / "walk.json").read_text(encoding="utf-8")) if s["stage"] < first]
+            shutil.copytree(self.stood / first, self.video)
+            self.steps = [] if self.alone else [s for s in json.loads((self.out / "walk.json").read_text(encoding="utf-8")) if s["stage"] < first]
         drawn = None
         for self.stage in STAGES[STAGES.index(first):STAGES.index(last) + 1]:
             getattr(self, f"stage_{self.stage}")()
             (self.out / "walk.json").write_text(json.dumps(self.steps, ensure_ascii=False, indent=1), encoding="utf-8")
             if self.fails:
                 break
-            if (after := f"{int(self.stage) + 1:02d}") in STAGES:
-                shutil.rmtree(keep / after, ignore_errors=True)
-                shutil.copytree(self.video, keep / after)
+            if (after := f"{int(self.stage) + 1:02d}") in STAGES and not self.alone:
+                shutil.rmtree(self.stood / after, ignore_errors=True)
+                shutil.copytree(self.video, self.stood / after)
             if self.stage == "05":      # whether the steps given to AniCraft draw each scene as its plan has it, while 06 goes on
                 drawn = subprocess.Popen([str(self.root.folder / "tools/venv/bin/python"), str(LAB / "as_planned.py"), str(self.repo), str(self.video)], env=self.root.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         if drawn:
             print(said := drawn.communicate()[0], end="")
             self.fails += [ln[5:] for ln in said.splitlines() if ln.startswith("FAIL")] or ([] if not drawn.returncode else ["as_planned.py stopped"])
+
+
+def at_once(out: Path, repo: Path) -> Walk:
+    """Every stage by itself, each from where the last whole walk stood before it, no more of them together than there are cores."""
+    walks = [Walk(out / "at-once" / stage, repo, out / "stood") for stage in STAGES]
+    for w in walks:
+        w.root.env["OPENBLAS_NUM_THREADS"] = "1"
+    longest = ("03", "05", "02", "04", "06", "01")
+    with ThreadPoolExecutor(min(len(STAGES), os.cpu_count() or 1)) as pool:
+        list(pool.map(lambda stage: walks[STAGES.index(stage)].whole(stage, stage), longest))
+    all_ = walks[0]
+    all_.steps, all_.fails = (sum((getattr(w, what) for w in walks), []) for what in ("steps", "fails"))
+    return all_
 
 
 def pictures(said: str, kind: str) -> list[list[int]]:
@@ -284,6 +305,7 @@ def main() -> int:
     ap.add_argument("named", nargs="?")
     ap.add_argument("--from", dest="first", default="01", choices=STAGES)
     ap.add_argument("--to", dest="last", default="06", choices=STAGES)
+    ap.add_argument("--at-once", action="store_true")
     ap.add_argument("--out", type=Path, default=Path("/tmp/reels-lab"))
     ap.add_argument("--approve", action="store_true")
     a = ap.parse_args()
@@ -293,8 +315,11 @@ def main() -> int:
     fails, file = [], LAB / "approved.json"
     kept = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
     if a.what in ("all", "walk"):
-        w = Walk(a.out, LAB.parent)
-        w.whole(a.first, a.last)
+        if a.at_once:
+            w = at_once(a.out, LAB.parent)
+        else:
+            w = Walk(a.out, LAB.parent)
+            w.whole(a.first, a.last)
         report(w.steps)
         fails += w.fails
         kept["walk"] = table(w.steps) if a.approve else kept.get("walk")
@@ -302,7 +327,7 @@ def main() -> int:
         import real
         got, bad = real.run(Path(a.named or real.FOLDER), a.out, Root(a.out / "root", LAB.parent), {} if a.approve else kept.get("images", {}))
         fails += bad
-        kept["images"] = got if a.approve else kept.get("images")
+        kept["images"] = {**kept.get("images", {}), **got} if a.approve else kept.get("images")
     if a.approve and not fails:
         file.write_text(json.dumps(kept, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print("\n" + "\n".join([*(f"FAIL {f}" for f in fails), f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)"]))
