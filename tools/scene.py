@@ -218,8 +218,11 @@ def build(video: Path, a) -> int:
             passed = False
         sys.stdout.flush()
         return not passed
-    with ProcessPoolExecutor(min(len(todo), os.cpu_count() or 1)) as pool:
-        list(pool.map(words.settle, [sc for sc in todo if sc.script.is_file()]))
+    if len(todo) > 1:
+        with ProcessPoolExecutor(min(len(todo), os.cpu_count() or 1)) as pool:
+            list(pool.map(words.settle, [sc for sc in todo if sc.script.is_file()]))
+    elif todo[0].script.is_file():      # here, so that what it works out serves the build too
+        words.settle(todo[0])
     plans = {sc.sid: ready(sc) for sc in todo}      # every script is read before AniCraft starts
     bad = [sc.sid for sc in todo if not plans[sc.sid] or record.timed(video, f"scene.py build {sc.sid}", one, sc, plans[sc.sid])]
     if len(todo) > 1:

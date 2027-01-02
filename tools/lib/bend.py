@@ -30,7 +30,7 @@ THICK = 1.25          # of the cut: what is so much thicker stays as it is, but 
 PRESS, HOLD = 0.7, 0.7      # how much of the room by its cut a turn takes from the pressed half, and radians, before that half lets go
 SHORT = 4             # points of the silhouette: what of a line lies beyond a cut for less than this is not parted
 RIM, STEP = 7, 0.7    # px: how far what carries a joint goes on under what it moves; and each shape there under the next, so that no edge shows
-ROUNDS = 40           # of the solving; more change nothing that is seen
+ROUNDS, STILL = 40, 0.02      # of the solving, at most; and px: what moves by less in one has come to where it goes
 ROUND = 0.5523        # how far a quarter of a circle's handles reach, of its radius
 WAYS = np.array([1, 1j])      # a place as one number
 GEOMETRY = {"d", "id", "transform", "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "points"}
@@ -243,12 +243,16 @@ class Give(NamedTuple):
         """Where the corners go when the joint takes its own there, turned so; and how each has turned."""
         now, turns, free, a, b = np.where(self.mine, to, self.at), np.where(self.mine, turn, 1), self.free, self.a, self.b
         rest, first, held = self.at[a] - self.at[b], now[free], np.where(free, 0, now)
-        fixed = self.pull(held[a] - held[b])[free]
+        fixed, known = self.pull(held[a] - held[b])[free], np.conj(rest)
+        ends = np.concatenate([a, b])
         for _ in range(ROUNDS):
-            z = np.conj(rest) * (now[a] - now[b])      # how each side has turned
-            seen = sum(np.bincount(e, z.real, len(now)) + 1j * np.bincount(e, z.imag, len(now)) for e in (a, b))[free]
+            z = np.tile(known * (now[a] - now[b]), 2)      # how each side has turned
+            seen = (np.bincount(ends, z.real, len(now)) + 1j * np.bincount(ends, z.imag, len(now)))[free]
             turns[free] = seen / (np.abs(seen) + 1e-9)
-            now[free] = self.back @ (self.pull((turns[a] + turns[b]) / 2 * rest)[free] - fixed + 1e-6 * first)
+            asks = self.pull((turns[a] + turns[b]) / 2 * rest)[free] - fixed + 1e-6 * first
+            was, now[free] = now[free], (self.back @ asks.view(float).reshape(-1, 2)).copy().view(complex)[:, 0]
+            if np.abs(now[free] - was).max(initial=0) < STILL:
+                break
         return now, turns
 
 

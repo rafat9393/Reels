@@ -84,7 +84,7 @@ def seen(video: Path, name: str):
     if not apart:
         return im
     names, whose = apart
-    for i, name in enumerate(names, 1):
+    for i in range(1, len(names) + 1):
         mine = whose == i
         im.paste("#FFFFFF", (0, 0), Image.fromarray(shapes.spread(mine, 7) & ~shapes.spread(mine, 3)))
         im.paste("#000000", (0, 0), Image.fromarray(shapes.spread(mine, 3) & ~mine))

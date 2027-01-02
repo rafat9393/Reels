@@ -107,7 +107,7 @@ def unread(plan: Plan, shot: Callable[[int], Image.Image]) -> list[str]:
         dull = lambda colours: np.logical_or.reduce([contrasts(seen(f), c)[0] < CONTRAST for f in frames for c in colours])
         said = f"line {t['n']}, {t['id']}: {name} {colours[name]} at worst {ratio:.2f}:1, on {hexc(behind)} at {f / FPS:.2f} s, under {CONTRAST}:1; "
         near = lambda x, y: np.hypot(x - t["x"], y - t["y"])
-        where = lambda colours: "; ".join(f"x {x:g}, y {y:g}" for x, y in cards.places(card, dull(colours), near))
+        where = lambda colours: "; ".join(f"x {x:g}, y {y:g}" for x, y in cards.places(card, cards.halved(dull(colours)), near))
         if at := where(colours.values()):
             fails.append(f"{said}in these colours it stands at {at}, the nearest first")
             continue

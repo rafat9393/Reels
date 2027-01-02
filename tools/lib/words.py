@@ -6,12 +6,13 @@ import json
 
 import cv2
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
 from lib import asked, cards, record, stage, things, view
 from lib.frame import CONTRAST, FPS, TYPED_S, H, W, contrasts, hexc, letters_mask
 from lib.script import scenes_of
 
+# all that is measured of a frame is half as large as it is
 K = 0.25        # of a frame's size, to tell where things pass
 CLEAR = 24      # px about a line that what stands in the scene stays out of
 
@@ -58,7 +59,7 @@ def settle(sc: stage.Scene) -> dict[str, list[str]]:
 
 def stood(card: Image.Image, x: float, y: float, inks, low: np.ndarray, high: np.ndarray) -> list[str]:
     """Which of these colours a card's letters are read in there."""
-    under = np.asarray(letters_mask(card, *cards.corner(card, x, y))) > 0
+    under = cards.halved(np.asarray(letters_mask(card, *cards.corner(card, x, y))))
     low, high = low[under], high[under]
     return [c for c in inks if read(c, low, high).min() >= CONTRAST]
 
@@ -67,14 +68,13 @@ def share(passing: np.ndarray, card: Image.Image, x: float, y: float) -> float:
     """How much of a card, and of what is CLEAR about it, things stand in or pass."""
     a, b, c, d = card.getchannel("A").getbbox()
     left, top = x - card.width / 2, y - card.height / 2
-    return passing[int(max(top + b - CLEAR, 0)):int(top + d + CLEAR), int(max(left + a - CLEAR, 0)):int(left + c + CLEAR)].mean()
+    return passing[int(max(top + b - CLEAR, 0)) // 2:int(top + d + CLEAR) // 2, int(max(left + a - CLEAR, 0)) // 2:int(left + c + CLEAR) // 2].mean()
 
 
 def seen(frames: list[Image.Image]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Of pictures half as large as the frame: how dark and how bright each point of it gets, with what is beside it, and how much detail lies about
-    it."""
-    lit, whole, beside = [bright(im) for im in frames], lambda half: half.repeat(2, 0).repeat(2, 1), np.ones((5, 5), np.uint8)
-    return whole(cv2.erode(np.min(lit, 0), beside)), whole(cv2.dilate(np.max(lit, 0), beside)), whole(np.mean([detail(im) for im in frames], 0))
+    """Of the frame at some moments: how dark and how bright each point of it gets, with what is beside it, and how much detail lies about it."""
+    lit, beside = [bright(im) for im in frames], np.ones((5, 5), np.uint8)
+    return cv2.erode(np.min(lit, 0), beside), cv2.dilate(np.max(lit, 0), beside), np.mean([detail(im) for im in frames], 0)
 
 
 def spots(card: Image.Image, low: np.ndarray, high: np.ndarray, busy: np.ndarray, inks: tuple, last: str | None, spare: float,
@@ -118,15 +118,15 @@ def against(busy: np.ndarray, card: Image.Image, x, y) -> np.ndarray:
     x, y = np.atleast_1d(x), np.atleast_2d(y)
 
     def mean(by: int) -> np.ndarray:
-        x0, x1, y0, y1 = (np.clip(v, 0, m).astype(int) for v, m in ((x - card.width / 2 - by, W), (x + card.width / 2 + by, W), (y - card.height / 2 - by, H), (y + card.height / 2 + by, H)))
+        x0, x1, y0, y1 = (np.clip(v, 0, m).astype(int) // 2 for v, m in ((x - card.width / 2 - by, W), (x + card.width / 2 + by, W), (y - card.height / 2 - by, H), (y + card.height / 2 + by, H)))
         return (total[y1, x1] - total[y0, x1] - total[y1, x0] + total[y0, x0]) / ((x1 - x0) * (y1 - y0))
     return mean(0) + 0.5 * mean(80) + abs(x - W / 2) / 4000
 
 
 def detail(im: Image.Image) -> np.ndarray:
     """How much changes about each point of a frame, 0 to 1."""
-    a = np.asarray(im.convert("L").filter(ImageFilter.GaussianBlur(2)), np.float32)
-    return np.minimum(np.abs(np.gradient(a, axis=0)) + np.abs(np.gradient(a, axis=1)), 12) / 12
+    a = cv2.GaussianBlur(np.asarray(im.convert("L"), np.float32), (0, 0), 2)
+    return np.minimum(np.abs(cv2.Sobel(a, cv2.CV_32F, 0, 1, ksize=1)) / 2 + np.abs(cv2.Sobel(a, cv2.CV_32F, 1, 0, ksize=1)) / 2, 12) / 12
 
 
 def crowd(plan: stage.Plan, a: int, b: int) -> np.ndarray:
@@ -136,7 +136,7 @@ def crowd(plan: stage.Plan, a: int, b: int) -> np.ndarray:
         for e in plan.elements.values():
             if not e.piece.joint and not things.held(plan.scene.video, e.piece.of).place and (m := plan.matrix(e, f)):
                 view.put(out, e.at(f)[0], (*(K * v for v in m),), 1, plan.bent(e, f))
-    return np.asarray(out.getchannel("A").resize((W, H)), np.float32) / 255
+    return np.asarray(out.getchannel("A").resize((W // 2, H // 2)), np.float32) / 255
 
 
 def colours(im: Image.Image):
