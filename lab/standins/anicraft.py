@@ -383,18 +383,15 @@ def one(asked: tuple) -> None:
 
 
 def coloured(filters: str):
-    """A change of colour, near enough to be seen."""
+    """A change of colour, as AniCraft draws it (lib/view.py, which was checked against it)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    from lib import view
+    from lib.script import COLOUR
     said = next((x for x in json.loads(filters) if x.get("type") == "adjust_color"), None)
-    if not said or not any(said.get(k) for k in ("brightness", "contrast", "saturation", "hue")):
+    by = tuple(said.get(k, 0) for k in COLOUR) if said else ()
+    if not any(by):
         return None
-    from PIL import ImageEnhance
-
-    def change(im: Image.Image) -> Image.Image:
-        out = im.convert("RGB")
-        for what, by in ((ImageEnhance.Brightness, "brightness"), (ImageEnhance.Contrast, "contrast"), (ImageEnhance.Color, "saturation")):
-            out = what(out).enhance(1 + said.get(by, 0) / 100) if said.get(by) else out
-        return Image.merge("RGBA", (*out.split(), im.getchannel("A")))
-    return change
+    return lambda im: Image.merge("RGBA", (*im.convert("RGB").convert("RGB", view.coloured(by)).split(), im.getchannel("A")))
 
 
 def serve(document: str | None) -> None:

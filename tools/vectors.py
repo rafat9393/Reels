@@ -124,7 +124,8 @@ class Script:
             try:
                 found = shapes.of(guides.named(paths.video(self.file), self.file.stem))
                 held = turning.parts(found, held)
-                made, left = shapes.drawn(found, held)
+                stack = shapes.Stack(found, held)
+                made, left = stack.drawn(), stack.left
             except paths.Fail as e:
                 bad.append(str(e))
             else:
@@ -217,7 +218,7 @@ def draw_one(folder: Path, pair: list, parts: list) -> bool:
         raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
-    (folder / "images.json").write_text(json.dumps({name: guides.digest(image)}), encoding="utf-8")
+    paths.whole(folder / "images.json", json.dumps({name: guides.digest(image)}))
     shutil.copyfile(out, folder / "drawing.svg")
     by_hand = any(p.joint or p.pivot != p.centre or p.tilt for p in pieces.values())
     return not by_hand and guides.strays(im, under).histogram()[255] < AS_IMAGE * W * H

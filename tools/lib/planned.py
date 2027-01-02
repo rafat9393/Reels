@@ -14,15 +14,16 @@ from lib import cards, craft, easing, paths, placed, things, turning
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
-from lib.script import DRAWING, TIME, Script, field
+from lib.script import COLOUR, DRAWING, TIME, Script, field
 from lib.shapes import PAST
 from lib.things import Held, Piece, held
 
 KEYS = {"continue": {"drop"}, "sound": {"at"}, "cmd": {"params", "as"},
-        "add": {"as", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "on", "behind", "filters", "without"},
+        "add": {"as", "x", "y", "scale", "size", "flip", "at", "each", "until", "rotation", "alpha", "depth", "on", "behind", "filters", "without", *COLOUR},
         "move": {"at", "each", "for", "from", "to", "by", "comes", "ease"}, "swap": {"to", "at", "each", "x", "y", "size"}, "remove": {"at", "each"},
         "text": {"x", "y", "ink", "accent", "at", "until", "align", "type"}}
-PROPS, CAMERA = ("x", "y", "scale", "rotation", "alpha"), ("x", "y", "zoom", "rotation")
+PROPS, CAMERA = ("x", "y", "scale", "rotation", "alpha", *COLOUR), ("x", "y", "zoom", "rotation")
+BENDS, LOOKS = PROPS[:4], PROPS[4:]      # what a joint takes, which shows nothing by itself; and how a thing looks, which its layer has alone
 REST = {"x": W / 2, "y": H / 2, "zoom": 100.0, "rotation": 0.0}
 FOCAL = 1000      # px: how far AniCraft's camera stands from the stage at 100% (its crates/doc, camera.rs)
 NEAREST, DEEPEST = -500, 10000      # px behind the stage: the depths AniCraft takes
@@ -253,7 +254,7 @@ class Element:
                  start: int = 0, root: Element | None = None, **extra):
         self.name, self.piece, self.first_piece, self.scale, self.flip, self.parent, self.root = name, piece, piece, scale, flip, parent, root      # root: what it is a part of
         self.home = (*at, rotation)      # where its middle was placed, and how it was turned
-        self.rest = {**self.standing(at, 1.0, rotation), "scale": 1.0, "rotation": rotation, "alpha": 1.0}
+        self.rest = {**self.standing(at, 1.0, rotation), "scale": 1.0, "rotation": rotation, "alpha": 1.0, **dict.fromkeys(COLOUR, 0.0)}
         self.state, self.first, self.unit = dict(self.rest), dict(self.rest), 1.0      # unit: the scale that its moves call 1
         self.moves, self.swaps, self.busy, self.start, self.end, self.gone, self.extra, self.carried_over, self.on = [], [], 0, start, None, False, extra, False, None      # on: what it stands on
 
@@ -593,8 +594,7 @@ class Plan:
         self.dress(family, d)
         for x in family:
             x.end = end
-            if "alpha" in d:
-                x.state["alpha"] = x.first["alpha"] = float(d["alpha"])
+            self.looks(x, d)
         self.insert(family, self.foot(self.elements[before]) if before else len(self.elements))
 
     def placed(self, name: str, d: dict) -> dict:
@@ -626,8 +626,16 @@ class Plan:
         """A part of what an element shows, as it lies in it. AniCraft measures it from where the element was placed."""
         at = apply(e.matrix(e.rest, e.first_piece), (p.centre[0] - whole.centre[0], p.centre[1] - whole.centre[1]))
         made = Element(f"{e.name}.{p.part[len(whole.part):].lstrip('.')}", p, at, e.scale, e.flip, e.home[2], parent, start, e, **{**e.extra, "depth": parent.depth})
-        made.first["alpha"] = made.state["alpha"] = e.state["alpha"]
+        for state in (made.first, made.state):
+            state.update({k: e.state[k] for k in LOOKS})
         return made
+
+    @staticmethod
+    def looks(e: Element, d: dict) -> None:
+        """How a line says that something looks as it comes in."""
+        said = {k: float(v) for k, v in numbers({k: d[k] for k in LOOKS if k in d}, LOOKS, "add").items()}
+        e.first.update(said)
+        e.state.update(said)
 
     def dress(self, family: list[Element], d: dict) -> None:
         """What a line gives a thing with its parts: filters to each, and its depth, one for all or one for each that is named; what is not
@@ -676,8 +684,8 @@ class Plan:
 
     def join(self, e: Element, part: str, d: dict) -> None:
         """A part comes into what it is of, which is on the stage, where it lies in it."""
-        if set(d) - {"add", "at", "until", "alpha", "depth", "filters"}:
-            raise Bad("a part comes in where it lies: it takes at, until, alpha, depth and filters; with x and y it stands by itself")
+        if set(d) - {"add", "at", "until", "depth", "filters", *LOOKS}:
+            raise Bad("a part comes in where it lies: it takes at, until, alpha, its colours, depth and filters; with x and y it stands by itself")
         top = e.root or e
         h, _ = self.held(e.piece.name)
         name = f"{e.piece.part}.{part}" if e.piece.part else part
@@ -689,7 +697,7 @@ class Plan:
         made = self.part(top, top.first_piece, e, p, start)
         self.dress([made], d)
         made.end = e.end if end is None else end
-        made.first["alpha"] = made.state["alpha"] = float(d.get("alpha", 1))
+        self.looks(made, {"alpha": 1, **d})
         here = {x.piece.part: x.name for x in self.elements.values() if x is top or x.root is top}
         under = [here[q] for q in list(h.pieces)[:list(h.pieces).index(name)] if q in here]      # over what lies under it there
         self.insert([made], list(self.elements).index(under[-1]) + 1 if under else self.foot(top))
@@ -760,7 +768,7 @@ class Plan:
         """base: the state that "by" counts from, where that is not the one the move starts from."""
         f0, f1 = self.span(d, e.busy, late)
         sized = lambda said: {k: v * e.unit if k == "scale" else v for k, v in said.items()} if isinstance(said, dict) else said
-        moves = PROPS[:-1] if e.piece.joint else PROPS      # it shows nothing that could fade
+        moves = BENDS if e.piece.joint else PROPS
         if "comes" in d:
             if {"from", "to", "by"} & set(d):
                 raise Bad('"comes" says how far from its place it starts, and its place is where it ends: no from, to or by')
@@ -771,12 +779,13 @@ class Plan:
         start = {**e.state, **frm}
         end = by_and_to(base or start, {"to": sized(d.get("to")), "by": d.get("by")}, moves, base is not None)
         self.move_one(e, n, f0, f1, start, end, d.get("ease"), bool(frm))
-        if start["alpha"] != end["alpha"] or "alpha" in frm:      # a layer's alpha is its own: what is in it fades with it
-            for x in (x for x in self.followed([e])[1:] if not x.piece.joint and x.start <= f0 and (x.end is None or x.end > f0)):
+        if looks := [k for k in LOOKS if start[k] != end[k] or k in frm]:      # what is in it fades with it, and its parts take its colour
+            for x in (x for x in (self.followed([e])[1:] if "alpha" in looks else self.own(e)) if not x.piece.joint and x.start <= f0 and (x.end is None or x.end > f0)):
                 if f0 < x.busy:
-                    raise Bad(f"{x.name}, which is in it, moves until {x.busy / FPS:.2f} s: it fades after that")
-                now = {**x.state, **({"alpha": frm["alpha"]} if "alpha" in frm else {})}
-                self.move_one(x, n, f0, f1, now, {**now, "alpha": end["alpha"]}, d.get("ease"), "alpha" in frm)
+                    raise Bad(f"{x.name}, which is in it, moves until {x.busy / FPS:.2f} s: it fades or changes colour after that")
+                mine = [k for k in looks if k == "alpha" or x.root is (e.root or e)]
+                now = {**x.state, **{k: frm[k] for k in mine if k in frm}}
+                self.move_one(x, n, f0, f1, now, {**now, **{k: end[k] for k in mine}}, d.get("ease"), any(k in frm for k in mine))
 
     def move_camera(self, n, d, base: dict | None = None) -> None:
         f0, f1 = self.span(d, self.camera_busy)
@@ -818,28 +827,9 @@ class Plan:
         """The element shows another thing at its scale and as it is turned, unless the line says otherwise: its pivot where that of the last
         one stood, or its middle where one of them has none. The parts of the last leave with it, and the new one's come. The moves of a run
         that goes on past it are the new one's."""
-        if h.place and not part:
-            raise Bad("a place is no thing: it leaves with remove, and the other is added")
-        if h.pieces[part].joint:
-            raise Bad(JOINT)
-        if f <= e.start or e.end is not None and f >= e.end:
-            raise Bad(f"{e.name} is on the stage {f'from {e.start / FPS:.2f} s' if f <= e.start else f'until {e.end / FPS:.2f} s'}, and it is swapped at {f / FPS:.2f} s")
-        if e.swaps and f <= e.swaps[-1][1]:
-            raise Bad("write its swaps in the order of their time")
-        if any(m[1] < f < m[2] or m[2] == f == m[1] + 1 for m in e.moves):
-            raise Bad(SWAPPING)
-        if f < e.busy and {"x", "y", "size"} & set(d):
-            raise Bad("it goes on moving past that: x, y and size are for one that has come to rest")
-        was = e.at(f)[1] if f < e.busy else e.state
-        old, now = self.own(e), e.place(was)
-        for x in old:
-            if stays := [y for y in self.elements.values() if y.parent is x and y not in old]:
-                raise Bad(f"{stays[0].name} is in {x.name}, which leaves with the swap: put it in {e.name}")
-            if x.busy > f or x.start >= f:
-                raise Bad(f"{x.name} enters or moves until {max(x.start, x.busy) / FPS:.2f} s")
-        pieces = h.whole(part)
-        if (on := [x for x in self.followed([e])[1:] if x not in old]) and (pieces[0].tilt or (0, 1)) != (e.first_piece.tilt or (0, 1)):
-            raise Bad(f"{on[0].name} is in it, and turns at its tilt, which is not that of {pieces[0].name}: it leaves first")
+        self.swappable(e, f, d, h, part)
+        pieces, old, was = h.whole(part), self.own(e), e.at(f)[1] if f < e.busy else e.state
+        now = e.place(was)
         k, at = d["size"] / max(pieces[0].size) / e.scale if "size" in d else was["scale"], (float(d.get("x", now["x"])), float(d.get("y", now["y"])))
         (x0, y0), pivots = e.offset(), all(p.pivot != p.centre for p in (e.piece, pieces[0]))
         e.piece, e.unit = pieces[0], k if "size" in d else e.unit
@@ -857,6 +847,28 @@ class Plan:
             x.end = e.end
         self.insert(new[new.index(e) + 1:], max(there) + 1)
         self.insert(new[:new.index(e)], min(there))
+
+    def swappable(self, e: Element, f: int, d: dict, h: Held, part: str) -> None:
+        """Refuses a swap that cannot be made then."""
+        if h.place and not part:
+            raise Bad("a place is no thing: it leaves with remove, and the other is added")
+        if h.pieces[part].joint:
+            raise Bad(JOINT)
+        if f <= e.start or e.end is not None and f >= e.end:
+            raise Bad(f"{e.name} is on the stage {f'from {e.start / FPS:.2f} s' if f <= e.start else f'until {e.end / FPS:.2f} s'}, and it is swapped at {f / FPS:.2f} s")
+        if e.swaps and f <= e.swaps[-1][1]:
+            raise Bad("write its swaps in the order of their time")
+        if any(m[1] < f < m[2] or m[2] == f == m[1] + 1 for m in e.moves):
+            raise Bad(SWAPPING)
+        if f < e.busy and {"x", "y", "size"} & set(d):
+            raise Bad("it goes on moving past that: x, y and size are for one that has come to rest")
+        for x in (old := self.own(e)):
+            if stays := [y for y in self.elements.values() if y.parent is x and y not in old]:
+                raise Bad(f"{stays[0].name} is in {x.name}, which leaves with the swap: put it in {e.name}")
+            if x.busy > f or x.start >= f:
+                raise Bad(f"{x.name} enters or moves until {max(x.start, x.busy) / FPS:.2f} s")
+        if (on := [x for x in self.followed([e])[1:] if x not in old]) and ((new := h.whole(part)[0]).tilt or (0, 1)) != (e.first_piece.tilt or (0, 1)):
+            raise Bad(f"{on[0].name} is in it, and turns at its tilt, which is not that of {new.name}: it leaves first")
 
     def on_remove(self, n, d):
         for i, e in enumerate(self.named(d["remove"], True)):
@@ -1011,7 +1023,7 @@ class Plan:
             return ()
         stands = lambda x: (x.at(f) or (x.piece, x.rest))[1]
         joints = [x for x in self.elements.values() if x.piece.joint and bends(x) is e and x.at(f)]
-        if all(stands(x)[k] == x.rest[k] for x in joints for k in PROPS[:-1]):
+        if all(stands(x)[k] == x.rest[k] for x in joints for k in BENDS):
             return ()
         home, out = mul(e.matrix(e.rest, e.first_piece), (1, 0, 0, 1, *(-v for v in now[0].centre))), []      # from the drawing to the stage
         for x in joints:

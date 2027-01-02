@@ -256,27 +256,27 @@ def to_draw(video: Path) -> str:
 
 def to_model(video: Path) -> str:
     """What the scene that the others are made after is built from, and its picture, with those of what moves by itself in its things."""
-    from lib import sheets, stage
+    from lib import planned, sheets
     table = scenes_of(video)
     if not table.model:
         raise paths.Fail(f"{table.path} names no scene in «المشهد النموذج»")
-    sc, = stage.scenes(video, [table.model])
-    shown = [sc.dir / "board.png", *(video / "vectors" / name / "parts.png" for name in dict.fromkeys(x.partition(".")[0] for x in stage.used(sc)))]
-    return "\n\n".join([shared(table), stage.given(sc, table), heard(lambda: sheets.together("as composed", [f for f in shown if f.is_file()]))[1]])
+    sc, = planned.scenes(video, [table.model])
+    shown = [sc.dir / "board.png", *(video / "vectors" / name / "parts.png" for name in dict.fromkeys(x.partition(".")[0] for x in planned.used(sc)))]
+    return "\n\n".join([shared(table), planned.given(sc, table), heard(lambda: sheets.together("as composed", [f for f in shown if f.is_file()]))[1]])
 
 
 def to_animate(video: Path, before: str = "") -> str:
     """How far each scene that was built is, and what the next of the others are built from: as many as an answer holds, and none that was told
     before."""
     import board
-    from lib import sheets, stage
+    from lib import planned, sheets
     table, built, new = scenes_of(video), [], []
-    for sc in stage.scenes(video, []):
+    for sc in planned.scenes(video, []):
         if sc.document.is_file():
             built.append(f"{sc.sid} {sc.length:.2f} s: {unready(sc).removeprefix(f'{sc.sid}: ') or 'ready'}")
         elif f"\n### {sc.sid}" not in before:
             new.append(sc)
-    said, told_ = stage.answered(new, table, paths.ROOM * 2 // 3)
+    said, told_ = planned.answered(new, table, paths.ROOM * 2 // 3)
     out = [*([] if before else [shared(table), "\n".join(built)]), *said]
     if told_:
         shown = [page for page, held in board.pages(video).items() if {sc.sid for sc in told_} & set(held) and page.is_file()]
@@ -289,10 +289,10 @@ def to_animate(video: Path, before: str = "") -> str:
 def to_assemble(video: Path) -> str:
     """Where each scene starts on the reel's time, its change, which says how it is joined to the one before, and the name of the sound
     file of every moment that has one."""
-    from lib import stage
+    from lib import planned
     from lib.frame import FPS
-    table, sounds = scenes_of(video), stage.heard(video)
-    scenes = stage.scenes(video, [])
+    table, sounds = scenes_of(video), planned.heard(video)
+    scenes = planned.scenes(video, [])
     out = [f"جو الموسيقى: {field(table.head, 'جو الموسيقى')}", f"the reel: {sum(sc.frames for sc in scenes)} frames, {sum(sc.frames for sc in scenes) / FPS:.2f} s"]
     for sc in scenes:
         out.append(f"{sc.sid} from {sc.start:.2f} s: {field(table.card(sc.sid), 'التحول')}")
@@ -408,18 +408,18 @@ def unready(sc) -> str:
 
 def animated(video: Path, version: int | None) -> int:
     """The scenes as they are handed over with the preview of this version, or the model scene alone."""
-    from lib import judge, motion, stage
-    from script_check import planned
+    from lib import judge, motion, planned
+    from script_check import motion_said
     table = scenes_of(video)
-    scenes, approved = stage.scenes(video, [] if version else [table.model]), record.kept(video, "02", State(video).approved("02"), "cards")
+    scenes, approved = planned.scenes(video, [] if version else [table.model]), record.kept(video, "02", State(video).approved("02"), "cards")
     out = video / "renders" / f"preview-v{version}.mp4" if version else scenes[0].dir / "qa" / "preview.mp4"
     fails = [why for sc in scenes if (why := unready(sc))]
     if not fails and not (out.is_file() and out.stat().st_mtime >= max(sc.drawn()[-1].stat().st_mtime for sc in scenes)):
         fails.append(f"no {out} of these frames: scene.py export")
     said = {sc.sid: approved.get(sc.sid, {"now": {}})["now"].get("motion") for sc in scenes}
-    if other := [sid for sid, motion_ in said.items() if motion_ and motion_ != record.short(planned(table, sid))]:
+    if other := [sid for sid, motion_ in said.items() if motion_ and motion_ != record.short(motion_said(table, sid))]:
         fails.append(f"{', '.join(other)}: «الحركة» is not as Rafat approved it: a change to it is a new version of stage 02 (WORKFLOW.md §5)")
-    fails += [f"{sc.sid}: {why}" for sc in scenes if not sc.unbuilt() for why in motion.faults(stage.Plan(sc), table.moves(sc.sid))]
+    fails += [f"{sc.sid}: {why}" for sc in scenes if not sc.unbuilt() for why in motion.faults(planned.Plan(sc), table.moves(sc.sid))]
     if not fails:
         fails += judge.drawn(video, scenes, table.moves)
     print("\n".join(f"FAIL {f}" for f in fails))
@@ -428,9 +428,9 @@ def animated(video: Path, version: int | None) -> int:
 
 def assembled(video: Path, version: int) -> int:
     import reel as assembly
-    from lib import stage
+    from lib import planned
     reel, check = video / "renders" / f"reel-v{version}.mp4", video / "renders" / "qa" / "video-check.txt"
-    made = [video / "edit" / "reel.jsonl", *(sc.document for sc in stage.scenes(video, []))]
+    made = [video / "edit" / "reel.jsonl", *(sc.document for sc in planned.scenes(video, []))]
     said, fails = check.read_text(encoding="utf-8") if check.is_file() else "", []
     if not reel.is_file() or any(f.is_file() and f.stat().st_mtime > reel.stat().st_mtime for f in made):
         fails.append(f"no {reel} of the scenes and {made[0].name} as they are now: reel.py {video} --version {version}")
@@ -468,7 +468,7 @@ WATCHED = {"01": (("script", "أسطر الاسكربت", "بعد أن اجتا�
 def facts(video: Path, stage: str, version: int) -> list[str]:
     """What the tools themselves saw of a stage's outputs, for Rafat: what was changed after it was first shown, and what was not; the motion that
     is planned for less than he approved; and the scenes that went on without Gemini Decision's yes."""
-    from lib.stage import newest_script
+    from lib.planned import newest_script
     out, order = [], "، ".join
     for kind, what, since, aside in WATCHED[stage]:
         kept = record.changed(video, stage, version, kind)

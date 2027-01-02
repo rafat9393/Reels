@@ -79,7 +79,7 @@ def look_sheet(sc, moments: list[int], small: list[Path], first: Path) -> None:
     from lib import guides, sheets, view
     from lib.frame import FPS, H, W
     from lib.script import scenes_of
-    from lib.stage import Plan
+    from lib.planned import Plan
 
     def tile(label: str, file: Path, size: tuple[int, int]) -> sheets.Tile:
         with Image.open(file) as im:
@@ -110,7 +110,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
     from lib.frame import H, W
     from lib.media import frames_in
     from lib.script import scenes_of
-    from lib.stage import told_apart
+    from lib.planned import told_apart
     tmp, qa, renders = sc.dir / "tmp", sc.dir / "qa", sc.dir / "renders"
     shutil.rmtree(tmp, ignore_errors=True)      # the frames the checks read, gone when they are done
     for d in (qa, renders, tmp / "small", tmp / "text"):
@@ -136,7 +136,7 @@ def build_one(sc, plan, looks: list[int]) -> bool:
         with Image.open(full[sc.frames - 1]) as im:
             im.convert("RGB").resize((W // 2, H // 2), Image.LANCZOS).save(qa / "last.png")
         look_sheet(sc, plan.moments(), frames, full[0])
-        sc.built.write_text(json.dumps(plan.sources(), ensure_ascii=False, indent=1), encoding="utf-8")
+        paths.whole(sc.built, json.dumps(plan.sources(), ensure_ascii=False, indent=1))
     else:
         fails.append(f"count: {len(frames)} frames, the voice gives {sc.frames}: a command made a layer longer")
     shutil.rmtree(tmp)
@@ -172,7 +172,7 @@ def fresh(full: dict[int, Path], renders: Path) -> set[Path]:
 
 
 def moments_asked(sc, text: str | None) -> list[int]:
-    from lib.stage import Bad
+    from lib.planned import Bad
     try:
         return [min(sc.frame(float(x) if re.fullmatch(r"[\d.]+", x) else x, "--look"), sc.frames - 1) for x in paths.listed(text)]
     except Bad as e:
@@ -184,24 +184,24 @@ ASKED = ("أول المشهد وآخره وحدهما: هل يُرى بينهم�
 
 
 def build(video: Path, a) -> int:
-    from lib import sheets, stage, words
+    from lib import planned, sheets, words
     from lib.programs import Refused
     if a.look and len(set(a.scenes)) > 1:
         raise paths.Fail("--look names moments of one scene")
-    todo = stage.scenes(video, a.scenes)
+    todo = planned.scenes(video, a.scenes)
     looks = moments_asked(todo[0], a.look)
-    for sc in stage.scenes(video, []):
+    for sc in planned.scenes(video, []):
         if sc.sid not in {x.sid for x in todo} and any(x.sid in sc.changed() for x in todo):
             print(f"{sc.sid} too: it continues a scene whose end has changed")
             todo.append(sc)
-    todo = stage.scenes(video, [sc.sid for sc in todo])
+    todo = planned.scenes(video, [sc.sid for sc in todo])
 
-    def ready(sc) -> stage.Plan | None:
+    def ready(sc) -> planned.Plan | None:
         """The scene's plan, or None once what stops it is printed."""
         if not sc.script.is_file():
             print(f"FAIL {sc.sid}: no {sc.script}")
             return None
-        if not (plan := stage.Plan(sc)).errors:
+        if not (plan := planned.Plan(sc)).errors:
             return plan
         print(f"FAIL {sc.sid}: {len(plan.errors)} lines to correct in {sc.script}; it was not built")
         print("\n".join(f"line {n}: {said}" for n, said in plan.errors))
@@ -227,7 +227,7 @@ def build(video: Path, a) -> int:
     bad = [sc.sid for sc in todo if not plans[sc.sid] or record.timed(video, f"scene.py build {sc.sid}", one, sc, plans[sc.sid])]
     if len(todo) > 1:
         print(f"{len(todo) - len(bad)} of {len(todo)} scenes ok" + (f"; FAIL {', '.join(bad)}" if bad else ""))
-    if stale := [sc.sid for sc in stage.scenes(video, []) if sc.sid not in plans and sc.changed()]:
+    if stale := [sc.sid for sc in planned.scenes(video, []) if sc.sid not in plans and sc.changed()]:
         print(f"build again, for what they start from has changed: {', '.join(stale)}")
     if any(plans[sc.sid] and sc.dir / "qa" / "look.png" not in sheets.AS_BEFORE for sc in todo):
         print(ASKED)
@@ -259,12 +259,12 @@ def draw_frames(sc) -> list[Path]:
 
 def export(video: Path, a) -> int:
     from PIL import Image
-    from lib import guides, judge, media, sheets, stage
+    from lib import guides, judge, media, planned, sheets
     from lib.programs import Refused
     from lib.script import scenes_of
     if bool(a.scenes) == bool(a.version):
         raise paths.Fail("export takes scenes, or --version for the whole reel")
-    asked, runs, bad = stage.scenes(video, a.scenes), [], []      # runs: scenes that follow each other are seen in one preview
+    asked, runs, bad = planned.scenes(video, a.scenes), [], []      # runs: scenes that follow each other are seen in one preview
     for sc in asked:
         try:
             files = draw_frames(sc)
@@ -278,7 +278,7 @@ def export(video: Path, a) -> int:
     if bad:
         print("\n".join(bad))
         return 1
-    sound = video / stage.timings(video)["audio"]["file"]
+    sound = video / planned.timings(video)["audio"]["file"]
     for run in runs:
         first, last = run[0][0], run[-1][0]
         out = video / "renders" / (f"preview-v{a.version}.mp4" if a.version else f"preview-{first.sid}-{last.sid}.mp4") if first is not last else first.dir / "qa" / "preview.mp4"

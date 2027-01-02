@@ -27,12 +27,13 @@ add     a place, which fills the frame, or a thing of an image with its joints a
         "on": what it stands on, is in or is held by, on the stage already: a place or a part of one, or a thing, its part or its joint, which
         carries it from then on. "behind": what it goes under; the first added is at the back. "at", "until", "rotation", "alpha",
         "flip": true faces it the other way. "as": a name of its own, for one more of the same thing. "without": ["hat"], a part that does not
-        come with it. "filters": as AniCraft takes them. A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and
+        come with it. Its colours, as in move. "filters": AniCraft's others, which the board does not draw. A list gives as many copies as it has values: N03.bird:1, :2 … are their names, and
         N03.bird is all of them.
         "depth": px behind the stage, 0 unless it is said, from -500 (before it) to 10000; one number, or each part its own. The nearer covers
         the deeper, and as the camera moves it goes and grows more: at 1000 half as much as at 0, at -500 twice as much.
 move    of a thing, of a part about its axis, or of a joint, which bends the drawing there with all that lies beyond it: x, y (px), scale
-        (1 = as it was placed), rotation (degrees, any number of turns), alpha (0–1). "by" is how far it goes from where it is, "to" where it
+        (1 = as it was placed), rotation (degrees, any number of turns), alpha (0–1), and its colours, 0 being its own: brightness, contrast,
+        saturation (-100 to 100) and hue (degrees), which its parts take too. "by" is how far it goes from where it is, "to" where it
         ends, "from" where it starts; "comes" how far from its own place it starts, to end there. What ends at scale 0 or alpha 0 has left.
         "ease": Quad, Cubic, Quart, Quint, Sine, Circ, Back, Elastic or Bounce with In, Out or InOut, {"bezier": [x1, y1, x2, y2]} or
         {"custom": [[0, 0], …, [1, 1]]}; without it the move goes evenly.
@@ -84,7 +85,7 @@ def strip(plan):
     from lib import guides, sheets, view
     from lib.frame import FPS
     from lib.script import scenes_of, shown
-    from lib.stage import REST, newest_script
+    from lib.planned import REST, newest_script
     sc, small = plan.scene, lambda im, k: sheets.framed(im, k, safe=False)
     image, frames = guides.find(sc.video, sc.sid), {f: view.frame(plan, f) for f in plan.changes()}
     whole = guides.fitted(image) if image else frames[0]
@@ -106,9 +107,9 @@ def strip(plan):
 def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool, tuple | None, dict]:
     """A scene drawn from its script: what fails in it, its picture, whether that is as it was, how it moves, and the other places of its text. One
     that is as it was last drawn in this stage is not drawn again."""
-    from lib import guides, motion, sheets, stage, view, words
+    from lib import guides, motion, planned, sheets, view, words
     from lib.script import scenes_of
-    sc, table, in_hand = stage.Scene(video, sid), scenes_of(video), record.in_hand(video)[0]
+    sc, table, in_hand = planned.Scene(video, sid), scenes_of(video), record.in_hand(video)[0]
     out, clip, kept = sc.dir / "board.png", sc.dir / "clip.mp4", sc.dir / "board.json"
     if not sc.script.is_file():
         return [f"{sid}: no {sc.script}"], None, False, None, {}
@@ -119,13 +120,13 @@ def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool, tuple
         of, version = motion.laid(plan)
         beside = [table.moves(sid), table.change(sid), guides.digest(image) if image else "", in_hand, tools()]
         return of, version, record.short(f"{of} {sc.start} {sc.frames} {sc.voice} {beside}")
-    plan = stage.Plan(sc)
+    plan = planned.Plan(sc)
     if was and out.is_file() and clip.is_file() and not plan.errors:
         of, version, made = now(plan)
         if made == was["made"]:
             return was["fails"], out, True, (of, version, clip), {}
     others = words.settle(sc)
-    if (plan := stage.Plan(sc)).errors:
+    if (plan := planned.Plan(sc)).errors:
         return [f"{sid} line {n}: {why}" for n, why in plan.errors], None, False, None, {}
     fails = [f"{sid}: no text line for {', '.join(silent)}"] if (silent := [lid for lid in sc.lines if lid not in {t["id"] for t in plan.texts}]) else []
     fails += [f"{sid} {why}" for why in view.unread(plan, lambda f: view.frame(plan, f, text=False))]
@@ -136,7 +137,7 @@ def composed(video: Path, sid: str) -> tuple[list[str], Path | None, bool, tuple
     drawn = record.short(f"{of} {sc.start} {sc.frames} {sc.voice}")
     if not (clip.is_file() and was.get("clip") == drawn):
         film(plan, clip)
-    kept.write_text(json.dumps({"made": made, "clip": drawn, "fails": fails}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    paths.whole(kept, json.dumps({"made": made, "clip": drawn, "fails": fails}, ensure_ascii=False, indent=1) + "\n")
     return fails, out, out in sheets.AS_BEFORE, (of, version, clip), others
 
 
@@ -154,21 +155,20 @@ def film(plan, out: Path) -> None:
 
 def pages(video: Path) -> dict[Path, list[str]]:
     """The scenes in the reel's order, PAGE on a page: the pages, and which scenes each holds."""
-    from lib import stage
-    order = [sc.sid for sc in stage.scenes(video, [])]
+    from lib import planned
+    order = [sc.sid for sc in planned.scenes(video, [])]
     return {video / "scenes" / (f"board-p{k // PAGE + 1}.png" if k else "board.png"): order[k:k + PAGE] for k in range(0, len(order), PAGE)}
 
 
 def make(video: Path, names: list[str]) -> int:
-    from PIL import Image
-    from lib import first, guides, judge, media, sheets, stage, things
+    from lib import first, judge, media, planned, sheets, things
     from lib.script import scenes_of
-    asked = stage.scenes(video, names)
+    asked = planned.scenes(video, names)
     if new := first.begin(video, names):
-        said, shown = stage.answered(begun := [sc for sc in asked if sc.sid in new], scenes_of(video), paths.ROOM * 4 // 5)
+        said, shown = planned.answered(begun := [sc for sc in asked if sc.sid in new], scenes_of(video), paths.ROOM * 4 // 5)
         later = "".join(f", {sc.script.relative_to(video)}" for sc in begun[len(shown):])
         print("\n\n".join([f"written from their rows, their images and the voice, to go on from{later}:", *said, ""]))
-    things.side_by_side(video, [x.partition(".")[0] for sc in asked if sc.script.is_file() for x in stage.used(sc)], things.held)
+    things.side_by_side(video, [x.partition(".")[0] for sc in asked if sc.script.is_file() for x in planned.used(sc)], things.held)
     with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
         done = list(pool.map(composed, [video] * len(asked), [sc.sid for sc in asked]))
     fails = [f for said, *_ in done for f in said]
@@ -176,29 +176,33 @@ def make(video: Path, names: list[str]) -> int:
         fails += judge.stops(video, [judge.Look(sc.sid, [], of, version, clip.read_bytes) for sc, (said, _, _, now, _) in zip(asked, done) if not said for of, version, clip in [now]])
     if not names and all(now for *_, now, _ in done):
         reel = video / "scenes" / "preview.mp4"
-        length = media.joined([now[-1] for *_, now, _ in done], reel, video / stage.timings(video)["audio"]["file"])
+        length = media.joined([now[-1] for *_, now, _ in done], reel, video / planned.timings(video)["audio"]["file"])
         print(f"the reel as it moves now, with the voice: {reel} ({length:.2f} s)")
     if others := "; ".join(f"{lid} at {' or '.join(at)}" for *_, more in done for lid, at in more.items()):
         print(f"where the text is read too: {others}")
     print("\n".join(f"FAIL {f}" for f in fails) or "every scene stands as its script says, and every line stands out in it")
     files = {sc.sid: file for sc, (_, file, *_) in zip(asked, done) if file}
-    record.made(video, ("02",), "scenes", {sc.sid: stage.told_apart(sc) for sc in asked if sc.sid in files})
+    record.made(video, ("02",), "scenes", {sc.sid: planned.told_apart(sc) for sc in asked if sc.sid in files})
     sheets.AS_BEFORE.update(file for _, file, same, *_ in done if same)
-    seen = list(files.values())
-    if len(files) > 1:
-        seen = []
-        for page, held in pages(video).items():
-            if not files.keys() & set(held):
-                continue
+    if files and sheets.together("the scenes composed", paged(video, {*files}) if len(files) > 1 else [*files.values()]):
+        print(ASKED)
+    return 1 if fails else 0
+
+
+def paged(video: Path, sids: set[str]) -> list[Path]:
+    """The pages that hold these scenes, made again."""
+    from PIL import Image
+    from lib import guides, sheets
+    out = []
+    for page, held in pages(video).items():
+        if sids & set(held):
             rows = []
             for file in (video / "scenes" / sid / "board.png" for sid in held):
                 if file.is_file():
                     with Image.open(file) as im:
                         rows.append(im.convert("RGB"))
-            seen.append(sheets.saved(guides.column(rows, 24), page))
-    if seen and sheets.together("the scenes composed", seen):
-        print(ASKED)
-    return 1 if fails else 0
+            out.append(sheets.saved(guides.column(rows, 24), page))
+    return out
 
 
 def whole(video: Path, out: Path) -> int:

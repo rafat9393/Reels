@@ -232,13 +232,13 @@ def standing(fc: FilmCraft, timings: dict) -> list[str]:
 
 
 def make(video: Path, version: int | None, looks: list[float]) -> int:
-    from lib import craft, media, sheets, stage
+    from lib import craft, media, planned, sheets
     from lib.frame import H
     edit, script = video / "edit", video / "edit" / "reel.jsonl"
-    timings, scenes = stage.timings(video), stage.scenes(video, [])
+    timings, scenes = planned.timings(video), planned.scenes(video, [])
     heard = sounds(video, timings, script)
     firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
-    if version and (none := silent(stage.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
+    if version and (none := silent(planned.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
         raise paths.Fail(f"moments to which a scene's script gives a sound, with none of their own in {edit / 'sfx'}\n" + "\n".join(none))
     out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
     with FilmCraft() as fc:

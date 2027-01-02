@@ -10,26 +10,23 @@ import base64
 import contextlib
 import fcntl
 import functools
-import http.client
 import itertools
 import json
 import os
 import tempfile
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from lib import record
+from lib import paths, record, service
 from lib.script import Act
+from lib.service import NoAnswer
 
 KEY = "GEMINI_API_KEY"
 SERVICE, MODEL = "https://generativelanguage.googleapis.com/v1beta/decisions", "gemini-decision-2"
 SURE = 0.6             # of yes: with the two looks, right in 56 of 63 answers known of 13 scenes; no limit parts them all (project/STATUS.md)
 A_MINUTE = 40_000      # tokens: a free key has 50,000
-WAITS = (0, 5, 20, 65)      # s before each try: a minute's tokens are free again after the last
 WAIT = 120             # s for an answer
 CLOSER = 4             # frames of a clip's second in the second look; the first has one
 VERSIONS = 3           # of a scene in a row, each unlike the others to the eye, that one question stops: then it holds the scene no more
@@ -45,11 +42,6 @@ FAULTS = {
     "cut": ("هل في المشهد شيء أو شخص ينقصه جزء كبير منه، كأنه مقطوع أو مثقوب؟", "كل شيء كامل، أو تقصه حافة الصورة، أو يقف أمامه غيره، أو هو مكسور لأن المشهد عن ذلك."),
 }
 NO_KEY = f"no {KEY} in the environment, which Rafat puts there: Gemini Decision looks at every scene with it, and without it the stage is not handed over"
-SPENT: list[tuple[float, int]] = []      # when each request was made, and its tokens
-
-
-class NoAnswer(Exception):
-    """Why the service gave none."""
 
 
 class Unfit(NoAnswer):
@@ -79,38 +71,40 @@ def questions(acts: list[Act]) -> dict[str, dict]:
             **{name: ask(said, {"true_description": "نعم، ويُرى ذلك بوضوح.", "false_description": no}) for name, (said, no) in FAULTS.items()}}
 
 
+def spent(more: int = 0) -> list[int]:
+    """The tokens of each request of the last minute, whichever command here made it; more: those of one that was made now."""
+    with (paths.root() / "tools" / "minute.json").open("a+", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.seek(0)
+        held = [x for x in json.loads(fh.read() or "[]") if time.time() - x[0] < 60] + [[time.time(), more]] * bool(more)
+        fh.seek(0)
+        fh.truncate()
+        fh.write(json.dumps(held))
+    return [n for _, n in held]
+
+
+def quota() -> None:
+    """Waits until the minute has room for one more request."""
+    while (held := spent()) and sum(held) + max(held) > A_MINUTE:
+        time.sleep(1)
+
+
 def answered(clip: bytes, asked: dict[str, dict], closer: bool) -> dict[str, float]:
     """How sure the service is of yes to each question about a clip."""
     sent = {"type": "video", "data": base64.b64encode(clip).decode(), "mime_type": "video/mp4", "resolution": "high", **({"processing": {"type": "static", "fps": CLOSER}} if closer else {})}
-    body = json.dumps({"model": MODEL, "input": [{"type": "text", "text": SHOWN}, sent], "questions": asked}).encode()
-    request = urllib.request.Request(SERVICE, body, {"Content-Type": "application/json", "x-goog-api-key": key(), "User-Agent": "scene-tools/1.0"})
-    why, lately = "", lambda: [n for t, n in SPENT if time.time() - t < 60]
-    for wait in WAITS:
-        time.sleep(wait)
-        while (spent := lately()) and sum(spent) + max(n for _, n in SPENT) > A_MINUTE:
-            time.sleep(1)
-        try:
-            with urllib.request.urlopen(request, timeout=WAIT) as answer:
-                said = json.load(answer)
-            SPENT.append((time.time(), said.get("usage", {}).get("total_input_tokens", 0)))
-            return {q: float(said["answers"][q]["noul"]) for q in asked}
-        except urllib.error.HTTPError as e:
-            try:
-                error = json.loads(e.read())["error"]
-                code, text = str(error.get("code", "")), str(error.get("message", "")).replace(key(), "***")[:200]
-            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
-                code = text = ""
-            why = f"HTTP {e.code} {text}".strip()
-            if code in BLOCKED:
-                raise Blocked from None
-            if e.code in (401, 403) or "api key" in text.lower():
-                raise NoAnswer(f"the key in {KEY} is not taken, {why}") from None
-            if e.code < 500 and e.code != 429:
-                raise Unfit(why) from None
-        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
-            reason = e.reason if type(e) is urllib.error.URLError else e
-            why = f"{type(reason).__name__} {getattr(reason, 'errno', None) or ''}".strip()
-    raise NoAnswer(why)
+    body = {"model": MODEL, "input": [{"type": "text", "text": SHOWN}, sent], "questions": asked}
+    try:
+        said = service.ask(SERVICE, body, {"x-goog-api-key": key(), "User-Agent": "scene-tools/1.0"}, key(), WAIT, quota)
+        spent(said.get("usage", {}).get("total_input_tokens", 0))
+        return {q: float(said["answers"][q]["noul"]) for q in asked}
+    except NoAnswer as e:
+        if e.kind in BLOCKED:
+            raise Blocked from None
+        if e.code in (401, 403) or "api key" in e.said.lower():
+            raise NoAnswer(f"the key in {KEY} is not taken, {e}") from None
+        raise Unfit(str(e)) if e.final else e from None
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise NoAnswer(f"an answer of another form, {type(e).__name__} {e}") from None
 
 
 def key() -> str:
@@ -202,10 +196,10 @@ def unsettled(video: Path, sids: list[str]) -> dict[str, list[str] | None]:
 
 def drawn(video: Path, scenes: list, acts: Callable[[str], list[Act]]) -> list[str]:
     """What stops these scenes, each by the clip of its full-size frames."""
-    from lib import media, motion, stage
+    from lib import media, motion, planned
 
     def film(sc) -> bytes:
         with tempfile.TemporaryDirectory() as tmp:
             media.preview(sc.drawn(), file := Path(tmp) / "scene.mp4")
             return file.read_bytes()
-    return stops(video, [Look(sc.sid, acts(sc.sid), *motion.laid(stage.Plan(sc)), functools.partial(film, sc)) for sc in scenes])
+    return stops(video, [Look(sc.sid, acts(sc.sid), *motion.laid(planned.Plan(sc)), functools.partial(film, sc)) for sc in scenes])

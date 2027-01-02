@@ -13,7 +13,8 @@ from lib.frame import FPS, H, W
 from lib.geometry import apply, inverse, mul
 from lib.paths import Fail, program
 from lib.programs import Open, Refused
-from lib.stage import NEAREST, REST, Element, Plan
+from lib.script import COLOUR
+from lib.planned import NEAREST, REST, Element, Plan
 from lib.things import Piece
 
 LEAST, MOST = 20, 160      # degrees that one tween of a longer turn takes: AniCraft turns the short way round
@@ -100,9 +101,9 @@ class Held:
         return tuple(round(v, 6) for v in mul(mul(front, turning.about((0, 0), e.home[2])), mul((-1 if e.flip else 1, 0, 0, 1, 0, 0), (1, 0, 0, 1, *(-v for v in piece.pivot)))))
 
     def stands(self, s: dict, piece: Piece, rest: bool = False) -> dict:
-        """A state as element.set_transform and element.set_alpha take it. rest: before the axis is tilted."""
+        """A state as element.set_transform, element.set_alpha and element.set_filters take it. rest: before the axis is tilted."""
         e, on = self.e, self.on
-        shown = {"alpha": 0 if piece.joint or self.axis and not piece.still else s["alpha"]}
+        shown = {"alpha": 0 if piece.joint or self.axis and not piece.still else s["alpha"], "colour": {k: round(s[k], 2) for k in COLOUR}}
         if not on:
             return {**e.place(s, piece), **shown}
         about = lambda x, s, piece: tuple(v + o for v, o in zip((s["x"], s["y"]), x.offset(piece)))
@@ -266,13 +267,19 @@ class Builder:
             if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
                 a.run("element.set_transform", **{k: at[k] for k in TRANSFORM})
             self.pivot(h, e.rest, e.first_piece)
+            if self.filters(e):
+                a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
+                a.run("element.set_filters", filters=self.filters(e, at["colour"]))
             if not at["alpha"]:
                 a.run("element.set_alpha", alpha=0)
-            elif "filters" in e.extra:
-                a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
-                a.run("element.set_filters", filters=e.extra["filters"])
             if e.depth:
                 a.run("layer.set_depth", layer=h.layer, depth=e.depth)
+
+    @staticmethod
+    def filters(e: Element, colour: dict | None = None) -> list[dict]:
+        """All that an element is drawn through, in this colour or its own; nothing where its colour never changes and its line gives it none."""
+        changes = any(s[k] for s in (e.first, *(s for _, _, step in e.steps() for s in step[3:5])) for k in COLOUR)
+        return [*e.extra.get("filters", []), *([{"type": "adjust_color", **(colour or {})}] if changes else [])]
 
     def pivot(self, h: Held, s: dict, piece: Piece, always: bool = False) -> None:
         """The point it turns and grows about, where that stands in this state."""
@@ -294,15 +301,17 @@ class Builder:
         if h.stands(e.first, e.first_piece) != h.stands(e.rest, e.first_piece, True):
             self.a.run("timeline.goto", frame=e.start)
             self.a.run("layer.select", layer=h.layer, select=True)
-            self.set(h.stands(e.first, e.first_piece), h.stands(e.rest, e.first_piece, True))
+            self.set(e, h.stands(e.first, e.first_piece), h.stands(e.rest, e.first_piece, True))
         if e.end is not None and e.end < self.s.frames:
             self.a.run("timeline.insert_blank_keyframe", layer=h.layer, frame=e.end)
 
-    def set(self, now: dict, was: dict) -> None:
+    def set(self, e: Element, now: dict, was: dict) -> None:
         if any(now[k] != was[k] for k in TRANSFORM):
             self.a.run("element.set_transform", **{k: now[k] for k in TRANSFORM})
         if now["alpha"] != was["alpha"]:
             self.a.run("element.set_alpha", alpha=now["alpha"])
+        if now["colour"] != was["colour"]:
+            self.a.run("element.set_filters", filters=self.filters(e, now["colour"]))
 
     def animate(self, h: Held) -> None:
         """Its moves and swaps in the order of their time."""
@@ -323,7 +332,7 @@ class Builder:
             for g, t in ((g0, a), (g1, b)):
                 now = last if t == 1 else h.stands({k: start[k] + (end[k] - start[k]) * t for k in start}, piece)
                 self.key(h.layer, g)
-                self.set(now, was)
+                self.set(h.e, now, was)
                 was = now
             self.a.run("timeline.create_tween", layer=h.layer, frame=g0, **({"easing": part} if part else {}))
 
@@ -331,7 +340,7 @@ class Builder:
         symbol = self.showing(h, frame)
         self.key(h.layer, frame)
         self.a.run("element.swap_symbol", symbol=symbol)
-        self.set(h.stands(state, piece), h.stands(was, before))
+        self.set(h.e, h.stands(state, piece), h.stands(was, before))
         if h.offset(piece) != h.offset(before):
             self.pivot(h, state, piece, True)
 

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lib import bend, shapes, sheets, svg, turning
+from lib import bend, paths, shapes, sheets, svg, turning
 from lib.geometry import IDENT, SHAPES, apply, box, mul, nums, parse_transform, shape_points
 from lib.paths import Fail
 from lib.script import PART as NAME, within
@@ -347,7 +347,7 @@ def split(rig: Rig, folder: Path, things: dict[str, tuple] | None) -> None:
             x0, y0, x1, y1 = box([j.at, *(k.to for k in rig.joints if f"{k.name}.".startswith(f"{j.name}."))])
             pieces.append({"part": j.name, "file": "split.json", "centre": [(x0 + x1) / 2, (y0 + y1) / 2], "size": [x1 - x0, y1 - y0],
                            "pivot": [*j.at], "to": [*j.to], "parent": within(j.name, names)})
-    (folder / "split.json").write_text(json.dumps({"place": things is None, "pieces": pieces}, ensure_ascii=False, indent=1), encoding="utf-8")
+    paths.whole(folder / "split.json", json.dumps({"place": things is None, "pieces": pieces}, ensure_ascii=False, indent=1))
 
 
 def loose(rig: Rig) -> bool:

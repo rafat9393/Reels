@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from lib import guides, shapes, things
+from lib import guides, paths, shapes, things
 from lib.frame import H, W
 
 Q = 2              # px of the frame to one of the arrays that a scene is looked at in
@@ -376,7 +376,7 @@ def sought(video: Path, sid: str, used: tuple[str, ...] = ()) -> tuple[dict, dic
         for some in (own, names):      # its own first: they are surely there
             if new := [n for n in some if of[n] not in kept]:
                 kept |= {of[n]: at for n, at in looked_for(video, whole, places, new, {n: kept[of[n]] for n in names if of[n] in kept and kept[of[n]]["sure"]}).items()}
-                keep.write_text(json.dumps(kept, indent=1), encoding="utf-8")
+                paths.whole(keep, json.dumps(kept, indent=1))
     return tuple({n: tuple(kept[of[n]]["at"]) for n in names if of[n] in kept and kept[of[n]]["sure"] == sure} for sure in (True, False))
 
 

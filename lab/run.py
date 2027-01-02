@@ -80,11 +80,12 @@ class Walk:
         self.out, self.repo, self.root, self.stood, self.alone = out, repo, Root(out / "root", repo), stood or out / "stood", bool(stood)      # stood: how the video stands before each stage; alone: a walk of one stage, which leaves that as it is
         self.video, self.stage, self.steps, self.fails = self.root.folder / "videos" / NAME, "01", [], []
 
-    def run(self, *argv: str, code: int | None = 0, aside: bool = False) -> str:
-        """One command as the executor gives it. code: how it ends, None for either way. aside: it only tries the tool, and no executor gives it."""
+    def run(self, *argv: str, code: int | None = 0, aside: bool = False, cut: str = "") -> str:
+        """One command as the executor gives it. code: how it ends, None for either way. aside: it only tries the tool, and no executor gives it.
+        cut: the service that does not answer then."""
         self.root.log.write_text("", encoding="utf-8")
         argv, began = [str(self.video) if x == "VIDEO" else x for x in argv], time.time()
-        ran = subprocess.run(["python3", f"tools/{argv[0]}", *argv[1:]], cwd=self.repo, env=self.root.env, capture_output=True, text=True, encoding="utf-8")
+        ran = subprocess.run(["python3", f"tools/{argv[0]}", *argv[1:]], cwd=self.repo, env={**self.root.env, "LAB_CUT": cut}, capture_output=True, text=True, encoding="utf-8")
         took, said = time.time() - began, ran.stdout + ran.stderr
         asked = [json.loads(x) for x in self.root.log.read_text(encoding="utf-8").splitlines()]
         what = " ".join(Path(x).name if "/" in x else x for x in argv)
@@ -174,11 +175,18 @@ class Walk:
         self.write("scenes/S02/scene.jsonl", made.scene("S02"))
         self.write("scenes/S05/scene.jsonl", made.scene("S05"))
         self.run("board.py", "VIDEO", "S02", "S05")
+        said = (held := self.video / "judged.json").read_bytes()
+        held.unlink()
+        if "the same command asks about it again" not in self.run("board.py", "VIDEO", "S02", code=1, aside=True, cut="/decisions"):
+            self.fails.append("02 board.py: a cut network is not said")
+        held.write_bytes(said)
         self.run("stage.py", "close", "VIDEO", "02")
         self.state(stage_status="delivered")
 
     def stage_03(self) -> None:
         self.run("stage.py", "next", "VIDEO")
+        if "asks again and prints the lines" not in self.run("images.py", "shapes", "VIDEO", "N02", aside=True, cut="/sam3/"):
+            self.fails.append("03 images.py: a cut network is not said")
         script = lambda name: self.video / "vectors" / name / "edit" / f"{name}.jsonl"
         for name in ("N02", "N04"):
             script(name).write_text(made.drawing(name, script(name).read_text(encoding="utf-8")), encoding="utf-8")
@@ -234,6 +242,8 @@ class Walk:
         self.state(stage_status="delivered")
         self.run("stage.py", "next", "VIDEO")
         self.state(stage_status="approved")
+        self.run("stage.py", "open", "VIDEO", "06", aside=True)      # a note after all was approved
+        self.state(stage_status="changes_requested", output_version="v2")
 
     def whole(self, first: str, last: str) -> None:
         if first != "01":

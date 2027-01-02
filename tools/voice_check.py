@@ -176,7 +176,7 @@ def check(video: Path, a) -> int:
     report += [f"{lid} {c['start']:.2f}–{c['end']:.2f}: {script.lines[lid].text} [{'×'.join(map(str, cards.room(script.lines[lid])))}]" for lid, c in timed.items()]
     out.unlink(missing_ok=True)      # times that do not pass never serve a later stage
     if not fails:
-        out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        paths.whole(out, json.dumps(data, ensure_ascii=False, indent=2))
     text = "\n".join([*report, "", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)", *(f"FAIL {f}" for f in fails),
                       *(["the voice and its times are Rafat's: tell him in a line what does not pass, and wait for a mended file"] if fails else [])]) + "\n"
     (folder / "voice-check.txt").write_text(text, encoding="utf-8")

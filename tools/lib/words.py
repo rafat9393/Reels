@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from lib import asked, cards, record, stage, things, view
+from lib import asked, cards, paths, planned, record, things, view
 from lib.frame import CONTRAST, FPS, TYPED_S, H, W, contrasts, hexc, letters_mask
 from lib.script import scenes_of
 
@@ -17,14 +17,14 @@ K = 0.25        # of a frame's size, to tell where things pass
 CLEAR = 24      # px about a line that what stands in the scene stays out of
 
 
-def settle(sc: stage.Scene) -> dict[str, list[str]]:
+def settle(sc: planned.Scene) -> dict[str, list[str]]:
     """Writes the place and the colours of each line that its script puts nowhere, which stays as it was while it is read there; and answers with the
     other places of each."""
     from lib import guides
-    if not (image := guides.find(sc.video, sc.sid)) or (plan := stage.Plan(sc, put=False)).errors or not plan.unput:
+    if not (image := guides.find(sc.video, sc.sid)) or (plan := planned.Plan(sc, put=False)).errors or not plan.unput:
         return {}
-    kept, script = stage.text_put(sc), stage.newest_script(sc.video)
-    behind = {name: said for name, said in plan.sources().items() if name != str(stage.text_file(sc).relative_to(sc.video))}
+    kept, script = planned.text_put(sc), planned.newest_script(sc.video)
+    behind = {name: said for name, said in plan.sources().items() if name != str(planned.text_file(sc).relative_to(sc.video))}
     made = record.short(f"{behind} {guides.digest(image)} {sc.voice} {sc.frames} {[script.lines[d['text']].text for d, *_ in plan.unput]}")
     if made == kept.get("of"):
         return {}
@@ -53,7 +53,7 @@ def settle(sc: stage.Scene) -> dict[str, list[str]]:
             if more:
                 others[lid] = [f"x {x:g}, y {y:g}, {ink}" for _, (x, y), ink in more]
         now[lid], last = was, was["ink"]
-    stage.text_file(sc).write_text(json.dumps(now, indent=1) + "\n", encoding="utf-8")
+    paths.whole(planned.text_file(sc), json.dumps(now, indent=1) + "\n")
     return others
 
 
@@ -91,10 +91,10 @@ def spots(card: Image.Image, low: np.ndarray, high: np.ndarray, busy: np.ndarray
     return [p for i, p in enumerate(found) if not any(abs(p[1][0] - q[1][0]) < card.width and abs(p[1][1] - q[1][1]) < card.height for q in found[:i])][:3]
 
 
-def readable(sc: stage.Scene) -> dict[str, list[int]]:
+def readable(sc: planned.Scene) -> dict[str, list[int]]:
     """How high in a scene's image each of its lines would be read, in px from its top."""
     from lib import guides
-    whole, script = guides.fitted(guides.find(sc.video, sc.sid)), stage.newest_script(sc.video)
+    whole, script = guides.fitted(guides.find(sc.video, sc.sid)), planned.newest_script(sc.video)
     light, dark, _ = colours(whole)
     low, high, busy = seen([whole.reduce(2)])
     return {lid: [round(y) for _, (_, y), _ in spots(cards.make(script.lines[lid], light, light, unit="").image, low, high, busy, (light, dark), None, 0)] for lid in sc.lines}
@@ -129,7 +129,7 @@ def detail(im: Image.Image) -> np.ndarray:
     return np.minimum(np.abs(cv2.Sobel(a, cv2.CV_32F, 0, 1, ksize=1)) / 2 + np.abs(cv2.Sobel(a, cv2.CV_32F, 1, 0, ksize=1)) / 2, 12) / 12
 
 
-def crowd(plan: stage.Plan, a: int, b: int) -> np.ndarray:
+def crowd(plan: planned.Plan, a: int, b: int) -> np.ndarray:
     """Where the scene's things stand or pass between two frames."""
     out = Image.new("RGBA", (round(W * K), round(H * K)))
     for f in range(a, b + 1, FPS // 3):

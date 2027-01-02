@@ -12,7 +12,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from lib.frame import FPS, H, W
 from lib.geometry import apply, inverse, mul
 from lib.script import COLOUR, LEAST, Act
-from lib.stage import Element, Plan
+from lib.planned import Element, Plan
 
 EARLY = 0.3      # s: a move may begin so long before its line
 STILL = 2.0      # s: while nothing goes as far as a phone shows (LEAST) in so long, the scene stands still
@@ -38,8 +38,8 @@ def stands(plan: Plan, e: Element, f: int) -> tuple:
 
 def got(plan: Plan, e: Element, a: int, b: int) -> dict[str, float]:
     """How far an element gets from where a frame finds it until another, while it is seen: px, the way of its middle; °, its own turn or bend; ×
-    and ÷, how much it grows and shrinks; edge, the way of the corner of it that goes farthest."""
-    out, piece = {"px": 0.0, "°": 0.0, "×": 1.0, "÷": 1.0, "edge": 0.0}, None
+    and ÷, how much it grows and shrinks; edge, the way of the corner of it that goes farthest; and how far each of its colours goes, up or down."""
+    out, piece = {"px": 0.0, "°": 0.0, "×": 1.0, "÷": 1.0, "edge": 0.0, **dict.fromkeys(COLOUR, 0.0)}, None
     for f in (f for f in range(max(a, e.start), b) if plan.seen(e, f)):
         now, s = e.at(f)
         w, h, m = now.size[0] / 2, now.size[1] / 2, stands(plan, e, f)
@@ -49,32 +49,8 @@ def got(plan: Plan, e: Element, a: int, b: int) -> dict[str, float]:
         gone, grown = [math.dist(p, q) for p, q in zip(home, ends)], s["scale"] / was["scale"]
         for kind, v in (("px", gone[0]), ("°", abs(s["rotation"] - was["rotation"])), ("×", grown), ("÷", 1 / grown), ("edge", max(gone))):
             out[kind] = max(out[kind], v)
-    return out
-
-
-def filters(plan: Plan) -> dict[str, list[tuple[int, list]]]:
-    """The filters that the script's commands give an element, each with its frame, in the order of their time."""
-    frame, chosen, out = 0, "", {}
-    for *_, d in plan.commands:
-        params = d.get("params", {})
-        if d["cmd"] == "timeline.goto":
-            frame = params.get("frame", frame)
-        elif d["cmd"] == "layer.select":
-            chosen = str(params.get("layer", "")).lstrip("@")
-        elif d["cmd"] == "element.set_filters":
-            out.setdefault(chosen, []).append((frame, params.get("filters") or []))
-    return {name: sorted(said, key=lambda x: x[0]) for name, said in out.items()}
-
-
-def coloured(plan: Plan, e: Element, what: str, a: int, b: int) -> float:
-    """How far the script's commands take a colour of an element, up or down, from what a frame finds it at until another."""
-    of = lambda said: next((x.get(what, 0) for x in said or [] if x.get("type") == "adjust_color"), 0)
-    now, out = of(e.extra.get("filters")), 0.0
-    for frame, v in ((frame, of(said)) for frame, said in filters(plan).get(e.name, [])):
-        if frame <= a:
-            now = v
-        elif frame < b:
-            out = max(out, v - now, key=abs)
+        for kind in COLOUR:
+            out[kind] = max(out[kind], s[kind] - was[kind], key=abs)
     return out
 
 
@@ -97,7 +73,7 @@ def done(plan: Plan, act: Act, a: int, b: int) -> tuple[str, float]:
             if not any(a <= w[1] < b and w[2].name == asked for e in there for w in e.swaps):
                 out.append(f"does not become {asked}")
         elif kind in COLOUR:
-            if max(coloured(plan, e, kind, a, b) * math.copysign(1, asked) for e in there) < LEAST[kind]:
+            if max(x[kind] * math.copysign(1, asked) for x in ways) < LEAST[kind]:
                 out.append(f"its {kind} does not change so")
             else:
                 far["edge"] = max(far["edge"], least)
@@ -133,7 +109,7 @@ def still(plan: Plan) -> list[tuple[float, float]]:
                 piece, _ = e.at(f)
                 w, h, m = piece.size[0] / 2, piece.size[1] / 2, plan.matrix(e, f, camera=False)
                 ways.setdefault((e.name, piece.name), {})[f] = [apply(m, (x, y)) for x in (-w, w) for y in (-h, h)]
-    busy = [(f0, f1) for _, f0, f1, px in plan.waiting if px >= LEAST["px"]] + [(a, b) for said in filters(plan).values() for (a, was), (b, now) in zip(said, said[1:]) if was != now]
+    busy = [(f0, f1) for _, f0, f1, px in plan.waiting if px >= LEAST["px"]] + [(m[1], m[2]) for e in plan.elements.values() for m in e.moves if any(abs(m[4][k] - m[3][k]) >= LEAST[k] for k in COLOUR)]
     out = []
     for a in range(0, max(frames - window, 1), step):
         b = a + window
@@ -187,5 +163,5 @@ def laid(plan: Plan) -> tuple[str, str]:
                 piece, s = e.at(f)
                 m = plan.matrix(e, f, camera=False)
                 out.setdefault(re.sub(r"~\d+", "", name), []).append([piece.name, *(round(v / LEAST["px"]) for v in m[4:]), round(s["rotation"] / LEAST["°"]),
-                                                                       round(math.log(max(e.scale * s["scale"], 0.001)) / math.log(LEAST["×"])), round(3 * s["alpha"])])
+                                                                       round(math.log(max(e.scale * s["scale"], 0.001)) / math.log(LEAST["×"])), round(3 * s["alpha"]), *(round(s[k] / LEAST[k]) for k in COLOUR)])
     return tuple(json.dumps(x, sort_keys=True) for x in (sources, [out, {name: said for name, said in sources.items() if name.startswith(("images/", "vectors/"))}]))

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
+from lib import paths
 from lib.frame import EDGE, FPS, SAFE, TOKENS, TYPED_S, letters_mask
 from lib.paths import Fail, pins, root
 from lib.script import Line
@@ -229,7 +230,7 @@ def drawn_once(folder: Path, line: Line, ink: str, accent: str | None, align: st
     for i, im in enumerate(card.steps, 1):
         im.save(here / "type" / f"{i:02d}.png")
     said = {"look": look, "size": card.image.size, "letters": card.image.getchannel("A").getbbox(), "each": max(1, STEPS // max(1, len(card.steps)))}
-    book.write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
+    paths.whole(book, json.dumps(said, ensure_ascii=False))
     return {**said, "dir": here}
 
 
