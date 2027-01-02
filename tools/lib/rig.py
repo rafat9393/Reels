@@ -58,7 +58,7 @@ class Node:
 
 
 @dataclass
-class Part:
+class RigPart:
     name: str
     parent: str | None
     pivot: tuple
@@ -75,7 +75,7 @@ class Rig:
     root: ET.Element
     size: tuple           # the artboard's x, y, width and height
     joints: list[bend.Joint] = field(default_factory=list)
-    parts: list[Part] = field(default_factory=list)
+    parts: list[RigPart] = field(default_factory=list)
     fails: list[str] = field(default_factory=list)
 
 
@@ -136,7 +136,7 @@ def middle(b) -> tuple:
     return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
 
 
-def parts_of(nodes: list[Node], fail) -> list[Part]:
+def parts_of(nodes: list[Node], fail) -> list[RigPart]:
     found, pivots = {}, {}
     for n in nodes:
         name = id_of(n.el)
@@ -158,7 +158,7 @@ def parts_of(nodes: list[Node], fail) -> list[Part]:
             fail(f"{name} draws nothing")
         else:
             x, y = middle(box([apply(pivots[name].matrix, p) for p in shape_points(pivots[name].el)]) if name in pivots else whole)
-            out.append(Part(name, parent, (round(x, 3), round(y, 3)), name in pivots, box([p for own, points in mine if own for p in points]) or whole, whole,
+            out.append(RigPart(name, parent, (round(x, 3), round(y, 3)), name in pivots, box([p for own, points in mine if own for p in points]) or whole, whole,
                             order.index(n.el), min((order.index(s.el) for s in shapes if s.part == name), default=order.index(n.el))))
     return sorted(out, key=lambda p: p.order)
 
@@ -216,7 +216,7 @@ def unmarked(root: ET.Element) -> ET.Element:
     return out
 
 
-def poses(rig: Rig, parts: list[Part]) -> list[sheets.Tile]:
+def poses(rig: Rig, parts: list[RigPart]) -> list[sheets.Tile]:
     """The drawing without each of these parts, and each part turned each way about its axis, or, where it turns about none, what
     it holds in its colours on the drawing in grey. Each as near as shows the whole part. Where nothing is drawn, the ground shows."""
     from PIL import Image, ImageDraw

@@ -44,7 +44,7 @@ AS_IMAGE = 0.01    # of the frame: where no more of a drawing is unlike its imag
 SAME = 0.0005      # of the frame: about 32×32 px of a drawing may differ between VectorCraft and AniCraft
 
 
-class Script:
+class Drawing:
     """A drawing's script: the steps as VectorCraft takes them, each name turned into the number of the step that made it, the line
     each step stands on, and what the lines that are no step say."""
 
@@ -201,7 +201,7 @@ def draw_one(folder: Path, pair: list, parts: list) -> bool:
     name, video = folder.name, folder.parent.parent
     image = guides.named(video, name)      # no image, no drawing
     apart = None if guides.pictures(video)[name].place else things.cut(video, name).pieces
-    script = Script(folder / "edit" / f"{name}.jsonl")
+    script = Drawing(folder / "edit" / f"{name}.jsonl")
     out = script.build()
     for old in (*folder.glob("arrived.png"), *(folder / "edit").glob("N*.png")):
         old.unlink()

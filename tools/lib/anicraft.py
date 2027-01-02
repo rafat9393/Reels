@@ -71,7 +71,7 @@ def shown(pieces: list[Piece], out: Path) -> dict[str, int]:
 
 
 @dataclass
-class Held:
+class Layer:
     """An element on a layer of AniCraft's. One that turns at a tilt is on two: its axis, which has its place, its size and its tilt, with what
     stands still before it; and in that its face, which only turns there as if it faced us. What is on it is laid out so too, and the
     axis tilts it all."""
@@ -126,7 +126,7 @@ class Builder:
         self.refused: list[tuple[int, Refused]] = []
         self.lost: set[str] = set()      # elements a refused step left half made
         self.names: dict[str, dict] = {}
-        self.held: dict[str, list[Held]] = {}
+        self.held: dict[str, list[Layer]] = {}
         self.library: dict[tuple | str, int] = {}
         self.poses = self.s.dir / "tmp" / "poses"      # of what bends, a file each until they are in the library
         self.poses.mkdir(parents=True, exist_ok=True)
@@ -151,7 +151,7 @@ class Builder:
         # a joint has a layer only where something lies on it, and goes with it
         els = [e for e in p.elements.values() if not e.piece.joint or any(not x.piece.joint for x in p.followed([e]))]
         for e in els:
-            self.held[e.name] = [Held(e), *([Held(e, True)] if e.turns else [])]
+            self.held[e.name] = [Layer(e), *([Layer(e, True)] if e.turns else [])]
             self.guard(0, e.name, self.put, e)
         for e in sorted(els, key=self.under):
             self.guard(0, e.name, self.follow, e)
@@ -192,7 +192,7 @@ class Builder:
         self.a.run("layer.select", layer=layer, select=True)
 
     def symbol(self, piece: Piece, bent: tuple = (), through: tuple | None = None) -> int:
-        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies. through: Held.drawing."""
+        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies. through: Layer.drawing."""
         if (key := "joint" if piece.joint else (piece.file, bent, through)) not in self.library:
             file, name = piece.file, piece.name
             if piece.joint:
@@ -225,7 +225,7 @@ class Builder:
             ends.insert(0, since[ends[0]])
         return [(f0 + i, f0 + j, far[i], far[j], easing.stretch(ease, i / last, j / last) if ease and j - i > 1 else None) for i, j in zip(ends, ends[1:])]
 
-    def showing(self, h: Held, start: int) -> int:
+    def showing(self, h: Layer, start: int) -> int:
         """What an element shows from a frame on, until it leaves or shows another drawing: the drawing, or, while its joints move, a clip of
         its own with the drawing as they stand on every frame."""
         a, e, end = self.a, h.e, min([w[1] for w in h.e.swaps if w[1] > start] + [h.e.end or self.s.frames])
@@ -281,7 +281,7 @@ class Builder:
         changes = any(s[k] for s in (e.first, *(s for _, _, step in e.steps() for s in step[3:5])) for k in COLOUR)
         return [*e.extra.get("filters", []), *([{"type": "adjust_color", **(colour or {})}] if changes else [])]
 
-    def pivot(self, h: Held, s: dict, piece: Piece, always: bool = False) -> None:
+    def pivot(self, h: Layer, s: dict, piece: Piece, always: bool = False) -> None:
         """The point it turns and grows about, where that stands in this state."""
         x, y = h.offset(piece)
         if always or x or y:
@@ -295,7 +295,7 @@ class Builder:
         for layer, parent in [*zip(chain, chain[1:])][::-1]:
             self.a.run("layer.set_parent", parent=parent, layer=layer)
 
-    def settle(self, h: Held) -> None:
+    def settle(self, h: Layer) -> None:
         """How it stands until its first move, and the frame it leaves."""
         e = h.e
         if h.stands(e.first, e.first_piece) != h.stands(e.rest, e.first_piece, True):
@@ -313,7 +313,7 @@ class Builder:
         if now["colour"] != was["colour"]:
             self.a.run("element.set_filters", filters=self.filters(e, now["colour"]))
 
-    def animate(self, h: Held) -> None:
+    def animate(self, h: Layer) -> None:
         """Its moves and swaps in the order of their time."""
         was, piece = h.e.first, h.e.first_piece
         for _, _, (n, *step) in h.e.steps():
@@ -324,7 +324,7 @@ class Builder:
                 self.guard(n, h.e.name, self.move, h, piece, *step, was)
                 was = step[3]
 
-    def move(self, h: Held, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
+    def move(self, h: Layer, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
         was, last = h.stands(was, piece), h.stands(end, piece)
         if h.e.turns and was == h.stands(start, piece) == last:      # the other of its two layers goes
             return
@@ -336,7 +336,7 @@ class Builder:
                 was = now
             self.a.run("timeline.create_tween", layer=h.layer, frame=g0, **({"easing": part} if part else {}))
 
-    def swap(self, h: Held, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
+    def swap(self, h: Layer, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
         symbol = self.showing(h, frame)
         self.key(h.layer, frame)
         self.a.run("element.swap_symbol", symbol=symbol)

@@ -105,7 +105,7 @@ def outline(el: ET.Element) -> list[tuple[str, list]]:
 
 # ---------- lines of curves ----------
 
-class Line(NamedTuple):
+class Curves(NamedTuple):
     """One line of an outline, all in curves: of each, its start, its two handles and its end; whether the line is shut; and, of each curve,
     the joint under which it goes on past the cut, or 0."""
     curves: np.ndarray
@@ -113,7 +113,7 @@ class Line(NamedTuple):
     rim: np.ndarray
 
 
-def lines(said: list[tuple[str, list]], matrix: tuple) -> list[Line]:
+def lines(said: list[tuple[str, list]], matrix: tuple) -> list[Curves]:
     """An outline's lines as the matrix lays them, with no curve longer than RUN."""
     out, now, at, first = [], [], (0.0, 0.0), (0.0, 0.0)
     middle = lambda p, q: ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
@@ -129,7 +129,7 @@ def lines(said: list[tuple[str, list]], matrix: tuple) -> list[Line]:
 
     def end(shut: bool) -> None:
         if now:
-            out.append(Line(np.array(now, float), shut, np.zeros(len(now), int)))
+            out.append(Curves(np.array(now, float), shut, np.zeros(len(now), int)))
             now.clear()
     for k, points in said:
         points = [apply(matrix, p) for p in points]
@@ -528,7 +528,7 @@ class Bent:
             for way, whole in enumerate((half >= 0, half == 0, half == 1)):      # a rim goes with what lies on it, where the drawing is whole there
                 self.within[k][way][on[whole]] = under[whole]
 
-    def seen(self, k: int, held: list[list[Line]]) -> np.ndarray:
+    def seen(self, k: int, held: list[list[Curves]]) -> np.ndarray:
         """Which of the shapes shows at each place just before a joint's cut. held: what each of them has of what carries the joint."""
         cut = self.cuts[k]
         x, y = np.meshgrid(*(np.arange(a, b, PX) for a, b in zip(cut.at - cut.long.max() - CELL, cut.at + cut.long.max() + CELL)))
@@ -542,7 +542,7 @@ class Bent:
             top[on] = i
         return top[(cut.off(p).min(1) <= CELL) & (cut.beyond(p) < 0) & (top >= 0)]
 
-    def finer(self, line: Line) -> Line:
+    def finer(self, line: Curves) -> Curves:
         """The same line, in short curves where the drawing gives."""
         c = line.curves
         long, middle, many = np.hypot(*np.diff(c, axis=1).transpose(2, 0, 1)).sum(1), along(c, np.full(len(c), 0.5)), np.ones(len(c), int)
@@ -550,9 +550,9 @@ class Bent:
             on = cut.off(middle).min(1) <= reach + long / 2
             many[on] = np.maximum(np.ceil(long[on] / FINE), 1)
         c = np.concatenate([between(c, k + i / n, k + (i + 1) / n)[0] for k, n in enumerate(many.tolist()) for i in range(n)])
-        return Line(c, line.shut, np.zeros(len(c), int))
+        return Curves(c, line.shut, np.zeros(len(c), int))
 
-    def part(self, said: list[Line], k: int, line: float | None = None) -> dict[int, list[Line]]:
+    def part(self, said: list[Curves], k: int, line: float | None = None) -> dict[int, list[Curves]]:
         """A shape's lines as the joints move them: what lies beyond each cut, and the rest, with a rim that goes on under it. line: it is a
         line that is parted, whose ends reach so far on, and not what it holds."""
         out = {}
@@ -567,7 +567,7 @@ class Bent:
             said = rest
         return out | ({k: said} if said else {})
 
-    def split(self, one: Line, k: int, line: float | None) -> tuple[list[Line], list[Line]]:
+    def split(self, one: Curves, k: int, line: float | None) -> tuple[list[Curves], list[Curves]]:
         """What of a line lies beyond a joint's cut, and what does not."""
         c, cut, rim = one.curves, self.cuts[k], one.rim
         if not one.shut:
@@ -609,13 +609,13 @@ class Bent:
         after = lambda a, b: b if b >= a else b + len(c)
         spot = lambda a: along(c[int(a) % len(c)], np.array(a % 1))
 
-        def run(*stops) -> Line:      # from place to place: the rim, what is not, and the rim again
+        def run(*stops) -> Curves:      # from place to place: the rim, what is not, and the rim again
             got = [between(c, a, after(a, b)) for a, b in zip(stops, stops[1:])]
             marks = [rim[of] for _, of in got]
             if len(got) == 3:
                 marks[0][:], marks[2][:] = k, k
             of = np.concatenate([of for _, of in got])
-            return Line(np.concatenate([g for g, _ in got]), False, np.concatenate(marks)), of < len(one.curves)
+            return Curves(np.concatenate([g for g, _ in got]), False, np.concatenate(marks)), of < len(one.curves)
         inner, outer = [], []
         for m in range(0, len(found), 2):
             goes, back, again = found[m], found[m + 1], found[(m + 2) % len(found)]
@@ -627,10 +627,10 @@ class Bent:
                 parts = []
                 for (got, own), *_ in runs:
                     ends = np.flatnonzero(np.diff(own, prepend=False, append=False))
-                    parts += [Line(got.curves[a:b], False, got.rim[a:b]) for a, b in zip(ends[::2], ends[1::2])]
+                    parts += [Curves(got.curves[a:b], False, got.rim[a:b]) for a, b in zip(ends[::2], ends[1::2])]
                 out.append(parts)
             else:
-                out.append([Line(np.concatenate([q for (got, _), way, _ in runs for q in (got.curves, way)]), True,
+                out.append([Curves(np.concatenate([q for (got, _), way, _ in runs for q in (got.curves, way)]), True,
                                  np.concatenate([q for (got, _), way, mark in runs for q in (got.rim, np.full(len(way), mark))]))])
         return out[0], out[1]
 

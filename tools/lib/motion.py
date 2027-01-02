@@ -54,6 +54,19 @@ def got(plan: Plan, e: Element, a: int, b: int) -> dict[str, float]:
     return out
 
 
+def missed(kind: str, asked: float | str, ways: list[dict[str, float]], came: set[str]) -> str:
+    """What of a row's «كم» does not happen, or nothing. ways: how far each element that it names gets; came: what took their place."""
+    if kind == "to":
+        return "" if asked in came else f"does not become {asked}"
+    if kind in COLOUR:
+        return "" if max(x[kind] * math.copysign(1, asked) for x in ways) >= LEAST[kind] else f"its {kind} does not change so"
+    if kind == "×":
+        way, how_far, why = ("÷", 1 / asked, "does not shrink") if asked < 1 else ("×", asked, "does not grow")
+    else:
+        way, how_far, why = ("°", abs(asked), "does not turn") if kind == "°" else ("px", abs(asked), "does not go")
+    return "" if max(x[way] for x in ways) >= 0.95 * min(LEAST["×" if way == "÷" else way], how_far) else why
+
+
 def done(plan: Plan, act: Act, a: int, b: int) -> tuple[str, float]:
     """What a row says and the scene does not do with its line, or that a phone does not show what it does, or nothing; and how many px its thing goes
     where it goes farthest, or all that it takes to be seen where a colour changes."""
@@ -66,19 +79,11 @@ def done(plan: Plan, act: Act, a: int, b: int) -> tuple[str, float]:
     there = [e for e in plan.elements.values() if act.name in pieces(e) and e.start < b and (e.end is None or e.end > a)]
     if not there:
         return "is not on the stage then", 0
-    out, ways = [], [got(plan, e, a, b) for e in there]
+    ways = [got(plan, e, a, b) for e in there]
     far = {kind: max(x[kind] for x in ways) for kind in ways[0]}
-    for kind, asked in act.far:
-        if kind == "to":
-            if not any(a <= w[1] < b and w[2].name == asked for e in there for w in e.swaps):
-                out.append(f"does not become {asked}")
-        elif kind in COLOUR:
-            if max(x[kind] * math.copysign(1, asked) for x in ways) < LEAST[kind]:
-                out.append(f"its {kind} does not change so")
-            else:
-                far["edge"] = max(far["edge"], least)
-        elif far["÷" if kind == "×" and asked < 1 else "px" if kind in "xy" else kind] < 0.95 * min(LEAST["px" if kind in "xy" else kind], max(asked, 1 / asked) if kind == "×" else abs(asked)):
-            out.append("does not go" if kind in "xy" else "does not turn" if kind == "°" else f"does not {'shrink' if asked < 1 else 'grow'}")
+    out = [why for kind, asked in act.far if (why := missed(kind, asked, ways, {w[2].name for e in there for w in e.swaps if a <= w[1] < b}))]
+    if not out and any(kind in COLOUR for kind, _ in act.far):
+        far["edge"] = max(far["edge"], least)
     if size and not out and small(far["edge"], {"°": far["°"], "×": max(far["×"], far["÷"])}):
         out.append(unseen(far["edge"]))
     return ", ".join(dict.fromkeys(out)), far["edge"]
