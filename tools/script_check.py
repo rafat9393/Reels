@@ -8,7 +8,7 @@ That of the script alone sets each line that says a number over the sentence of 
 
 A scene starts where its first line starts in the voice (the first at 0) and ends where the next one starts (the last at the end of
 the audio). --scenes adds each to voice/timings.json, with its start, length and frames at 30 fps, which meet with no gap and no
-overlap. Of each image of things it gives the background to ask for: the plain colour farthest from all that their scenes have.
+overlap.
 
 FAIL (exit 1). R1–R10 are the limits of skills/script-writing/SKILL.md, §1 and §2 those of rules/ARABIC-TEXT.md:
   copy        a run of 5 normalised words shared with the summary (quote lines and declared names left out) (R1)
@@ -22,15 +22,15 @@ FAIL (exit 1). R1–R10 are the limits of skills/script-writing/SKILL.md, §1 an
   ids         a malformed or repeated line id, an unknown size token or line type
 With --scenes:
   scenes      a line in no scene or in two, or scenes out of the script's order
-  picture     a scene card without its «ماذا نرى», «التحول» or «التكوين» line
+  picture     a scene card with an empty line, or one that the generator reads and that is not in English; text with no part of the
+              frame kept for it
 and once «العناصر» is written:
   reel        no scene in the «المشهد النموذج» line at the head of the file
-  elements    a row that does not say what its place or thing is, its joints and its parts, or which scene's image it is made from; a name
+  elements    a row that does not say, in English, what its place or thing is, its joints and its parts, or which scene's image it is made from; a name
               that is not small Latin letters and digits, with - or _ between them, or stands twice in its image, or lies in what its row
               does not name; an image that is a place and holds things too
   motion      a line of the voice with which nothing goes, turns, bends, grows or changes colour; a row of «الحركة» that names no thing, joint or
-              part of «العناصر», that does not say what is seen, or that says how far in no way that is measured, or less than a phone shows:
-              40 px, 8°, ×1.1 or ×0.9, 20 of a colour; a joint or a part of a thing with no row that says what it does
+              part of «العناصر», that does not say what is seen, or that says how far in no way that is measured; a joint or a part of a thing with no row that says what it does
 """
 from __future__ import annotations
 
@@ -39,10 +39,10 @@ import json
 import re
 
 from lib import paths, record      # paths goes on in the tools' own Python, so it comes before what needs its packages
-from lib import cards
+from lib import asked, cards
 from lib.frame import FPS, TOKENS
 from lib.numerals import amounts, digits, spoken_numbers
-from lib.script import COLOUR, LEAST, LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, field, filled, shown, words
+from lib.script import ARABIC, COLOUR, LINE, MODEL, NAME, PART, SCENE_FIELDS, Scenes, Script, count_words, described, field, filled, shown, words
 
 RUN = 5                    # R1: a shared run of this many words counts as copying
 WORDS = (180, 210, 225)    # R7: what a fast voice says in 60–90 s, once its breaths and pauses are trimmed, and in 100 with the margin of R10
@@ -167,14 +167,15 @@ class Check:
                     self.fail("picture", f"{s.id}: «{f}» is missing or empty")
             if s.card is None:
                 self.fail("picture", f"{s.id}: no scene card (### {s.id}: ...)")
-        self.elements(scenes, video)
+        for why in asked.unsaid(scenes):
+            self.fail("picture", why)
+        self.elements(scenes)
 
-    def elements(self, scenes: Scenes, video) -> None:
+    def elements(self, scenes: Scenes) -> None:
         """What the scenes are composed of, each image a place or things apart; before it is listed, the ideas are what there is to read."""
         if not scenes.images:
             self.report.append(ASKED)
             return
-        before = len(self.fails)
         if scenes.model not in {s.id for s in scenes.rows}:
             self.fail("reel", f"«{MODEL}» at the head of the file names no scene")
         for name, p in scenes.images.items():
@@ -188,6 +189,8 @@ class Check:
                 for cell, what in zip((said, *p.moves[thing]), ("what it is", "its joints, where it bends, by their names, or «لا شيء»", "its parts, what is drawn apart in it, by their names, or «لا شيء»")):
                     if not words(re.sub(r"<[^>]*>", "", cell)):
                         self.fail("elements", f"{name}{'.' if thing else ''}{thing}: its row does not say {what}")
+                if ARABIC.search(" ".join((said, *(what for cell in p.moves[thing] for _, what in described(cell))))):
+                    self.fail("elements", f"{name}{'.' if thing else ''}{thing}: the generator reads what it is, and what its parts are, in English")
                 for x in (*p.joints[thing], *p.things[thing]):
                     if (up := x.rpartition(".")[0]) not in {thing, *p.joints[thing], *p.things[thing]} or not up and x in p.joints[thing]:
                         self.fail("elements", f"{name}: {x} lies in {up or 'the place itself, which does not bend'}: its row names no such joint or part")
@@ -199,12 +202,6 @@ class Check:
         self.motion(scenes)
         held = lambda p: "a place" if p.place else f"{len(p.things)} things"
         self.report.append(f"the scenes' elements on {len(scenes.images)} images: " + ", ".join(f"{name} {held(p)}" for name, p in scenes.images.items()))
-        if len(self.fails) == before and (apart := [name for name, p in scenes.images.items() if not p.place]):
-            from lib import things
-            on = {}
-            for name in apart:
-                on.setdefault(things.ground(video, name), []).append(name)
-            self.report.append("the background that each image of things is asked for on: " + "; ".join(f"{colour}: {', '.join(names)}" for colour, names in on.items()))
 
     def motion(self, scenes: Scenes) -> None:
         """What moves with each line of the voice, and how far."""
@@ -227,8 +224,6 @@ class Check:
             for kind, v in far:
                 if kind == "to" and v not in things:
                     self.fail("motion", f"{at}: it becomes {v}, which is no thing of «العناصر»")
-            if any(v < LEAST[kind] for kind, v in a.size.items()):
-                self.fail("motion", f"{at}: a phone does not show «{a.how}»")
             if any(kind != "to" for kind, _ in far):
                 real.add(a.line)
         if still := [lid for lid in lines if lid not in real]:

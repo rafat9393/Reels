@@ -14,12 +14,14 @@ comment). What stops one drawing does not stop the others. Its lines:
   {"shared-pivot": "one,two"}     parts that truly turn about one axis
   {"outside-pivot": "three"}      parts that turn about a point off themselves
 
-Its pictures, in the drawing's folder:
+Its pictures, in the drawing's folder; of those in which no joint and no axis was set, and that came out as their images, the parts alone, together
+in vectors/parts.png:
   look.png      the image, the drawing, pink where it is not as the image, and the two at arm's length; under them the image and the
                 drawing where they differ most, larger
   parts.png     what bends, bent each way at each of its joints; and the drawing without each part that is in a thing or a place, pink where
                 nothing is left behind it, and the part turned about its axis, or, where it has none, in its colours on the drawing in grey
   drawing.png   the drawing at full size
+—
 It FAILs a drawing that AniCraft draws otherwise than VectorCraft (arrived.png shows both), one without a thing, a joint or a part that its
 image's rows name, a joint that does not part what it moves from the rest, a pivot off its part, and a part in another with no axis, or with
 a pivot outside that other.
@@ -28,13 +30,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from lib import paths, record
+from lib.frame import H, W
 
 # a script's lines that are no step
 SAID = {"shared-pivot", "outside-pivot"}
+AS_IMAGE = 0.01    # of the frame: where no more of a drawing is unlike its image, nothing in it needs a look of its own
 SAME = 0.0005      # of the frame: about 32×32 px of a drawing may differ between VectorCraft and AniCraft
 
 
@@ -63,7 +69,6 @@ class Script:
                 except (ValueError, TypeError) as e:
                     bad.append(f"line {n}: not a line of JSON: {e}")
         if not any(d.get("command") == "file.new" for _, d in read):      # the sheet, and no black line round every shape
-            from lib.frame import H, W
             read[:0] = [(0, {"command": "file.new", "params": {"width": W, "height": H}}), (0, {"command": "paint.setStroke", "params": {"none": True, "defaultsOnly": True}})]
         for n, d in self.traced(read, bad):
             try:
@@ -187,9 +192,10 @@ def missing(video: Path, name: str, pieces) -> list[str]:
     return [f"no {p}, which its rows name; it has {', '.join(filter(None, pieces))}" for p in [*filter(None, asked.things), *asked.inner] if p not in pieces]
 
 
-def draw_one(folder: Path, pair: list, parts: list) -> None:
+def draw_one(folder: Path, pair: list, parts: list) -> bool:
     """A drawing beside its image, its parts checked and split, and the whole of it as AniCraft will draw it. One that fails is still
-    drawn, so that it can be looked at, and does not become drawing.svg."""
+    drawn, so that it can be looked at, and does not become drawing.svg. Answers with whether nothing in it was set by hand, neither a joint nor an
+    axis, and it came out as its image."""
     from lib import guides, rig, svg, things
     name, video = folder.name, folder.parent.parent
     image = guides.named(video, name)      # no image, no drawing
@@ -206,12 +212,24 @@ def draw_one(folder: Path, pair: list, parts: list) -> None:
     box = lambda p: (p.centre[0] - p.size[0] / 2, p.centre[1] - p.size[1] / 2, p.centre[0] + p.size[0] / 2, p.centre[1] + p.size[1] / 2)
     fails, tiles = rig.check(out, folder / "rig", group("shared-pivot"), set().union(*group("outside-pivot")), script.joints, apart and {n: box(p) for n, p in apart.items()}, script.tilts)
     parts += tiles
-    if fails := fails or missing(video, name, things.kept(folder / "rig", name, True).pieces):
+    pieces = things.kept(folder / "rig", name, True).pieces if not fails else {}
+    if fails := fails or missing(video, name, pieces):
         raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
     (folder / "images.json").write_text(json.dumps({name: guides.digest(image)}), encoding="utf-8")
     shutil.copyfile(out, folder / "drawing.svg")
+    by_hand = any(p.joint or p.pivot != p.centre or p.tilt for p in pieces.values())
+    return not by_hand and guides.strays(im, under).histogram()[255] < AS_IMAGE * W * H
+
+
+def tried(folder: Path) -> tuple[str, bool, list, list]:
+    """Why a drawing fails, or nothing; whether none of it was set by hand and it came out as its image; its image and itself; and its parts."""
+    pair, parts = [], []
+    try:
+        return "", draw_one(folder, pair, parts), pair, parts
+    except paths.Fail as e:
+        return str(e), False, pair, parts
 
 
 def due(video: Path) -> dict[str, bool]:
@@ -245,20 +263,28 @@ def draw(video: Path, a) -> int:
         print("every drawing is as its script makes it")
         return 0
     from lib import guides, sheets
-    failed, opened = 0, set()
-    for name in asked:
-        pair, parts, folder = [], [], whole / name
-        try:
-            draw_one(folder, pair, parts)
-            print(f"ok {name}", flush=True)
-            record.made(video, ("03",), "drawings", {name: {"drawing": guides.digest(guides.named(video, name)) + record.steps(folder / "edit" / f"{name}.jsonl")}})
-        except paths.Fail as e:
-            print(f"FAIL {name}: {e}", flush=True)
-            failed = 1
-        seen = [sheets.saved(guides.beside(*pair, 2), folder / "look.png")] if pair else []
-        if parts:
-            seen += sheets.pages(parts, folder / "parts.png", cols=6, per=18)
-        opened |= {f.stem.partition("-")[0] for f in sheets.together(f"{name} beside its image, and what moves in it", seen)}
+    failed, opened, traced, apart = 0, set(), [], []
+    with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
+        for name, (why, as_image, pair, parts) in zip(asked, pool.map(tried, [whole / name for name in asked])):
+            folder = whole / name
+            if why:
+                print(f"FAIL {name}: {why}", flush=True)
+                failed = 1
+            else:
+                print(f"ok {name}", flush=True)
+                record.made(video, ("03",), "drawings", {name: {"drawing": guides.digest(guides.named(video, name)) + record.steps(folder / "edit" / f"{name}.jsonl")}})
+            seen = [sheets.saved(guides.beside(*pair, 2), folder / "look.png")] if pair else []
+            if as_image:
+                traced.append(name)
+                apart += [sheets.Tile(t.picture, f"{name} {t.name}") for t in parts]
+                continue
+            if parts:
+                seen += sheets.pages(parts, folder / "parts.png", cols=6, per=18)
+            opened |= {f.stem.partition("-")[0] for f in sheets.together(f"{name} beside its image, and what moves in it", seen)}
+    if apart:
+        opened |= {"parts" for _ in sheets.together("what of these goes at its own depth, or moves, by itself", sheets.pages(apart, whole / "parts.png", cols=6, per=18))}
+    if traced:
+        print(f"as their images, and seen beside these at the close: {' '.join(traced)}")
     if opened:
         print("\n".join(f"{of}.png: {said}" for of, said in ASKED.items() if of in opened))
     return failed

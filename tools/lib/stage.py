@@ -10,11 +10,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from lib import cards, craft, easing, paths, placed, turning
+from lib import cards, craft, easing, paths, placed, things, turning
 from lib.frame import FPS, TYPED_S, H, W, unsafe
 from lib.geometry import apply, inverse, mul
 from lib.guides import pictures
-from lib.script import DRAWING, TIME, Script
+from lib.script import DRAWING, TIME, Script, field
 from lib.shapes import PAST
 from lib.things import Held, Piece, held
 
@@ -159,13 +159,22 @@ def lines_of(scene: Scene) -> tuple[list[tuple[int, str, dict]], list[tuple[int,
     return out, bad
 
 
+def text_file(scene: Scene) -> Path:
+    """Where a scene keeps the places that the tool gives its lines of text (lib/words.py)."""
+    return scene.dir / "text.json"
+
+
+def text_put(scene: Scene) -> dict[str, dict]:
+    return json.loads(file.read_text(encoding="utf-8")) if (file := text_file(scene)).is_file() else {}
+
+
 def told_apart(scene: Scene) -> dict[str, str]:
     """What a scene's script says of its text, of its camera and the depths that it goes among, and of all that stands and moves."""
-    out = {"text": [], "camera": [], "motion": []}
+    out, put = {"text": [], "camera": [], "motion": []}, text_put(scene)
     for _, kind, d in lines_of(scene)[0]:
         many = d[kind] if isinstance(d[kind], dict) else {}      # several moved at once, the camera among them
         if kind == "text" or d[kind] == "camera" or [*many] == ["camera"]:
-            out["text" if kind == "text" else "camera"].append(d)
+            out["text" if kind == "text" else "camera"].append({**put.get(d["text"], {}), **d} if kind == "text" else d)
         elif kind != "sound":
             out["camera"] += [[d[kind], d["depth"]]] if "depth" in d else [{**d, kind: many["camera"]}] if "camera" in many else []
             out["motion"].append({**{k: v for k, v in d.items() if k != "depth"}, kind: {k: v for k, v in many.items() if k != "camera"} or d[kind]})
@@ -187,6 +196,40 @@ def as_in_image(scene: Scene) -> list[str]:
     """The things that a line of a scene's script adds as they stand in the scene's image, some of it or all."""
     return list(dict.fromkeys(str(d["add"]) for _, kind, d in lines_of(scene)[0]
                               if kind == "add" and re.fullmatch(rf"{DRAWING.pattern}\.[^.]+", str(d["add"])) and not ({"x", "y"} <= set(d) and {"size", "scale"} & set(d))))
+
+
+def given(sc: Scene, table, others: set[str] = frozenset()) -> str:
+    """What a scene is made from: its change, its lines on its own time with what moves with each, what bends or moves by itself in its things,
+    how the one that it continues ended, unless that is one of these others, and its script."""
+    script, title = newest_script(sc.video), table.card(sc.sid).partition("\n")[0]
+    out = [title, f"التحول: {field(table.card(sc.sid), 'التحول')}", f"{sc.length:.2f} s; its lines, in its seconds, and what moves with each:"]
+    for lid in sc.lines:
+        out.append(f"{lid} {max(sc.voice[lid][0], 0):.2f}–{min(sc.voice[lid][1], sc.length):.2f}: {script.lines[lid].text}")
+        out += [f"  {a.name}, {a.how}: {a.said}" for a in table.moves(sc.sid) if a.line == lid]
+    for name in used(sc):
+        of, _, part = name.partition(".")
+        whole, *inner = things.held(sc.video, of).whole(part)
+        if inner:
+            out.append(f"in {name}: " + ", ".join(p.part[len(part):].lstrip(".") + (" (a joint)" if p.joint else "" if p.pivot == p.centre and not p.tilt else " (about its axis)") for p in inner))
+    if left := as_in_image(sc):
+        out.append(f"as it stands in the scene's image: {placed.said(sc.video, sc.sid, left, tuple(used(sc)))}")
+    if (before := sc.before) and before.sid not in others and before.script.is_file():
+        e = ended(sc.video, before.sid)
+        show = lambda s: ", ".join(f"{k} {round(x, 2):g}" for k, x in s.items())
+        out += [f"{before.sid} ended so: camera {show(e['camera'])}", *(f"{x['name']}: {show(x['state'])}" for x in e["elements"] if not x["root"])]
+    return "\n".join([*out, f"scenes/{sc.sid}/scene.jsonl:", sc.script.read_text(encoding="utf-8").strip()])
+
+
+def answered(asked: list[Scene], table, room: int) -> tuple[list[str], list[Scene]]:
+    """What as many of these scenes are made from as so many bytes hold, one at least, and the scenes that these are."""
+    out, told_ = [], []
+    for sc in asked:
+        said = given(sc, table, {x.sid for x in told_})
+        if told_ and (room := room - len(said.encode())) < 0:
+            break
+        out.append(said)
+        told_.append(sc)
+    return out, told_
 
 
 def in_place(video: Path) -> dict[str, str]:
@@ -368,13 +411,14 @@ def by_and_to(start: dict, d: dict, allowed: tuple, back: bool = False) -> dict:
 class Plan:
     """The scene's script: every element with its moves, the camera's, the texts and the commands, and every line at fault."""
 
-    def __init__(self, scene: Scene):
-        self.scene = scene
+    def __init__(self, scene: Scene, put: bool = True):
+        """put: with the lines of text that the script puts nowhere, where the tool put them; else these are only named, with when each is up."""
+        self.scene, self.put, self.unput = scene, text_put(scene) if put else None, []
         self.elements: dict[str, Element] = {}      # from the back to the front
         self.texts, self.commands, self.names, self.continued, self.colours = [], [], {}, None, {}
         self.camera, self.camera_first, self.camera_moves, self.camera_busy = dict(REST), dict(REST), [], 0
         self.later = {}      # while a place or a thing is not drawn, the depth of it and of its parts, by their names: until then it goes whole, with the nearest to the stage
-        self.waiting = []      # what moves or is swapped once it is drawn: its name as its row has it, and from which frame to which
+        self.waiting = []      # what moves or is swapped once it is drawn: its name as its row has it, from which frame to which, and how far its end goes, px
         self.used, self.as_placed = tuple(used(scene)), False      # whether something stands as the scene's image has it
         self.unfit = []      # commands AniCraft would not carry out as they are written: (command, params, why)
         self.lines, self.errors = lines_of(scene)      # errors: (line, what is wrong with it)
@@ -690,8 +734,12 @@ class Plan:
                     self.move_camera(n, one, found if isinstance(d.get("by"), list) else None)
             return
         if waits := not self.targets(name) and self.undrawn_in(name):
+            was = {}
             for one in steps:
-                self.wait(waits, name, *self.span(one, 0))
+                now = next((one[k] for k in ("by", "to", "comes") if isinstance(one.get(k), dict)), {})
+                by = {k: now.get(k, 0) - was.get(k, 0) for k in ("x", "y", "rotation")}
+                self.wait(waits, name, *self.span(one, 0), lambda e: math.hypot(by["x"], by["y"]) + math.radians(abs(by["rotation"])) * e.scale * max(e.piece.size) / 2)
+                was = now
         els = self.named(name)
         found = {e.name: dict(e.state) for e in els}
         for i, one in enumerate(steps):
@@ -699,10 +747,10 @@ class Plan:
                 for k, (e, own) in enumerate(zip(els, self.each(one, len(els)))):
                     self.move_element(n, e, own, round(k * float(d.get("each", 0)) * FPS), found[e.name] if isinstance(d.get("by"), list) else None)
 
-    def wait(self, things: list[Element], name: str, f0: int, f1: int) -> None:
+    def wait(self, things: list[Element], name: str, f0: int, f1: int, goes) -> None:
         for e in things:
             own = name[len(re.sub(r":\d+", "", e.name)):] if not name.startswith(e.name) else name[len(e.name):]
-            self.waiting.append((e.piece.name + own, f0, max(f1, f0 + 1)))
+            self.waiting.append((e.piece.name + own, f0, max(f1, f0 + 1), goes(e)))
 
     def move_element(self, n: int, e: Element, d: dict, late: int, base: dict | None) -> None:
         """base: the state that "by" counts from, where that is not the one the move starts from."""
@@ -756,7 +804,7 @@ class Plan:
 
     def on_swap(self, n, d):
         if waits := not self.targets(str(d["swap"])) and self.undrawn_in(str(d["swap"])):
-            self.wait(waits, str(d["swap"]), *[self.scene.frame(d.get("at") if not isinstance(d.get("at"), list) else d["at"][0])] * 2)
+            self.wait(waits, str(d["swap"]), *[self.scene.frame(d.get("at") if not isinstance(d.get("at"), list) else d["at"][0])] * 2, lambda _: 0)
         els = self.named(d["swap"], True)
         for i, (e, one) in enumerate(zip(els, self.each(d, len(els)))):
             f = self.scene.frame(one.get("at")) + round(i * float(d.get("each", 0)) * FPS)
@@ -829,9 +877,19 @@ class Plan:
         lid, sc = str(d["text"]), self.scene
         if lid not in sc.voice or lid not in newest_script(sc.video).lines:
             raise Bad(f"no line {lid} in the voice and the script")
-        if not {"x", "y"} <= set(d):
-            raise Bad("x and y say where the middle of its card stands")
-        line = newest_script(sc.video).lines[lid]
+        line, begin, spoken = newest_script(sc.video).lines[lid], sc.frame(d.get("at", max(0.0, sc.voice[lid][0]))), min(sc.frames, round(sc.voice[lid][1] * FPS))
+        if {"x", "y"} & set(d) and not {"x", "y"} <= set(d):
+            raise Bad("x and y together say where the middle of its card stands")
+        if "x" not in d:
+            later = [sc.frame(x) for x in sc.lines[sc.lines.index(lid) + 1:][:1]] if lid in sc.lines else []
+            end = sc.frame(d["until"], "until") if "until" in d else max(*later, spoken) if later else sc.frames
+            if self.put is None:
+                self.unput.append((d, begin, end))
+                return
+            if lid not in self.put:
+                raise Bad("it has no place yet: board.py gives it one, or its x and y do")
+            at = self.put[lid]
+            d = {**{k: at[k] for k in ("x", "y", "ink", "accent") if k in at}, "until": end / FPS, **d}
         self.colours.update({k: str(d[k]) for k in ("ink", "accent") if k in d})      # they stay for the lines after it
         if missing := [k for k in ("ink", "accent") if k not in self.colours and (k == "ink" or "{" in line.text)]:
             raise Bad(f"no {' and no '.join(missing)}: its colour, and that of its keyword")
@@ -843,8 +901,6 @@ class Plan:
         box = (x - w / 2 + a, y - h / 2 + b, x - w / 2 + c, y - h / 2 + e)
         if outside := unsafe(*box):
             raise Bad(outside)
-        begin = sc.frame(d.get("at", max(0.0, sc.voice[lid][0])))
-        spoken = min(sc.frames, round(sc.voice[lid][1] * FPS))
         end = sc.frame(d["until"], "until") if "until" in d else sc.frames
         if end < spoken - 1:
             raise Bad(f"it leaves at {end / FPS:.2f} s, while its line is spoken until {spoken / FPS:.2f} s")
@@ -1024,7 +1080,7 @@ class Plan:
     def sources(self) -> dict[str, str]:
         """Every file, line of text and end of a scene that this one is built from, with what it says now."""
         sc = self.scene
-        files = [sc.script, *(file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps)) for file in (p.file, p.still) if file),
+        files = [sc.script, *([text_file(sc)] if any(kind == "text" and "x" not in d for _, kind, d in self.lines) and text_file(sc).is_file() else []), *(file for e in self.elements.values() for p in (e.first_piece, *(w[2] for w in e.swaps)) for file in (p.file, p.still) if file),
                  *(placed.sources(sc.video, sc.sid, self.used) if self.as_placed else ())]
         return {**{str(f.relative_to(sc.video)): digest(f) for f in files},
                 **({self.continued: short(ended(sc.video, self.continued))} if self.continued else {}),
@@ -1037,7 +1093,7 @@ def ended(video: Path, sid: str) -> dict:
     scene = Scene(video, sid)
     if not scene.script.is_file():
         raise Bad(f"{sid} has no script")
-    if (plan := Plan(scene)).errors:
+    if (plan := Plan(scene, put=False)).errors:
         raise Bad(f"{sid} has lines to correct first")
     return plan.ends_as()
 

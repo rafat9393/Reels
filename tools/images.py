@@ -2,6 +2,9 @@
 """The images the reel is made from: the four looks, every scene whole, and the scenes' elements, places and things that stand apart on one
 ground (stage 02); and an image of elements as the drawing is made over it (stage 03). The choice is always made by looking.
 
+  python3 tools/images.py ask   <video>                             # images/prompts.txt: the whole description of every image that stage 02 waits
+        for now, and what goes to the generator with each: the four looks, then the scenes, then their elements. N04-N22 is one picture
+        with the things of both; --names S03 N07 asks for these alone
   python3 tools/images.py sheet <video>                             # the four looks side by side; then the scenes' images; then, beside each
         of these, what was made from it, each thing outlined and named as its row names it
   python3 tools/images.py shapes <video> N01 N02                    # an image's flat shapes, each with its number, for the "part" lines of
@@ -13,7 +16,7 @@ ground (stage 02); and an image of elements as the drawing is made over it (stag
         drawing once it is built, and its outlines over the image; without --at, the whole image
 
 The files, as the generator gives them (png, jpg or webp), in <video>/images/: look-1 … look-4, S01, S02 … by the scenes' names, and N01,
-N02 … as «العناصر» lists them. A scene and a place are seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image
+N02 … as «العناصر» lists them, or N04-N22. A scene and a place are seen at 1080×1920, filling the frame; an image of things, whole. sheet FAILs an image
 that is missing, one of things whose ground is not one flat colour or is near a colour of their scenes, one on which fewer stand apart than
 its rows name, and images of the scenes with no «الهوية» at the head of their file. Before the elements are there it says where in each scene's
 image its lines of text are read, and FAILs one that holds none of its lines anywhere.
@@ -35,6 +38,30 @@ ASKED = {
     "elements": ("كل عنصر بجانب صورة مشهده: هل بقي كما هو فيها، بزاويته وضوئه، وبوضعيته إلا ما ابتعد منه ليتحرك، وكل ما هو داخله أو عليه في موضعه منه؟ وهل هو كامل، وعليه اسمه الصحيح؟\n"
                  "هل يُرى كل ما سيتحرك فيه كاملًا، غير ملتصق بما حوله ولا مختفٍ خلفه؟ ما يفصله الرسم أو يكمله بسهولة يكفي، وغيره يُولَّد ثانية.\n"
                  "هل المكان هو نفسه، وقد خلا من أشيائه واكتمل ما كان خلفها؟")}
+
+
+def ask(video: Path, a) -> int:
+    """Writes what the images are asked for with."""
+    import stage
+    from lib import asked, guides
+    from lib.script import Script, scenes_of
+    table, script = scenes_of(video), Script(paths.newest(video / "script", "script"))
+    names = a.names or stage.due(video)
+    if not names:
+        raise paths.Fail("every image is there: images.py sheet")
+    if strange := [n for n in names if n not in {*table.images, *(s.id for s in table.rows), *(f"look-{n}" for n in range(1, 5))}]:
+        raise paths.Fail(f"{table.path.name} lists no {', '.join(strange)}")
+    if table.model in names and guides.find(video, "look-1"):
+        raise paths.Fail(f"{table.model} is the look that is chosen: it is copied to images/{table.model}, and its colours to «الهوية»")
+    if empty := [n for n in names if n.startswith("look-") and not asked.colours(table, n)[0]]:
+        raise paths.Fail(f"{table.path.name}: no colours at its head for {', '.join(empty)}")
+    if names[0].startswith(("S", "N")) and not asked.colours(table)[0]:
+        raise paths.Fail(f"{table.path.name}: «الهوية» is empty at its head: every image is described with these colours")
+    out, file = asked.asked(video, table, script, names), video / "images" / "prompts.txt"
+    file.write_text("\n\n\n".join(f"═══ {x.name}\n{f'يُرفق معه بالترتيب: {chr(1548).join(x.with_)}' if x.with_ else 'بلا مرفقات'}\n\n{x.text}" for x in out) + "\n", encoding="utf-8")
+    print(f"to ask for, each with its whole description in {file}, and with what goes with it there, in its order: "
+          + "; ".join(x.name + (f" ({', '.join(x.with_)})" if x.with_ else "") for x in out))
+    return 0
 
 
 def looks(video: Path, version: int) -> list[str]:
@@ -71,13 +98,14 @@ def seen(video: Path, name: str):
 
 
 def sheet(video: Path, a) -> int:
-    from lib import guides, sheets
-    from lib.script import field, filled, scenes_of
+    from lib import asked, guides, sheets, things
+    from lib.script import scenes_of
+    things.parted(video)
     table, small = scenes_of(video), lambda im: sheets.framed(im, 3, safe=False)
     version, fails = paths.version(table.path), looks(video, paths.version(table.path))
     if [*(video / "images").glob("[SN][0-9]*")]:      # the looks come first
-        if not filled(field(table.head, "الهوية")):
-            fails.append(f"{table.path.name}: «الهوية» is empty at the head of the file: every image is described with it")
+        if not asked.colours(table)[0]:
+            fails.append(f"{table.path.name}: «الهوية» is empty at the head of the file: every image is described with these colours")
         whole = {s.id: guides.fitted(file) for s in table.rows if (file := guides.find(video, s.id))}
         fails += [f"{s.id}: no image of the scene in {video / 'images'}" for s in table.rows if s.id not in whole]
         listed = {*table.images, *(s.id for s in table.rows)}
@@ -96,10 +124,10 @@ def sheet(video: Path, a) -> int:
 def room(video: Path, sids: list[str]) -> list[str]:
     """Says how high in its scene's image each line of text is read best, and answers with the lines that no place there holds."""
     from concurrent.futures import ProcessPoolExecutor
-    from lib import cards, first, stage
+    from lib import cards, stage, words
     asked, script = stage.scenes(video, sids), stage.newest_script(video)
     with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
-        held = dict(zip((sc.sid for sc in asked), pool.map(first.readable, asked)))
+        held = dict(zip((sc.sid for sc in asked), pool.map(words.readable, asked)))
     print("where the text is read in each image, px from its top, the best place first: " + "; ".join(f"{sid} " + ", ".join(f"{lid} {' or '.join(map(str, at)) or 'nowhere'}" for lid, at in lines.items()) for sid, lines in held.items()))
     size = lambda lid: "×".join(map(str, cards.room(script.lines[lid])))
     return [f"{sid}: no place in its image holds {', '.join(f'{lid} ({size(lid)})' for lid in none)} in a light colour or a dark one" for sid, lines in held.items() if (none := [lid for lid, at in lines.items() if not at])]
@@ -172,7 +200,7 @@ def around(video: Path, name: str, thing: str) -> tuple[int, ...]:
 
 
 def shapes(video: Path, a, opening: bool = False) -> int:
-    """opening: every drawing's script begins, and the images alone are shown in which something moves by itself: under a grid, and with
+    """opening: every drawing's script begins, and the images alone are shown in which something is to be set by hand: under a grid, and with
     their shapes where a part is made of these."""
     import vectors
     from lib import guides, named, sheets, stage
@@ -187,6 +215,7 @@ def shapes(video: Path, a, opening: bool = False) -> int:
     cut = [name for name in shown if any(pictures[name].things.values()) or not opening]
     seen = dict(zip(cut, flat.of_all([images[n] for n in cut])))
     begun = named.begin(video, images, seen, pictures) if not a.at else {}
+    by_name = []
     for name in shown:
         found, parts = seen.get(name), [flat.part(d) for d in begun.get(name, []) if d.get("shapes", "rest") != "rest"]
         if found:
@@ -194,6 +223,9 @@ def shapes(video: Path, a, opening: bool = False) -> int:
         at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
         if gone := sorted({x for of in pictures[name].things.values() for x in of} - {p.name for p in parts}) if begun else []:
             said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture{', and its axis' if any('.' in x for x in gone) else ''}\n")
+        elif opening and pictures[name].place and not any(x == [] for d in begun.get(name, []) for x in d.values()):
+            by_name.append(name)
+            continue
         if opening and not pictures[name].place:      # of things apart, those alone in which something moves
             rows = []
             for thing, of in pictures[name].things.items():
@@ -219,13 +251,16 @@ def shapes(video: Path, a, opening: bool = False) -> int:
         made += near
     if begun:
         said += [f"{new} takes the place of {old} in a scene: \"pivot\" in its line too, at the same place\n" for new, old in stage.in_place(video).items() if new.partition(".")[0] in images]
+    shown = [name for name in shown if name not in by_name]
     sheets.together(f"the shapes of {' '.join(shown)}", made, vectors.WHOLE if any(d.get("shapes", "rest") != "rest" for lines in begun.values() for d in lines) else "")
     if cut and not a.at:
         print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")
     if begun:
         print(f"every drawing has its script, {video / 'vectors' / 'N<nn>' / 'edit' / 'N<nn>.jsonl'}: a line for its place, or for each of its things, that takes all "
               "its shapes; and for each of their joints, to be filled in, and of their parts:")
-        found = {name: [d for d in lines if d.get("shapes") != "rest"] for name, lines in begun.items()}
+        found = {name: [d for d in lines if d.get("shapes") != "rest"] for name, lines in begun.items() if name not in by_name}
+        if by_name:
+            print(f"the parts of {' '.join(by_name)} were all found by their names, and are written: vectors.py draw shows each of them alone")
         print("".join([*(f"{name}:\n{''.join(map(named.line, lines))}" for name, lines in found.items() if lines), *said]) or "nothing", end="\n")
     return 0
 
@@ -234,10 +269,12 @@ def run() -> int:
     import stage
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("sheet", sheet), ("shapes", shapes), ("grid", grid)):
+    for name, fn in (("ask", ask), ("sheet", sheet), ("shapes", shapes), ("grid", grid)):
         p = sub.add_parser(name)
         p.add_argument("video")
         p.set_defaults(fn=fn, names=[])
+        if name == "ask":
+            p.add_argument("--names", nargs="+", metavar="image", default=[])
         if name in ("grid", "shapes"):
             p.add_argument("names", nargs="+", metavar="image")
             p.add_argument("--at", action="append", help="a part of it, in the frame's pixels: left,top,width,height; as many as asked")

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 from lib import guides, shapes
 from lib.frame import H, W
@@ -81,17 +81,17 @@ def held(video: Path, name: str) -> Held:
 
 # ---------- the ground that things stand apart on ----------
 
-def off_scenes(video: Path, name: str, colours: list[str]) -> list[float]:
-    """How far, in steps, each of these colours is from the nearest that the scenes of an image's things have, but for a crumb of it."""
-    of = [guides.find(video, sid) for sid in dict.fromkeys(guides.pictures(video)[name].scenes.values())]
+def off_scenes(video: Path, names: tuple[str, ...], colours: list[str]) -> list[float]:
+    """How far, in steps, each of these colours is from the nearest that the scenes of these images' things have, but for a crumb of it."""
+    of = [guides.find(video, sid) for sid in dict.fromkeys(sid for name in names for sid in guides.pictures(video)[name].scenes.values())]
     lit = np.concatenate([shapes.even(np.asarray(guides.fitted(f))[::6, ::6]).reshape(-1, 3) for f in of if f] or [np.empty((0, 3))])
     ours = shapes.even(np.array([[tuple(bytes.fromhex(c[1:])) for c in colours]], np.uint8))[0]
     return [float(np.quantile(((lit - c) ** 2).sum(1), 0.001)) ** 0.5 if len(lit) else np.inf for c in ours]
 
 
-def ground(video: Path, name: str) -> str:
-    """The colour that an image of things is asked for on: of these, the farthest from all that its scenes have."""
-    away = off_scenes(video, name, [*GROUNDS.values()])
+def ground(video: Path, *names: str) -> str:
+    """The colour that the things of an image, or of several together, are asked for on: of these, the farthest from all that their scenes have."""
+    away = off_scenes(video, names, [*GROUNDS.values()])
     return " ".join([*GROUNDS.items()][away.index(max(away))])
 
 
@@ -100,7 +100,7 @@ def near(video: Path, name: str) -> str:
     if guides.pictures(video)[name].place:
         return ""
     colour = shapes.hexc(guides.ground(guides.fitted(guides.named(video, name)))[0])
-    away, best = off_scenes(video, name, [colour, (asked := ground(video, name)).split()[1]])
+    away, best = off_scenes(video, (name,), [colour, (asked := ground(video, name)).split()[1]])
     return "" if away >= min(CLEAR, 0.8 * best) else (
         f"{name}: its ground, {colour}, is near colours that its scenes have, and what has them is cut away with it: ask for it on {asked}")
 
@@ -197,6 +197,25 @@ def around(m: np.ndarray) -> tuple[int, int, int, int]:
     """The box of a mask: x0, y0, x1, y1."""
     y, x = np.nonzero(m)
     return int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1
+
+
+def parted(video: Path) -> None:
+    """Of every picture that holds the things of several images together, N04-N22.png, makes each of these: its own things alone, where they are in it."""
+    for file in sorted(f for f in (video / "images").glob("N*-N*") if f.suffix.lower() in guides.KINDS):
+        names, held = file.stem.split("-"), guides.pictures(video)
+        if strange := [n for n in names if n not in held or held[n].place]:
+            raise Fail(f"{file.name}: «العناصر» lists no things under {', '.join(strange)}")
+        with Image.open(file) as im:
+            im = im.convert("RGB")
+            im = ImageOps.pad(im, (W, H), Image.LANCZOS, guides.ground(im)[0])
+        whose, px, n = apart(im, [f"{name}.{x}" for name in names for x in held[name].things], file.name), np.asarray(im), 0
+        for name in names:
+            own = shapes.spread((whose > n) & (whose <= n + len(held[name].things)), 4)
+            n += len(held[name].things)
+            for old in (video / "images").glob(f"{name}.*"):
+                old.unlink()
+            Image.fromarray(np.where(own[..., None], px, np.uint8(guides.ground(im)[0]))).save(video / "images" / f"{name}.png")
+        file.unlink()
 
 
 def cut(video: Path, name: str) -> Held:

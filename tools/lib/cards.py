@@ -170,6 +170,7 @@ def room(line: Line) -> tuple[int, int]:
 
 
 def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: str = "word") -> Card:
+    """unit: what it is typed by, word or letter; with none, the card alone."""
     f, lines, boxes, step = laid(line)
     drawn = [draw_line(f, x, ink, accent, b) for x, b in zip(lines, boxes)]
     w, h = max(im.width for im in drawn), drawn[0].height + step * (len(drawn) - 1)
@@ -182,7 +183,7 @@ def make(line: Line, ink: str, accent: str | None, align: str = "center", unit: 
         return out
     card = canvas(drawn)
     typed = [canvas([im if n == len(bare(x)) else draw_line(f, first(x, n), ink, accent, b) if n else None for im, x, b, n in zip(drawn, lines, boxes, cut)])
-             for cut in typing(lines, unit)]
+             for cut in (typing(lines, unit) if unit else ())]
     count, low = seams(card.getchannel("A"))
     made = Card(card, typed)
     alpha = card.getchannel("A")

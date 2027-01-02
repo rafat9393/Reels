@@ -14,8 +14,8 @@ The tools run as the executor runs them, each command a process of its own. Vect
 for (lab/standins/), so a walk shows that the tools' parts fit each other, and nothing about these programs. It FAILs a command that ends otherwise
 than it should, a state that is not as it should be after a stage, and a scene that the steps given to AniCraft draw otherwise than its plan.
 
-Of every command it writes down the time that is its own, how many characters it prints, and the pictures that it has the executor open; of each
-stage, the requests that it takes at least: one for each command with what is written for it, and one to look at the pictures that it shows.
+Of every command it writes down the time that is its own, how much it prints, and the pictures that it has the executor open; it FAILs an answer
+that is so long that an executor's environment may cut its head. Of each stage, the requests that it takes at least: one for each command with what is written for it, and one to look at the pictures that it shows.
 It needs the tools' own packages in the Python that runs it, ffmpeg, and the two fonts, which it fetches as tools/install_tools.sh does."""
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ import video as made  # noqa: E402
 
 NAME = "2026-windmill"
 STAGES = ("01", "02", "03", "04", "05", "06")
+CUT = 48 * 1024      # bytes: of a longer answer the executor is shown the end alone
 
 
 class Root:
@@ -79,8 +80,8 @@ class Walk:
         self.out, self.repo, self.root, self.stood, self.alone = out, repo, Root(out / "root", repo), stood or out / "stood", bool(stood)      # stood: how the video stands before each stage; alone: a walk of one stage, which leaves that as it is
         self.video, self.stage, self.steps, self.fails = self.root.folder / "videos" / NAME, "01", [], []
 
-    def run(self, *argv: str, code: int | None = 0) -> str:
-        """One command as the executor gives it. code: how it ends, None for either way."""
+    def run(self, *argv: str, code: int | None = 0, aside: bool = False) -> str:
+        """One command as the executor gives it. code: how it ends, None for either way. aside: it only tries the tool, and no executor gives it."""
         self.root.log.write_text("", encoding="utf-8")
         argv, began = [str(self.video) if x == "VIDEO" else x for x in argv], time.time()
         ran = subprocess.run(["python3", f"tools/{argv[0]}", *argv[1:]], cwd=self.repo, env=self.root.env, capture_output=True, text=True, encoding="utf-8")
@@ -88,13 +89,17 @@ class Walk:
         asked = [json.loads(x) for x in self.root.log.read_text(encoding="utf-8").splitlines()]
         what = " ".join(Path(x).name if "/" in x else x for x in argv)
         new, same = (pictures(said, kind) for kind in ("open together", "as before"))
-        self.steps.append({"stage": self.stage, "command": what, "exit": ran.returncode, "seconds": round(took - sum(x.get("seconds", 0) for x in asked), 1), "characters": len(said), "pictures": new, "as before": len(same),
-                           "sections": {m[1]: len(m[2]) for m in re.finditer(r"^═══ ([^\n]*)\n(.*?)(?=^═══ |\Z)", said, flags=re.M | re.S)}, "judged": sum(x["program"] == "Gemini Decision" for x in asked)})
+        step = {"stage": self.stage, "command": what, "exit": ran.returncode, "seconds": round(took - sum(x.get("seconds", 0) for x in asked), 1), "characters": len(said), "pictures": new, "as before": len(same),
+                           "sections": {m[1]: len(m[2]) for m in re.finditer(r"^═══ ([^\n]*)\n(.*?)(?=^═══ |\Z)", said, flags=re.M | re.S)}, "judged": sum(x["program"] == "Gemini Decision" for x in asked)}
+        if not aside:
+            self.steps.append(step)
         n = len(self.steps)
         (self.out / "said").mkdir(exist_ok=True)
-        (self.out / "said" / f"{n:02d} {what.replace('/', '-')[:80]}.txt").write_text(said, encoding="utf-8")
+        (self.out / "said" / f"{n:02d}{' aside' if aside else ''} {what.replace('/', '-')[:80]}.txt").write_text(said, encoding="utf-8")
         code = ran.returncode if code is None and ran.returncode in (0, 1) else code or 0
-        print(f"{'ok  ' if ran.returncode == code else 'FAIL'} {self.stage} {self.steps[-1]['seconds']:6.1f} s {len(said):6} characters {len(new):2} pictures  {what}", flush=True)
+        print(f"{'ok  ' if ran.returncode == code else 'FAIL'} {self.stage} {step['seconds']:6.1f} s {len(said):6} characters {len(new):2} pictures  {what}", flush=True)
+        if len(said.encode()) > CUT:
+            self.fails.append(f"{self.stage} {what}: {len(said.encode())} bytes, which may be cut")
         if ran.returncode != code:
             self.fails.append(f"{self.stage} {what}: exit {ran.returncode}, not {code}")
             print("    " + "\n    ".join(said.strip().splitlines()[-12:]))
@@ -125,6 +130,8 @@ class Walk:
         self.state(stage_status="approved")
 
     def stage_02(self) -> None:
+        made.voice(self.video / "voice", late=1)
+        self.run("voice_check.py", "VIDEO", code=1, aside=True)
         made.voice(self.video / "voice")
         pictures_ = made.images()
 
@@ -144,13 +151,13 @@ class Walk:
         self.write("script/scenes-v1.md", made.scenes(True))
         self.run("script_check.py", "VIDEO", "--scenes")
         self.run("stage.py", "wait", "VIDEO")
-        put([*made.PLACES, *made.APART], given := self.out / "given")      # they come later, to one who goes on from the video's file
+        put([*made.PLACES, made.JOINED], given := self.out / "given")      # they come later, to one who goes on from the video's file
         self.run("stage.py", "open", "VIDEO", "--images", *map(str, sorted(given.iterdir())))
         self.run("images.py", "sheet", "VIDEO")
         self.run("board.py", "VIDEO", code=None)      # the first scripts, from the rows
         for sid in made.SCENES:
             self.write(f"scenes/{sid}/scene.jsonl", made.scene(sid))
-        self.write("scenes/S02/scene.jsonl", made.scene("S02").replace('"y": 380, "ink"', '"y": 180, "ink"'))      # a line outside the safe area
+        self.write("scenes/S02/scene.jsonl", made.scene("S02").replace('"y": 350, "ink"', '"y": 180, "ink"'))      # a line outside the safe area
         self.write("scenes/S05/scene.jsonl", made.scene("S05").replace('"y": 1312', '"y": 1100'))      # a sack over the cart that it is on
         self.run("board.py", "VIDEO", code=1)
         self.write("scenes/S02/scene.jsonl", made.scene("S02"))
@@ -201,8 +208,14 @@ class Walk:
             sound(880, name, 0.3)
         self.write("edit/reel.jsonl", "".join(json.dumps(d) + "\n" for d in made.REEL))
         self.run("reel.py", "VIDEO", "--look", "2,20")
-        self.write("publish/package-v1.md", made.PACKAGE)
+        good = (self.video / "edit/reel.jsonl").read_text(encoding="utf-8")
+        self.write("edit/reel.jsonl", good.replace('"db": -18', '"db": 0'))      # music as loud as the voice
+        self.run("reel.py", "VIDEO", "--version", "1", code=1, aside=True)
+        self.write("edit/reel.jsonl", good)
+        self.write("publish/package-v1.md", made.PACKAGE.replace("- 50: البرج والعربة\n", ""))
         self.run("reel.py", "VIDEO", "--version", "1")
+        self.run("stage.py", "close", "VIDEO", "06", code=1, aside=True)
+        self.write("publish/package-v1.md", made.PACKAGE)
         self.run("stage.py", "close", "VIDEO", "06")
         self.state(stage_status="delivered")
         self.run("stage.py", "next", "VIDEO")
