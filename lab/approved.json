@@ -263,12 +263,12 @@
    "pixels": 650
   },
   "parts of N12": {
-   "shapes": 126,
+   "shapes": 127,
    "parts": "17 of 20"
   },
   "parts": {
    "seconds": {
-    "images.py shapes N01 N09 N11 N12": 32.2
+    "images.py shapes N01 N09 N11 N12": 39.2
    }
   },
   "N07": {
@@ -302,16 +302,16 @@
     ]
    },
    "seconds": {
-    "script_check.py  --scenes": 0.6,
-    "board.py  S04": 18.5,
-    "vectors.py draw N08": 25.0,
-    "vectors.py draw N07": 27.8,
-    "scene.py build S04": 16.3
+    "script_check.py  --scenes": 0.5,
+    "board.py  S04": 24.4,
+    "vectors.py draw N08": 28.4,
+    "vectors.py draw N07": 29.7,
+    "scene.py build S04": 18.4
    }
   },
   "N05": {
    "drawing": "ok",
-   "paths": 462,
+   "paths": 463,
    "unlike": 2.26
   },
   "N06": {
@@ -345,11 +345,11 @@
     ]
    },
    "seconds": {
-    "script_check.py  --scenes": 0.8,
-    "board.py  S03": 17.3,
-    "vectors.py draw N06": 24.8,
-    "vectors.py draw N05": 28.8,
-    "scene.py build S03": 11.4
+    "script_check.py  --scenes": 0.6,
+    "board.py  S03": 21.8,
+    "vectors.py draw N06": 26.8,
+    "vectors.py draw N05": 30.4,
+    "scene.py build S03": 13.7
    }
   },
   "N15": {
@@ -383,11 +383,11 @@
     ]
    },
    "seconds": {
-    "script_check.py  --scenes": 0.4,
-    "board.py  S08": 16.8,
-    "vectors.py draw N16": 21.0,
-    "vectors.py draw N15": 26.0,
-    "scene.py build S08": 12.9
+    "script_check.py  --scenes": 0.6,
+    "board.py  S08": 22.8,
+    "vectors.py draw N16": 20.2,
+    "vectors.py draw N15": 27.2,
+    "scene.py build S08": 16.5
    }
   }
  },
