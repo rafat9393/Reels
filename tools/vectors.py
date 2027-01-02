@@ -44,7 +44,7 @@ AS_IMAGE = 0.01    # of the frame: where no more of a drawing is unlike its imag
 SAME = 0.0005      # of the frame: about 32×32 px of a drawing may differ between VectorCraft and AniCraft
 
 
-class Script:
+class Drawing:
     """A drawing's script: the steps as VectorCraft takes them, each name turned into the number of the step that made it, the line
     each step stands on, and what the lines that are no step say."""
 
@@ -124,7 +124,8 @@ class Script:
             try:
                 found = shapes.of(guides.named(paths.video(self.file), self.file.stem))
                 held = turning.parts(found, held)
-                made, left = shapes.drawn(found, held)
+                stack = shapes.Stack(found, held)
+                made, left = stack.drawn(), stack.left
             except paths.Fail as e:
                 bad.append(str(e))
             else:
@@ -200,7 +201,7 @@ def draw_one(folder: Path, pair: list, parts: list) -> bool:
     name, video = folder.name, folder.parent.parent
     image = guides.named(video, name)      # no image, no drawing
     apart = None if guides.pictures(video)[name].place else things.cut(video, name).pieces
-    script = Script(folder / "edit" / f"{name}.jsonl")
+    script = Drawing(folder / "edit" / f"{name}.jsonl")
     out = script.build()
     for old in (*folder.glob("arrived.png"), *(folder / "edit").glob("N*.png")):
         old.unlink()
@@ -217,7 +218,7 @@ def draw_one(folder: Path, pair: list, parts: list) -> bool:
         raise paths.Fail("\n  ".join(fails))
     if other := as_animated(folder):
         raise paths.Fail(other)
-    (folder / "images.json").write_text(json.dumps({name: guides.digest(image)}), encoding="utf-8")
+    paths.whole(folder / "images.json", json.dumps({name: guides.digest(image)}))
     shutil.copyfile(out, folder / "drawing.svg")
     by_hand = any(p.joint or p.pivot != p.centre or p.tilt for p in pieces.values())
     return not by_hand and guides.strays(im, under).histogram()[255] < AS_IMAGE * W * H

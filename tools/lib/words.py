@@ -4,25 +4,27 @@ from __future__ import annotations
 
 import json
 
+import cv2
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
-from lib import asked, cards, record, stage, things, view
+from lib import asked, cards, paths, planned, record, things, view
 from lib.frame import CONTRAST, FPS, TYPED_S, H, W, contrasts, hexc, letters_mask
 from lib.script import scenes_of
 
+# all that is measured of a frame is half as large as it is
 K = 0.25        # of a frame's size, to tell where things pass
 CLEAR = 24      # px about a line that what stands in the scene stays out of
 
 
-def settle(sc: stage.Scene) -> dict[str, list[str]]:
+def settle(sc: planned.Scene) -> dict[str, list[str]]:
     """Writes the place and the colours of each line that its script puts nowhere, which stays as it was while it is read there; and answers with the
     other places of each."""
     from lib import guides
-    if not (image := guides.find(sc.video, sc.sid)) or (plan := stage.Plan(sc, put=False)).errors or not plan.unput:
+    if not (image := guides.find(sc.video, sc.sid)) or (plan := planned.Plan(sc, put=False)).errors or not plan.unput:
         return {}
-    kept, script = stage.text_put(sc), stage.newest_script(sc.video)
-    behind = {name: said for name, said in plan.sources().items() if name != str(stage.text_file(sc).relative_to(sc.video))}
+    kept, script = planned.text_put(sc), planned.newest_script(sc.video)
+    behind = {name: said for name, said in plan.sources().items() if name != str(planned.text_file(sc).relative_to(sc.video))}
     made = record.short(f"{behind} {guides.digest(image)} {sc.voice} {sc.frames} {[script.lines[d['text']].text for d, *_ in plan.unput]}")
     if made == kept.get("of"):
         return {}
@@ -37,25 +39,27 @@ def settle(sc: stage.Scene) -> dict[str, list[str]]:
         was, near = kept.get(lid, {}), lambda x, y: float(share(passing, card, x, y))
         holds = lambda x, y, ink, accent=None, on=0.0: len(stood(card, x, y, (ink, accent or ink), low, high)) == 2 and near(x, y) <= on + 0.01
         if not (was and was["ink"] == d.get("ink", was["ink"]) and holds(**was)):
-            inks = (d["ink"],) if "ink" in d else (light, dark)
-            find = lambda low, high, spare: spots(card, low, high, passing + 8 * drawn, inks, last, spare, kept_for)
-            places = find(low, high, 0.5) or find(low, high, 0)
-            if not places:      # read at least from when it is typed whole
-                low, high, _ = seen([im for f, im in frames.items() if f >= typed])
-                places = find(low, high, 0) or [(0.0, (W / 2, 420.0), inks[0])]      # with none, its line says so when it is drawn
+            tries, places = [(inks, spare) for inks in ([(d["ink"],)] if "ink" in d else [(light, dark), ("#FFFFFF", "#000000")]) for spare in (0.5, 0)], []
+            for some in ([*frames.values()], [im for f, im in frames.items() if f >= typed]):      # all the time, or at least from when it is typed whole
+                low, high, drawn = (low, high, drawn) if len(some) == len(frames) else seen(some)
+                for inks, spare in tries:
+                    places = places or spots(card, low, high, passing + 8 * drawn, inks, last, spare, kept_for)
+                if places:
+                    break
+            places = places or [(0.0, (W / 2, 420.0), light)]      # with none, its line says so when it is drawn
             (_, (x, y), ink), *more = places
             accent = next(iter(stood(card, x, y, vivid(ink), low, high)), ink)
             was = {"x": x, "y": y, "ink": ink, **({"accent": accent} if "{" in line.text else {}), "on": round(near(x, y), 3)}
             if more:
                 others[lid] = [f"x {x:g}, y {y:g}, {ink}" for _, (x, y), ink in more]
         now[lid], last = was, was["ink"]
-    stage.text_file(sc).write_text(json.dumps(now, indent=1) + "\n", encoding="utf-8")
+    paths.whole(planned.text_file(sc), json.dumps(now, indent=1) + "\n")
     return others
 
 
 def stood(card: Image.Image, x: float, y: float, inks, low: np.ndarray, high: np.ndarray) -> list[str]:
     """Which of these colours a card's letters are read in there."""
-    under = np.asarray(letters_mask(card, *cards.corner(card, x, y))) > 0
+    under = cards.halved(np.asarray(letters_mask(card, *cards.corner(card, x, y))))
     low, high = low[under], high[under]
     return [c for c in inks if read(c, low, high).min() >= CONTRAST]
 
@@ -64,13 +68,13 @@ def share(passing: np.ndarray, card: Image.Image, x: float, y: float) -> float:
     """How much of a card, and of what is CLEAR about it, things stand in or pass."""
     a, b, c, d = card.getchannel("A").getbbox()
     left, top = x - card.width / 2, y - card.height / 2
-    return passing[int(max(top + b - CLEAR, 0)):int(top + d + CLEAR), int(max(left + a - CLEAR, 0)):int(left + c + CLEAR)].mean()
+    return passing[int(max(top + b - CLEAR, 0)) // 2:int(top + d + CLEAR) // 2, int(max(left + a - CLEAR, 0)) // 2:int(left + c + CLEAR) // 2].mean()
 
 
 def seen(frames: list[Image.Image]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Of pictures half as large as the frame: how dark and how bright each point of it gets, and how much detail lies about it."""
-    lit, whole = [bright(im) for im in frames], lambda half: half.repeat(2, 0).repeat(2, 1)
-    return whole(np.min(lit, 0)), whole(np.max(lit, 0)), whole(np.mean([detail(im) for im in frames], 0))
+    """Of the frame at some moments: how dark and how bright each point of it gets, with what is beside it, and how much detail lies about it."""
+    lit, beside = [bright(im) for im in frames], np.ones((5, 5), np.uint8)
+    return cv2.erode(np.min(lit, 0), beside), cv2.dilate(np.max(lit, 0), beside), np.mean([detail(im) for im in frames], 0)
 
 
 def spots(card: Image.Image, low: np.ndarray, high: np.ndarray, busy: np.ndarray, inks: tuple, last: str | None, spare: float,
@@ -87,10 +91,10 @@ def spots(card: Image.Image, low: np.ndarray, high: np.ndarray, busy: np.ndarray
     return [p for i, p in enumerate(found) if not any(abs(p[1][0] - q[1][0]) < card.width and abs(p[1][1] - q[1][1]) < card.height for q in found[:i])][:3]
 
 
-def readable(sc: stage.Scene) -> dict[str, list[int]]:
+def readable(sc: planned.Scene) -> dict[str, list[int]]:
     """How high in a scene's image each of its lines would be read, in px from its top."""
     from lib import guides
-    whole, script = guides.fitted(guides.find(sc.video, sc.sid)), stage.newest_script(sc.video)
+    whole, script = guides.fitted(guides.find(sc.video, sc.sid)), planned.newest_script(sc.video)
     light, dark, _ = colours(whole)
     low, high, busy = seen([whole.reduce(2)])
     return {lid: [round(y) for _, (_, y), _ in spots(cards.make(script.lines[lid], light, light, unit="").image, low, high, busy, (light, dark), None, 0)] for lid in sc.lines}
@@ -114,25 +118,25 @@ def against(busy: np.ndarray, card: Image.Image, x, y) -> np.ndarray:
     x, y = np.atleast_1d(x), np.atleast_2d(y)
 
     def mean(by: int) -> np.ndarray:
-        x0, x1, y0, y1 = (np.clip(v, 0, m).astype(int) for v, m in ((x - card.width / 2 - by, W), (x + card.width / 2 + by, W), (y - card.height / 2 - by, H), (y + card.height / 2 + by, H)))
+        x0, x1, y0, y1 = (np.clip(v, 0, m).astype(int) // 2 for v, m in ((x - card.width / 2 - by, W), (x + card.width / 2 + by, W), (y - card.height / 2 - by, H), (y + card.height / 2 + by, H)))
         return (total[y1, x1] - total[y0, x1] - total[y1, x0] + total[y0, x0]) / ((x1 - x0) * (y1 - y0))
     return mean(0) + 0.5 * mean(80) + abs(x - W / 2) / 4000
 
 
 def detail(im: Image.Image) -> np.ndarray:
     """How much changes about each point of a frame, 0 to 1."""
-    a = np.asarray(im.convert("L").filter(ImageFilter.GaussianBlur(2)), np.float32)
-    return np.minimum(np.abs(np.gradient(a, axis=0)) + np.abs(np.gradient(a, axis=1)), 12) / 12
+    a = cv2.GaussianBlur(np.asarray(im.convert("L"), np.float32), (0, 0), 2)
+    return np.minimum(np.abs(cv2.Sobel(a, cv2.CV_32F, 0, 1, ksize=1)) / 2 + np.abs(cv2.Sobel(a, cv2.CV_32F, 1, 0, ksize=1)) / 2, 12) / 12
 
 
-def crowd(plan: stage.Plan, a: int, b: int) -> np.ndarray:
+def crowd(plan: planned.Plan, a: int, b: int) -> np.ndarray:
     """Where the scene's things stand or pass between two frames."""
     out = Image.new("RGBA", (round(W * K), round(H * K)))
     for f in range(a, b + 1, FPS // 3):
         for e in plan.elements.values():
             if not e.piece.joint and not things.held(plan.scene.video, e.piece.of).place and (m := plan.matrix(e, f)):
                 view.put(out, e.at(f)[0], (*(K * v for v in m),), 1, plan.bent(e, f))
-    return np.asarray(out.getchannel("A").resize((W, H)), np.float32) / 255
+    return np.asarray(out.getchannel("A").resize((W // 2, H // 2)), np.float32) / 255
 
 
 def colours(im: Image.Image):

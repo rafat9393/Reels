@@ -114,8 +114,5 @@ if __name__ == "__main__":
     what = sys.argv[1:] or ["--version"]
     if what[0] == "run":
         sys.exit(run(what[1:]))
-    elif what[0] == "mcp":
-        from anicraft import mcp
-        mcp()
     else:
         print(f"vectorcraft {VERSION}" if what[0] == "--version" else json.dumps([{"id": k, "params": v} for k, v in COMMANDS.items()]))

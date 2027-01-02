@@ -12,12 +12,12 @@ from lib import paths  # noqa: E402
 
 
 def run() -> int:
-    from lib import motion, stage
+    from lib import motion, planned
     from lib.frame import FPS
     from lib.script import LEAST
     seen = whole = 0
-    for sc in stage.scenes(Path(sys.argv[1]).resolve(), []):
-        plan, n = stage.Plan(sc), max(round(sc.frames / FPS), 1)
+    for sc in planned.scenes(Path(sys.argv[1]).resolve(), []):
+        plan, n = planned.Plan(sc), max(round(sc.frames / FPS), 1)
         far = [max((motion.got(plan, e, s * FPS, min((s + 1) * FPS, sc.frames))["edge"] for e in plan.elements.values()), default=0) for s in range(n)]
         moves = sum(px >= LEAST["px"] for px in far)
         seen, whole = seen + moves, whole + n

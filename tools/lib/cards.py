@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
+from lib import paths
 from lib.frame import EDGE, FPS, SAFE, TOKENS, TYPED_S, letters_mask
 from lib.paths import Fail, pins, root
 from lib.script import Line
@@ -229,26 +230,36 @@ def drawn_once(folder: Path, line: Line, ink: str, accent: str | None, align: st
     for i, im in enumerate(card.steps, 1):
         im.save(here / "type" / f"{i:02d}.png")
     said = {"look": look, "size": card.image.size, "letters": card.image.getchannel("A").getbbox(), "each": max(1, STEPS // max(1, len(card.steps)))}
-    book.write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
+    paths.whole(book, json.dumps(said, ensure_ascii=False))
     return {**said, "dir": here}
 
 
-def places(card: Image.Image, dull, cost, most: int = 3) -> list[tuple[float, float]]:
-    """Where a card stands, x and y of its middle, the best first, and each clear of those before it. dull: the pixels of the frame that a colour
-    of it does not stand out from, which none of its letters may lie on, counted at every place of the safe area at once. cost: what speaks against
-    a place, from the x and the y of its middle."""
+def halved(flat):
+    """A mask half as large: each of its points has what any of the four has."""
     import numpy as np
-    size, (w, h) = dull.shape, (card.width, card.height)
+    return np.logical_or.reduce([flat[i::2, j::2] for i in (0, 1) for j in (0, 1)])
+
+
+def places(card: Image.Image, dull, cost, most: int = 3) -> list[tuple[float, float]]:
+    """Where a card stands, x and y of its middle, the best first, and each clear of those before it. dull: the points of the frame, halved, that a
+    colour of it does not stand out from, which none of its letters may lie on, counted at every place of the safe area at once. cost: what speaks
+    against a place, from the x and the y of its middle."""
+    import cv2
+    import numpy as np
     a, b, c, d = card.getchannel("A").getbbox()
-    left, top = np.arange(SAFE[0] - a, SAFE[2] - c + 1), np.arange(SAFE[1] - b, SAFE[3] - d + 1)      # the card's corner
+    mask = halved(np.asarray(letters_mask(card, EDGE - a + a % 2, EDGE - b + b % 2)))      # its letters in the corner, with what is about them
+    mask = mask[:mask.any(1).nonzero()[0][-1] + 1, :mask.any(0).nonzero()[0][-1] + 1]
+    left, top = np.arange(-(-(SAFE[0] - a) // 2) * 2, SAFE[2] - c + 1, 2), np.arange(-(-(SAFE[1] - b) // 2) * 2, SAFE[3] - d + 1, 2)      # the card's corner
     if not len(left) or not len(top):
         return []
-    mask = np.asarray(letters_mask(card, 0, 0))[:h, :w] > 0
-    under = np.fft.irfft2(np.fft.rfft2(dull, size) * np.conj(np.fft.rfft2(mask, size)), size)
-    against = np.where(under[top[:, None], left] < 0.5, cost(left + w / 2, (top + h / 2)[:, None]), np.inf)
+    x, y = (left[0] + a - a % 2 - EDGE) // 2, (top[0] + b - b % 2 - EDGE) // 2
+    field = np.float32(dull[y:y + len(top) + mask.shape[0] - 1, x:x + len(left) + mask.shape[1] - 1])
+    under = cv2.matchTemplate(field, np.float32(mask), cv2.TM_CCORR)
+    against = np.where(under < 0.5, cost(left + card.width / 2, (top + card.height / 2)[:, None]), np.inf)
     out = []
     while len(out) < most and np.isfinite(against.min()):
         j, i = np.unravel_index(against.argmin(), against.shape)
-        out.append((float(left[i] + w / 2), float(top[j] + h / 2)))
-        against[max(j - (d - b), 0):j + d - b, max(i - (c - a), 0):i + c - a] = np.inf
+        out.append((float(left[i] + card.width / 2), float(top[j] + card.height / 2)))
+        h, w = (d - b) // 2, (c - a) // 2
+        against[max(j - h, 0):j + h, max(i - w, 0):i + w] = np.inf
     return out

@@ -10,7 +10,7 @@
 أمر واحد يجهّز البيئة ويفتح العمل، ويطبع ما تبدأ منه المرحلة، ومنه §3 و§4 من هذه الصفحة:
 
 ```bash
-R=~/reels/tools/repo; git clone -q --depth 1 https://github.com/rafat9393/Reels $R || git -C $R pull -q; bash $R/tools/start.sh <video-id> "<ملف النص>"
+R=~/reels/tools/repo; git clone -q https://github.com/rafat9393/Reels $R || git -C $R pull -q; bash $R/tools/start.sh <video-id> "<ملف النص>"
 ```
 
 | وصل | يفعل المنفذ |

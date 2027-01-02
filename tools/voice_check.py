@@ -4,7 +4,7 @@ ends (stage 02).
 
   python3 tools/voice_check.py <video>
 
-  --audio, --timings   which files of voice/ to read, when it holds more than one of a kind
+  --audio, --timings   which files of voice/ to read, when it holds more than one of a kind; kept until another file comes
 
 The timing file: SRT or WebVTT; or a CSV, TSV or markdown table with a header, holding start and end (seconds, mm:ss.ms or
 hh:mm:ss.ms) and a line id or the text (id/المعرف، start/البداية، end/النهاية، text/النص). A cue that starts with a line id
@@ -36,6 +36,7 @@ from lib.script import LINE, Script, cells, shown, words
 
 AUDIO = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".aif", ".aiff")
 TIMINGS = (".srt", ".vtt", ".csv", ".tsv", ".md", ".txt")
+OWN = ("timings.json", "voice-check.txt")      # what this writes
 COLUMNS = {"id": "id", "المعرف": "id", "المعرّف": "id", "line": "id", "start": "start", "البداية": "start", "from": "start",
            "end": "end", "النهاية": "end", "to": "end", "text": "text", "النص": "text"}
 
@@ -44,7 +45,7 @@ def the_one(folder: Path, kinds: tuple, named: str | None, what: str, command: s
     if named:
         found = [p for p in [folder / Path(named).name] if p.is_file()]
     else:
-        found = [p for p in sorted(folder.glob("*")) if p.suffix.lower() in kinds and p.name != "voice-check.txt"]
+        found = [p for p in sorted(folder.glob("*")) if p.suffix.lower() in kinds and p.name not in OWN]
     if len(found) != 1:
         raise paths.Fail(f"{folder} holds {'several' if found else 'no'} {what}s" + ("; the one of this recording:" if found else f" ({', '.join(kinds)})")
                          + "".join(f"\npython3 tools/voice_check.py {folder.parent}{command} {shlex.quote(p.name)}" for p in found))
@@ -153,9 +154,12 @@ def in_order(timed: dict[str, dict], script: Script, fails: list[str]) -> None:
 def check(video: Path, a) -> int:
     folder, fails = video / "voice", []
     script = Script(paths.newest(video / "script", "script"))
+    out, there = folder / "timings.json", sorted(p.name for p in folder.glob("*") if p.name not in OWN)
+    was = json.loads(out.read_text(encoding="utf-8")).get("from", {}) if out.is_file() else {}
+    sound, times = (a.audio, a.timings) if a.audio or a.timings or was.get("there") != there else (was["audio"], was["timings"])
     chosen = lambda option, name: f" {option} {shlex.quote(name)}" if name else ""
-    audio = the_one(folder, AUDIO, a.audio, "audio file", chosen("--timings", a.timings) + " --audio")
-    cues = read_cues(the_one(folder, TIMINGS, a.timings, "timing file", chosen("--audio", a.audio) + " --timings"))
+    audio = the_one(folder, AUDIO, sound, "audio file", chosen("--timings", times) + " --audio")
+    cues = read_cues(timing := the_one(folder, TIMINGS, times, "timing file", chosen("--audio", sound) + " --timings"))
     timed = match(cues, script, fails)
     in_order(timed, script, fails)
     length, end = duration(audio), max((c["end"] for c in timed.values()), default=0.0)
@@ -167,12 +171,12 @@ def check(video: Path, a) -> int:
         fails.append(f"the voice is {length:.2f} s; a reel is {SECONDS[0]}–{SECONDS[1]} s")
     report = [f"{audio.name}: {length:.2f} s; {len(cues)} timed cues for {len(script.order)} lines, the last ends at {end:.2f} s", ""]
     data = {"audio": {"file": str(audio.relative_to(video)), "length": round(length, 3)},
-            "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in timed.items()}}
+            "lines": {lid: {"start": round(c["start"], 3), "end": round(c["end"], 3)} for lid, c in timed.items()},
+            "from": {"audio": audio.name, "timings": timing.name, "there": there}}
     report += [f"{lid} {c['start']:.2f}–{c['end']:.2f}: {script.lines[lid].text} [{'×'.join(map(str, cards.room(script.lines[lid])))}]" for lid, c in timed.items()]
-    out = folder / "timings.json"
     out.unlink(missing_ok=True)      # times that do not pass never serve a later stage
     if not fails:
-        out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        paths.whole(out, json.dumps(data, ensure_ascii=False, indent=2))
     text = "\n".join([*report, "", f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)", *(f"FAIL {f}" for f in fails),
                       *(["the voice and its times are Rafat's: tell him in a line what does not pass, and wait for a mended file"] if fails else [])]) + "\n"
     (folder / "voice-check.txt").write_text(text, encoding="utf-8")

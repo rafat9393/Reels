@@ -17,6 +17,8 @@ import re
 import time
 from pathlib import Path
 
+from lib import paths
+
 HEAD = ("# ما رُفض وما نجح مكانه\n\n"
         "تكتب الأدوات سطرًا لكل أمر رفضه برنامج Craft، ويضيف المنفذ بالأعمدة نفسها كل خطوة في مهارة أو بطاقة أو أداة لم تعمل كما كُتبت.\n\n"
         "| البرنامج | الأمر | ما رُفض | الرسالة | ما نجح | أين |\n|---|---|---|---|---|---|\n")
@@ -62,7 +64,7 @@ def _rows(video: Path) -> tuple[list[str], list[list[str]], list[str]]:
 
 
 def _write(video: Path, above: list[str], rows: list[list[str]], under: list[str]) -> None:
-    (video / "learned.md").write_text("\n".join([*above, *("| " + " | ".join(r) + " |" for r in rows), *under]) + "\n", encoding="utf-8")
+    paths.whole(video / "learned.md", "\n".join([*above, *("| " + " | ".join(r) + " |" for r in rows), *under]) + "\n")
 
 
 def _same(message: str) -> str:
@@ -126,7 +128,7 @@ def made(video: Path, stages: tuple[str, ...], kind: str, now: dict[str, dict[st
         kept = whole.setdefault(stage, {}).setdefault(str(version), {}).setdefault(kind, {})
         for name, ways in now.items():
             said = {way: short(x) for way, x in ways.items()}
-            kept[name] = {"first": kept.get(name, {}).get("first", said), "now": said}
+            kept[name] = {"first": {**said, **kept.get(name, {}).get("first", {})}, "now": said}      # what it says of a thing for the first time is first too
         fh.seek(0)
         fh.truncate()
         fh.write(json.dumps(whole, ensure_ascii=False, indent=1))

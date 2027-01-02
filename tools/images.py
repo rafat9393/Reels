@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from lib import paths, record
@@ -84,7 +85,7 @@ def seen(video: Path, name: str):
     if not apart:
         return im
     names, whose = apart
-    for i, name in enumerate(names, 1):
+    for i in range(1, len(names) + 1):
         mine = whose == i
         im.paste("#FFFFFF", (0, 0), Image.fromarray(shapes.spread(mine, 7) & ~shapes.spread(mine, 3)))
         im.paste("#000000", (0, 0), Image.fromarray(shapes.spread(mine, 3) & ~mine))
@@ -124,8 +125,8 @@ def sheet(video: Path, a) -> int:
 def room(video: Path, sids: list[str]) -> list[str]:
     """Says how high in its scene's image each line of text is read best, and answers with the lines that no place there holds."""
     from concurrent.futures import ProcessPoolExecutor
-    from lib import cards, stage, words
-    asked, script = stage.scenes(video, sids), stage.newest_script(video)
+    from lib import cards, planned, words
+    asked, script = planned.scenes(video, sids), planned.newest_script(video)
     with ProcessPoolExecutor(min(len(asked), os.cpu_count() or 1)) as pool:
         held = dict(zip((sc.sid for sc in asked), pool.map(words.readable, asked)))
     print("where the text is read in each image, px from its top, the best place first: " + "; ".join(f"{sid} " + ", ".join(f"{lid} {' or '.join(map(str, at)) or 'nowhere'}" for lid, at in lines.items()) for sid, lines in held.items()))
@@ -199,70 +200,107 @@ def around(video: Path, name: str, thing: str) -> tuple[int, ...]:
     return left, top, min(int(p.size[0]) + 40, W - left), min(int(p.size[1]) + 40, H - top)
 
 
+@dataclass
+class Shown:
+    """What of an image its shapes are shown for: its scripts' parts, and which shape each of them holds (lib/shapes.py, where)."""
+    name: str
+    of: object                 # lib/script.py, Picture
+    image: Path
+    found: object              # lib/shapes.py, Shapes; None for one in which nothing is set apart
+    lines: list[dict]
+    parts: list
+    at: dict | None
+
+    @property
+    def to_write(self) -> list[str]:
+        """The parts that its rows name and no line has yet."""
+        return sorted({x for inner in self.of.things.values() for x in inner} - {p.name for p in self.parts}) if self.lines else []
+
+
 def shapes(video: Path, a, opening: bool = False) -> int:
     """opening: every drawing's script begins, and the images alone are shown in which something is to be set by hand: under a grid, and with
     their shapes where a part is made of these."""
     import vectors
-    from lib import guides, named, sheets, stage
+    from lib import guides, named, sheets
     from lib import shapes as flat
-    from lib.frame import H, W
-    folder, made, said, whole, pictures = video / "images" / "grid", [], [], (0, 0, W, H), guides.pictures(video)
+    folder, pictures = video / "images" / "grid", guides.pictures(video)
     folder.mkdir(exist_ok=True)
     if strange := [n for n in a.names if n not in pictures]:
         raise paths.Fail(f"«العناصر» lists no {', '.join(strange)}")
     images = {name: guides.named(video, name) for name in a.names}
-    shown = [name for name in images if pictures[name].inner or not opening]
-    cut = [name for name in shown if any(pictures[name].things.values()) or not opening]
+    asked = [name for name in images if pictures[name].inner or not opening]
+    cut = [name for name in asked if any(pictures[name].things.values()) or not opening]
     seen = dict(zip(cut, flat.of_all([images[n] for n in cut])))
     begun = named.begin(video, images, seen, pictures) if not a.at else {}
-    by_name = []
-    for name in shown:
-        found, parts = seen.get(name), [flat.part(d) for d in begun.get(name, []) if d.get("shapes", "rest") != "rest"]
+    shown, by_name, made = [], [], []
+    for name in asked:
+        lines, found = begun.get(name, []), seen.get(name)
+        parts = [flat.part(d) for d in lines if d.get("shapes", "rest") != "rest"]
+        x = Shown(name, pictures[name], images[name], found, lines, parts, flat.where(found, parts) if parts else None)
         if found:
             (folder / f"{name}-shapes.txt").write_text("".join(f"{found.said(n + 1)}\n" for n in range(len(found.sizes))), encoding="utf-8")
-        at, held, large = flat.where(found, parts) if parts else None, {n for p in parts for n in p.shapes if n not in p.inside}, set()
-        if gone := sorted({x for of in pictures[name].things.values() for x in of} - {p.name for p in parts}) if begun else []:
-            said.append(f"{name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture{', and its axis' if any('.' in x for x in gone) else ''}\n")
-        elif opening and pictures[name].place and not any(x == [] for d in begun.get(name, []) for x in d.values()):
+        shown.append(x)
+        if opening and x.of.place and not x.to_write and not any(v == [] for d in lines for v in d.values()):
             by_name.append(name)
-            continue
-        if opening and not pictures[name].place:      # of things apart, those alone in which something moves
-            rows = []
-            for thing, of in pictures[name].things.items():
-                if of or pictures[name].joints[thing]:
-                    box = around(video, name, thing)
-                    views = [guides.part(guides.fitted(images[name]), box, 700), *([flat.numbered(found, box, 700, parts=at)[0]] if of else [])]
-                    rows.append(guides.row([guides.ruled(im, box) for im in views]))
-            made.append(folder / f"{name}-shapes.png")
-            guides.column(rows).save(made[-1])
-            continue
-        places, near = [region(x) for x in a.at or []] or flat.crowded(found, held), []
-        if places:
-            tiles = []
-            for place in places:
-                im, numbers = flat.numbered(found, place, 760, parts=at)
-                large |= {n for n in numbers if all(place[k] <= found.boxes[n - 1][k] and found.boxes[n - 1][k + 2] <= place[k] + place[k + 2] for k in (0, 1))}
-                tiles.append(guides.ruled(im, place))
-            near = [folder / f"{name}-shapes-at.png"]
-            guides.column([guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]).save(near[0])
-        if not a.at:
-            made.append(folder / f"{name}-shapes.png")
-            guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(images[name]), whole, 760), flat.numbered(found, whole, 760, large, at)[0])]).save(made[-1])
-        made += near
-    if begun:
-        said += [f"{new} takes the place of {old} in a scene: \"pivot\" in its line too, at the same place\n" for new, old in stage.in_place(video).items() if new.partition(".")[0] in images]
-    shown = [name for name in shown if name not in by_name]
-    sheets.together(f"the shapes of {' '.join(shown)}", made, vectors.WHOLE if any(d.get("shapes", "rest") != "rest" for lines in begun.values() for d in lines) else "")
+        elif opening and not x.of.place:
+            made.append(things_shown(video, x, folder))
+        else:
+            made += whole_shown(x, [region(at) for at in a.at or []], folder)
+    of_shapes = any(d.get("shapes", "rest") != "rest" for lines in begun.values() for d in lines)
+    sheets.together(f"the shapes of {' '.join(x.name for x in shown if x.name not in by_name)}", made, vectors.WHOLE if of_shapes else "")
     if cut and not a.at:
         print(f"the colour, size and middle of each shape: {folder / 'N<nn>-shapes.txt'}")
     if begun:
-        print(f"every drawing has its script, {video / 'vectors' / 'N<nn>' / 'edit' / 'N<nn>.jsonl'}: a line for its place, or for each of its things, that takes all "
-              "its shapes; and for each of their joints, to be filled in, and of their parts:")
-        found = {name: [d for d in lines if d.get("shapes") != "rest"] for name, lines in begun.items() if name not in by_name}
-        if by_name:
-            print(f"the parts of {' '.join(by_name)} were all found by their names, and are written: vectors.py draw shows each of them alone")
-        print("".join([*(f"{name}:\n{''.join(map(named.line, lines))}" for name, lines in found.items() if lines), *said]) or "nothing", end="\n")
+        print(to_fill(video, shown, by_name, begun, images))
     return 0
+
+
+def things_shown(video: Path, x: Shown, folder: Path) -> Path:
+    """Of things apart, those alone in which something moves, each under a grid, and with its shapes where it has parts."""
+    from lib import guides
+    from lib import shapes as flat
+    rows = []
+    for thing, inner in x.of.things.items():
+        if inner or x.of.joints[thing]:
+            box = around(video, x.name, thing)
+            views = [guides.part(guides.fitted(x.image), box, 700), *([flat.numbered(x.found, box, 700, parts=x.at)[0]] if inner else [])]
+            rows.append(guides.row([guides.ruled(im, box) for im in views]))
+    guides.column(rows).save(out := folder / f"{x.name}-shapes.png")
+    return out
+
+
+def whole_shown(x: Shown, asked: list[tuple], folder: Path) -> list[Path]:
+    """An image beside its numbered shapes; and, larger, the parts of it that were asked for, or those where its shapes are crowded."""
+    from lib import guides
+    from lib import shapes as flat
+    from lib.frame import H, W
+    whole, out, large, tiles = (0, 0, W, H), [], set(), []
+    for place in asked or flat.crowded(x.found, {n for p in x.parts for n in p.shapes if n not in p.inside}):
+        im, numbers = flat.numbered(x.found, place, 760, parts=x.at)
+        large |= {n for n in numbers if all(place[k] <= x.found.boxes[n - 1][k] and x.found.boxes[n - 1][k + 2] <= place[k] + place[k + 2] for k in (0, 1))}
+        tiles.append(guides.ruled(im, place))
+    if not asked:
+        out.append(folder / f"{x.name}-shapes.png")
+        guides.row([guides.ruled(im, whole) for im in (guides.part(guides.fitted(x.image), whole, 760), flat.numbered(x.found, whole, 760, large, x.at)[0])]).save(out[-1])
+    if tiles:
+        out.append(folder / f"{x.name}-shapes-at.png")
+        guides.column([guides.row(tiles[k:k + 2]) for k in range(0, len(tiles), 2)]).save(out[-1])
+    return out
+
+
+def to_fill(video: Path, shown: list[Shown], by_name: list[str], begun: dict[str, list[dict]], images: dict[str, Path]) -> str:
+    """What the drawings' scripts hold as they begin, and what is to be written in them."""
+    from lib import named, planned
+    out = [f"every drawing has its script, {video / 'vectors' / 'N<nn>' / 'edit' / 'N<nn>.jsonl'}: a line for its place, or for each of its things, that takes all "
+           "its shapes; and for each of their joints, to be filled in, and of their parts:"]
+    if by_name:
+        out.append(f"the parts of {' '.join(by_name)} were all found by their names, and are written: vectors.py draw shows each of them alone")
+    found = {name: [d for d in lines if d.get("shapes") != "rest"] for name, lines in begun.items() if name not in by_name}
+    rest = [f"{name}:\n{''.join(map(named.line, lines))}" for name, lines in found.items() if lines]
+    rest += [f"{x.name}, to be written now, a line each for {', '.join(gone)}: an outline drawn around it on the picture{', and its axis' if any('.' in y for y in gone) else ''}\n"
+             for x in shown if (gone := x.to_write)]
+    rest += [f"{new} takes the place of {old} in a scene: \"pivot\" in its line too, at the same place\n" for new, old in planned.in_place(video).items() if new.partition(".")[0] in images]
+    return "\n".join([*out, "".join(rest).rstrip("\n") or "nothing"])
 
 
 def run() -> int:

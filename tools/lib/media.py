@@ -11,6 +11,7 @@ from pathlib import Path
 
 from lib.frame import FPS, SECONDS, H, W
 from lib.paths import Fail
+from lib.programs import ran
 
 LOUDNESS, PEAK = -14, -1      # LUFS ±1, and the highest true peak in dBTP
 HEARD = 16000                 # samples a second: enough to measure a voice by
@@ -18,15 +19,8 @@ OVER = 10                     # dB: how far the voice stands over all else throu
 WORD = 0.4                    # s: what is as loud as the voice for so long hides a word of it
 
 
-def _tool(argv: list[str]) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(argv, capture_output=True, text=True)
-    except OSError as e:
-        raise Fail(f"{argv[0]} did not start: {e}") from e
-
-
 def probe(path: Path) -> dict:
-    said = _tool(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)])
+    said = ran(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)])
     if said.returncode:
         raise Fail(f"ffprobe cannot read {path}: {said.stderr.strip()[-300:]}")
     return json.loads(said.stdout)
@@ -42,7 +36,7 @@ def duration(path: Path) -> float:
 def samples(path: Path):
     """A sound as one channel, HEARD numbers a second."""
     import numpy as np
-    return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(HEARD), "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
+    return np.frombuffer(ran(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(HEARD), "-f", "f32le", "-"], text=False).stdout, np.float32)
 
 
 def levels(heard, each: float):
@@ -85,7 +79,7 @@ def preview(frames: list[Path], out: Path, sound: Path | None = None, start: flo
         for i, f in enumerate(frames, 1):
             os.symlink(f.resolve(), Path(tmp) / f"{i:07d}.png")
         voice, heard = (["-ss", f"{start:.3f}", "-i", str(sound)], ["-map", "1:a", "-c:a", "aac"]) if sound else ([], [])
-        said = _tool(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(Path(tmp) / "%07d.png"), *voice, "-map", "0:v",
+        said = ran(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(Path(tmp) / "%07d.png"), *voice, "-map", "0:v",
                       "-vf", f"scale={W // 2}:{H // 2}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-crf", "23", *heard, "-t", f"{length:.3f}", str(out)])
     if said.returncode:
         raise Fail(f"ffmpeg made no preview: {said.stderr.strip()[-400:]}")
@@ -114,7 +108,7 @@ def joined(films: list[Path], out: Path, sound: Path) -> float:
     with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8") as fh:
         fh.write("".join(f"file '{f.resolve()}'\n" for f in films))
         fh.flush()
-        said = _tool(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", fh.name, "-i", str(sound), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-shortest", str(out)])
+        said = ran(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", fh.name, "-i", str(sound), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-shortest", str(out)])
     if said.returncode:
         raise Fail(f"ffmpeg made no {out.name}: {said.stderr.strip()[-400:]}")
     return duration(out)
@@ -124,12 +118,12 @@ def joined(films: list[Path], out: Path, sound: Path) -> float:
 
 def frame_of(film: Path, second: float, out: Path) -> bool:
     """A frame of a film as a picture. ffmpeg gives the first one that starts no earlier, so it is asked for half a frame before."""
-    _tool(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(second - 0.5 / FPS, 0):.4f}", "-i", str(film), "-frames:v", "1", str(out)])
+    ran(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(second - 0.5 / FPS, 0):.4f}", "-i", str(film), "-frames:v", "1", str(out)])
     return out.is_file()
 
 
 def loudness(path: Path) -> tuple[float | None, float | None]:
-    said = _tool(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
+    said = ran(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
     last = lambda pattern: next((float(x) for x in reversed(re.findall(pattern, said))), None)
     return last(r"I:\s+(-?\d+(?:\.\d+)?) LUFS"), last(r"Peak:\s+(-?\d+(?:\.\d+)?) dBFS")
 

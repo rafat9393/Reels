@@ -7,14 +7,11 @@ file and no message. Without it, or with no answer, the shapes of these parts ar
 from __future__ import annotations
 
 import base64
-import http.client
 import io
 import json
 import os
 import re
 import time
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from lib import contour, guides, record, shapes
+from lib import contour, guides, paths, record, service, shapes
 from lib.frame import H, W
 
 KEY = "ROBOFLOW_API_KEY"
@@ -38,7 +35,7 @@ SMOOTH = 8         # px: how far the curves of a cut may pass from it
 
 
 @dataclass
-class Thing:
+class Found:
     """What the service found for a word: where, and how sure it is."""
     word: str
     sure: float
@@ -63,10 +60,7 @@ def asked(name: str, image: Path, words: list[str]) -> list[tuple[str, float, li
     for k in range(0, len(words), WORDS):
         body = {"id": name, "image": {"type": "base64", "value": base64.b64encode(held.getvalue()).decode()}, "format": "polygon",
                 "prompts": [{"type": "text", "text": w} for w in words[k:k + WORDS]]}
-        request = urllib.request.Request(SERVICE, json.dumps(body).encode(), {"Content-Type": "application/json", "Accept": "application/json",
-                                                                              "User-Agent": "drawing-tools/1.0", "Authorization": f"Bearer {key()}"})
-        with urllib.request.urlopen(request, timeout=WAIT) as answer:
-            said = json.load(answer)
+        said = service.ask(SERVICE, body, {"User-Agent": "drawing-tools/1.0", "Authorization": f"Bearer {key()}"}, key(), WAIT)
         out += [(r["echo"]["text"], float(p["confidence"]), [[(float(x), float(y)) for x, y in line] for line in p["masks"] if len(line) > 2])
                 for r in said["prompt_results"] for p in r["predictions"]]
     return out
@@ -82,15 +76,16 @@ def ask(video: Path, images: dict[str, Path], names: dict[str, list[str]]) -> di
         began, failed = time.time(), ""
         try:
             return asked(name, images[name], list(dict.fromkeys(map(word, sorted(names[name])))))
-        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
-            why = e.reason if type(e) is urllib.error.URLError else e
-            failed = f": no answer, {type(why).__name__} {getattr(why, 'code', None) or getattr(why, 'errno', None) or ''}".rstrip()
+        except service.NoAnswer as e:
+            failed = f": no answer, {e}"
+        except (KeyError, TypeError, ValueError) as e:
+            failed = f": an answer of another form, {type(e).__name__} {e}"
         finally:
             record.log_time(video, f"SAM 3 {name}{failed}", began, not failed)
             said[name] = failed
     with ThreadPoolExecutor(4) as pool:
         out = {name: got for name, got in zip(images, pool.map(one, images)) if got is not None}
-    print("".join(f"SAM 3 {name}{said[name]}\n" for name in images if said[name]), end="", flush=True)
+    print("".join(f"SAM 3 {name}{said[name]}; images.py shapes {video.name} {name} asks again and prints the lines of its parts\n" for name in images if said[name]), end="", flush=True)
     return out
 
 
@@ -103,12 +98,12 @@ def filled(outlines: list) -> np.ndarray:
     return np.asarray(im)
 
 
-def apart(things: list[Thing]) -> list[Thing]:
+def apart(things: list[Found]) -> list[Found]:
     """The things that are not one another: of two in one place, the one whose word has less, then the surer; and of one word, not a
     whole beside its pieces."""
     shared = lambda a, b: int((a.at & b.at).sum())
     count = lambda t: sum(x.word == t.word for x in things)
-    kept: list[Thing] = []
+    kept: list[Found] = []
     for t in sorted(things, key=lambda t: (count(t), -t.sure)):
         if all(shared(t, k) < SAME * (t.at | k.at).sum() for k in kept):
             kept.append(t)
@@ -116,7 +111,7 @@ def apart(things: list[Thing]) -> list[Thing]:
     return [t for t in kept if not whole(t)]
 
 
-def parts(things: list[Thing], names: list[str]) -> dict[str, np.ndarray]:
+def parts(things: list[Found], names: list[str]) -> dict[str, np.ndarray]:
     """Where each named part is, the largest first. A name takes all that its word found, or, with a number, one of them: they are
     counted from the left, and those past the last name go on in the count."""
     out, things = {}, apart(things)
@@ -157,11 +152,11 @@ def taken(shape: np.ndarray, part: np.ndarray, least: float) -> np.ndarray | Non
     return shape & (soft(mine, by) > 0.5 * soft(shape, by))
 
 
-def gather(found: shapes.Shapes, things: list[Thing], names: list[str], thing: str) -> list[dict]:
+def gather(found: shapes.Shapes, things: list[Found], names: list[str], thing: str) -> list[dict]:
     """The lines of the parts in a thing, or in a place, which has no name; the largest first."""
     ours = found.whose == found.things.index(thing) + 1 if thing else np.ones(len(found.sizes), bool)
     mine = ours[found.own]
-    inner = [Thing(t.word, t.sure, t.at & mine) for t in things if (t.at & mine).sum() > 0.5 * t.at.sum()]
+    inner = [Found(t.word, t.sure, t.at & mine) for t in things if (t.at & mine).sum() > 0.5 * t.at.sum()]
     where, sizes = parts(inner, names), found.sizes
     area = {p: int(m.sum()) for p, m in where.items()}
     has: dict[int, dict[str, np.ndarray]] = {}      # of every shape, which part has what
@@ -214,10 +209,10 @@ def begin(video: Path, images: dict[str, Path], found: dict[str, shapes.Shapes],
     apart = {n: [x for parts in p.things.values() for x in parts] for n, p in pictures.items()}
     out, answers = {}, ask(video, {n: f for n, f in images.items() if apart[n]}, apart)
     for n in images:
-        things = [Thing(w, sure, at) for w, sure, outlines in answers.get(n, []) if (at := filled(outlines)).any()]
+        things = [Found(w, sure, at) for w, sure, outlines in answers.get(n, []) if (at := filled(outlines)).any()]
         out[n] = [d for thing, parts in pictures[n].things.items() for d in ({"part": thing or "bg", "shapes": "rest"}, *(gather(found[n], things, parts, thing) if things and parts else ()),
                                                                              *({"joint": j, "at": [], "to": []} for j in pictures[n].joints[thing]))]
         if not (script := video / "vectors" / n / "edit" / f"{n}.jsonl").is_file():
             script.parent.mkdir(parents=True, exist_ok=True)
-            script.write_text("".join(map(line, out[n])), encoding="utf-8")
+            paths.whole(script, "".join(map(line, out[n])))
     return out

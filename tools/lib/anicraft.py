@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import tempfile
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -14,60 +12,40 @@ from lib import bend, easing, rig, svg, turning
 from lib.frame import FPS, H, W
 from lib.geometry import apply, inverse, mul
 from lib.paths import Fail, program
-from lib.stage import NEAREST, REST, Element, Plan
+from lib.programs import Open, Refused
+from lib.script import COLOUR
+from lib.planned import NEAREST, REST, Element, Plan
 from lib.things import Piece
 
 LEAST, MOST = 20, 160      # degrees that one tween of a longer turn takes: AniCraft turns the short way round
 TRANSFORM = ("x", "y", "sx", "sy", "rotation")
 
 
-class Refused(Exception):
-    """A step AniCraft refused."""
-
-    def __init__(self, command: str, params: dict, message: str):
-        super().__init__(message)
-        self.command, self.params, self.message = command, params, message
-
-
-class AniCraft:
-    """One AniCraft session (`anicraft-cli serve`): a request a line in, an answer a line out, the document kept open."""
+class AniCraft(Open):
+    """One AniCraft session (`anicraft-cli serve`), the document kept open."""
 
     def __init__(self, *document: str):
-        self.err = tempfile.TemporaryFile("w+", encoding="utf-8")
-        self.proc = subprocess.Popen([program("anicraft"), "serve", *document], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err,
-                                     text=True, encoding="utf-8", bufsize=1)
+        super().__init__([program("anicraft"), "serve", *document])
         self.steps, self.line, self.docs = [], 0, None      # line: the script's line whose steps run now, 0 when no one line asks for them
-        if not self._read().get("ready"):
-            raise Fail("anicraft-cli serve did not start")
+        if not (said := self.read("its start")).get("ready"):
+            raise Fail(f"AniCraft did not start: {json.dumps(said, ensure_ascii=False)}")
 
     def __enter__(self) -> AniCraft:
         return self
 
     def __exit__(self, *_) -> None:
-        self.proc.stdin.close()
-        try:
-            self.proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-
-    def _read(self) -> dict:
-        raw = self.proc.stdout.readline()
-        if not raw:
-            self.err.seek(0)
-            raise Fail(f"AniCraft stopped: {self.err.read().strip() or 'no message'}")
-        return json.loads(raw)
+        self.close()
 
     def ask(self, command: str, params: dict) -> dict:
-        self.proc.stdin.write(json.dumps({"id": len(self.steps), "cmd": command, "params": params}, ensure_ascii=False) + "\n")
-        self.proc.stdin.flush()
-        return self._read()
+        self.send({"id": len(self.steps), "cmd": command, "params": params})
+        return self.read(command)
 
     def run(self, command: str, **params) -> dict:
         began, answer = time.time(), self.ask(command, params)
         self.steps.append({"line": self.line, "cmd": command, "params": params, "seconds": round(time.time() - began, 3),
                            **({"result": answer.get("result")} if answer.get("ok") else {"error": answer.get("error")})})
         if not answer.get("ok"):
-            raise Refused(command, params, str(answer.get("error")))
+            raise Refused(str(answer.get("error")), self.line, command, params)
         return answer.get("result") or {}
 
     def takes(self, command: str) -> str:
@@ -93,7 +71,7 @@ def shown(pieces: list[Piece], out: Path) -> dict[str, int]:
 
 
 @dataclass
-class Held:
+class Layer:
     """An element on a layer of AniCraft's. One that turns at a tilt is on two: its axis, which has its place, its size and its tilt, with what
     stands still before it; and in that its face, which only turns there as if it faced us. What is on it is laid out so too, and the
     axis tilts it all."""
@@ -123,9 +101,9 @@ class Held:
         return tuple(round(v, 6) for v in mul(mul(front, turning.about((0, 0), e.home[2])), mul((-1 if e.flip else 1, 0, 0, 1, 0, 0), (1, 0, 0, 1, *(-v for v in piece.pivot)))))
 
     def stands(self, s: dict, piece: Piece, rest: bool = False) -> dict:
-        """A state as element.set_transform and element.set_alpha take it. rest: before the axis is tilted."""
+        """A state as element.set_transform, element.set_alpha and element.set_filters take it. rest: before the axis is tilted."""
         e, on = self.e, self.on
-        shown = {"alpha": 0 if piece.joint or self.axis and not piece.still else s["alpha"]}
+        shown = {"alpha": 0 if piece.joint or self.axis and not piece.still else s["alpha"], "colour": {k: round(s[k], 2) for k in COLOUR}}
         if not on:
             return {**e.place(s, piece), **shown}
         about = lambda x, s, piece: tuple(v + o for v, o in zip((s["x"], s["y"]), x.offset(piece)))
@@ -148,7 +126,7 @@ class Builder:
         self.refused: list[tuple[int, Refused]] = []
         self.lost: set[str] = set()      # elements a refused step left half made
         self.names: dict[str, dict] = {}
-        self.held: dict[str, list[Held]] = {}
+        self.held: dict[str, list[Layer]] = {}
         self.library: dict[tuple | str, int] = {}
         self.poses = self.s.dir / "tmp" / "poses"      # of what bends, a file each until they are in the library
         self.poses.mkdir(parents=True, exist_ok=True)
@@ -173,7 +151,7 @@ class Builder:
         # a joint has a layer only where something lies on it, and goes with it
         els = [e for e in p.elements.values() if not e.piece.joint or any(not x.piece.joint for x in p.followed([e]))]
         for e in els:
-            self.held[e.name] = [Held(e), *([Held(e, True)] if e.turns else [])]
+            self.held[e.name] = [Layer(e), *([Layer(e, True)] if e.turns else [])]
             self.guard(0, e.name, self.put, e)
         for e in sorted(els, key=self.under):
             self.guard(0, e.name, self.follow, e)
@@ -214,7 +192,7 @@ class Builder:
         self.a.run("layer.select", layer=layer, select=True)
 
     def symbol(self, piece: Piece, bent: tuple = (), through: tuple | None = None) -> int:
-        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies. through: Held.drawing."""
+        """What a piece shows, as its joints stand, in AniCraft's library, once for all its copies. through: Layer.drawing."""
         if (key := "joint" if piece.joint else (piece.file, bent, through)) not in self.library:
             file, name = piece.file, piece.name
             if piece.joint:
@@ -247,7 +225,7 @@ class Builder:
             ends.insert(0, since[ends[0]])
         return [(f0 + i, f0 + j, far[i], far[j], easing.stretch(ease, i / last, j / last) if ease and j - i > 1 else None) for i, j in zip(ends, ends[1:])]
 
-    def showing(self, h: Held, start: int) -> int:
+    def showing(self, h: Layer, start: int) -> int:
         """What an element shows from a frame on, until it leaves or shows another drawing: the drawing, or, while its joints move, a clip of
         its own with the drawing as they stand on every frame."""
         a, e, end = self.a, h.e, min([w[1] for w in h.e.swaps if w[1] > start] + [h.e.end or self.s.frames])
@@ -289,15 +267,21 @@ class Builder:
             if (at["sx"], at["sy"], at["rotation"]) != (1, 1, 0):
                 a.run("element.set_transform", **{k: at[k] for k in TRANSFORM})
             self.pivot(h, e.rest, e.first_piece)
+            if self.filters(e):
+                a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
+                a.run("element.set_filters", filters=self.filters(e, at["colour"]))
             if not at["alpha"]:
                 a.run("element.set_alpha", alpha=0)
-            elif "filters" in e.extra:
-                a.run("symbol.set_kind", kind="movie_clip")      # a graphic symbol takes none
-                a.run("element.set_filters", filters=e.extra["filters"])
             if e.depth:
                 a.run("layer.set_depth", layer=h.layer, depth=e.depth)
 
-    def pivot(self, h: Held, s: dict, piece: Piece, always: bool = False) -> None:
+    @staticmethod
+    def filters(e: Element, colour: dict | None = None) -> list[dict]:
+        """All that an element is drawn through, in this colour or its own; nothing where its colour never changes and its line gives it none."""
+        changes = any(s[k] for s in (e.first, *(s for _, _, step in e.steps() for s in step[3:5])) for k in COLOUR)
+        return [*e.extra.get("filters", []), *([{"type": "adjust_color", **(colour or {})}] if changes else [])]
+
+    def pivot(self, h: Layer, s: dict, piece: Piece, always: bool = False) -> None:
         """The point it turns and grows about, where that stands in this state."""
         x, y = h.offset(piece)
         if always or x or y:
@@ -311,23 +295,25 @@ class Builder:
         for layer, parent in [*zip(chain, chain[1:])][::-1]:
             self.a.run("layer.set_parent", parent=parent, layer=layer)
 
-    def settle(self, h: Held) -> None:
+    def settle(self, h: Layer) -> None:
         """How it stands until its first move, and the frame it leaves."""
         e = h.e
         if h.stands(e.first, e.first_piece) != h.stands(e.rest, e.first_piece, True):
             self.a.run("timeline.goto", frame=e.start)
             self.a.run("layer.select", layer=h.layer, select=True)
-            self.set(h.stands(e.first, e.first_piece), h.stands(e.rest, e.first_piece, True))
+            self.set(e, h.stands(e.first, e.first_piece), h.stands(e.rest, e.first_piece, True))
         if e.end is not None and e.end < self.s.frames:
             self.a.run("timeline.insert_blank_keyframe", layer=h.layer, frame=e.end)
 
-    def set(self, now: dict, was: dict) -> None:
+    def set(self, e: Element, now: dict, was: dict) -> None:
         if any(now[k] != was[k] for k in TRANSFORM):
             self.a.run("element.set_transform", **{k: now[k] for k in TRANSFORM})
         if now["alpha"] != was["alpha"]:
             self.a.run("element.set_alpha", alpha=now["alpha"])
+        if now["colour"] != was["colour"]:
+            self.a.run("element.set_filters", filters=self.filters(e, now["colour"]))
 
-    def animate(self, h: Held) -> None:
+    def animate(self, h: Layer) -> None:
         """Its moves and swaps in the order of their time."""
         was, piece = h.e.first, h.e.first_piece
         for _, _, (n, *step) in h.e.steps():
@@ -338,7 +324,7 @@ class Builder:
                 self.guard(n, h.e.name, self.move, h, piece, *step, was)
                 was = step[3]
 
-    def move(self, h: Held, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
+    def move(self, h: Layer, piece: Piece, f0: int, f1: int, start: dict, end: dict, ease, was: dict) -> None:
         was, last = h.stands(was, piece), h.stands(end, piece)
         if h.e.turns and was == h.stands(start, piece) == last:      # the other of its two layers goes
             return
@@ -346,15 +332,15 @@ class Builder:
             for g, t in ((g0, a), (g1, b)):
                 now = last if t == 1 else h.stands({k: start[k] + (end[k] - start[k]) * t for k in start}, piece)
                 self.key(h.layer, g)
-                self.set(now, was)
+                self.set(h.e, now, was)
                 was = now
             self.a.run("timeline.create_tween", layer=h.layer, frame=g0, **({"easing": part} if part else {}))
 
-    def swap(self, h: Held, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
+    def swap(self, h: Layer, frame: int, piece: Piece, state: dict, was: dict, before: Piece) -> None:
         symbol = self.showing(h, frame)
         self.key(h.layer, frame)
         self.a.run("element.swap_symbol", symbol=symbol)
-        self.set(h.stands(state, piece), h.stands(was, before))
+        self.set(h.e, h.stands(state, piece), h.stands(was, before))
         if h.offset(piece) != h.offset(before):
             self.pivot(h, state, piece, True)
 

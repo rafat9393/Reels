@@ -4,10 +4,9 @@ from __future__ import annotations
 import functools
 import json
 import re
-import subprocess
 from pathlib import Path
 
-from lib.mcp import parsed
+from lib.programs import Refused, parsed, ran
 from lib.paths import Fail, program
 
 # what commands take without their description naming it each time: AniCraft's yes, and FilmCraft's ways to give a time and its clips
@@ -18,7 +17,7 @@ NAMES = {"vectorcraft": "VectorCraft", "anicraft": "AniCraft", "filmcraft": "Fil
 @functools.cache
 def catalogue(name: str) -> dict[str, str]:
     """Every command of a program with its parameters, as its own `commands` prints them."""
-    said = subprocess.run([program(name), "commands", *(["--json"] if name == "filmcraft" else [])], capture_output=True, text=True, encoding="utf-8")
+    said = ran([program(name), "commands", *(["--json"] if name == "filmcraft" else [])])
     listed = parsed(said.stdout)
     rows = listed if isinstance(listed, list) else next((v for v in (listed or {}).values() if isinstance(v, list)), [])
     if not rows:
@@ -98,32 +97,24 @@ def made(command: str) -> str:
     return "ids.0" if answers_list else "id"
 
 
-class Refused(Exception):
-    """A step that a program refused."""
-
-    def __init__(self, number: int, message: str):
-        super().__init__(message)
-        self.number, self.message = number, message
-
-
 def draw(steps: list[dict], exports: list[Path]) -> None:
     """Runs steps in VectorCraft and exports the document they make."""
     given = exports[0].with_name(exports[0].stem + "-steps.jsonl")
     given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
-    ran = subprocess.run([program("vectorcraft"), "run", "--commands", str(given), *(x for p in exports for x in ("--export", str(p)))], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = ran([program("vectorcraft"), "run", "--commands", str(given), *(x for p in exports for x in ("--export", str(p)))])
     given.unlink()
-    if ran.returncode:
-        message = ran.stderr.strip()
+    if done.returncode:
+        message = done.stderr.strip()
         at = re.search(r"step (\d+)", message)
-        raise Refused(int(at.group(1)) if at else -1, message)
+        raise Refused(message, int(at.group(1)) if at else -1)
 
 
 def _document(file: Path) -> dict:
     """What VectorCraft says a file holds."""
-    ran = subprocess.run([program("vectorcraft"), "run", "--in", str(file), "--cmd", "document.inspect"], capture_output=True, text=True, encoding="utf-8")
-    answer = next((e.get("result") for e in map(parsed, ran.stdout.splitlines()) if isinstance(e, dict) and e.get("command") == "document.inspect"), None)
-    if ran.returncode or answer is None:
-        raise Fail(f"VectorCraft did not open {file}: {ran.stderr.strip()}")
+    done = ran([program("vectorcraft"), "run", "--in", str(file), "--cmd", "document.inspect"])
+    answer = next((e.get("result") for e in map(parsed, done.stdout.splitlines()) if isinstance(e, dict) and e.get("command") == "document.inspect"), None)
+    if done.returncode or answer is None:
+        raise Fail(f"VectorCraft did not open {file}: {done.stderr.strip()}")
     return answer
 
 
@@ -133,6 +124,6 @@ def picture(file: Path, out: Path) -> None:
         return [i for n in nodes for i in ([n["id"]] if str(n.get("name")).startswith("pivot-") else marks(n.get("children") or []))]
     pivots = marks(_document(file)["layers"])
     hide = ["--cmd", "object.setProps", "--params", json.dumps({"ids": pivots, "visible": False})] if pivots else []
-    ran = subprocess.run([program("vectorcraft"), "run", "--in", str(file), *hide, "--export", str(out)], capture_output=True, text=True, encoding="utf-8")
-    if ran.returncode:
-        raise Fail(f"VectorCraft drew no {out.name}: {ran.stderr.strip()}")
+    done = ran([program("vectorcraft"), "run", "--in", str(file), *hide, "--export", str(out)])
+    if done.returncode:
+        raise Fail(f"VectorCraft drew no {out.name}: {done.stderr.strip()}")

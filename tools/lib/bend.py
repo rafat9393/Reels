@@ -30,7 +30,7 @@ THICK = 1.25          # of the cut: what is so much thicker stays as it is, but 
 PRESS, HOLD = 0.7, 0.7      # how much of the room by its cut a turn takes from the pressed half, and radians, before that half lets go
 SHORT = 4             # points of the silhouette: what of a line lies beyond a cut for less than this is not parted
 RIM, STEP = 7, 0.7    # px: how far what carries a joint goes on under what it moves; and each shape there under the next, so that no edge shows
-ROUNDS = 40           # of the solving; more change nothing that is seen
+ROUNDS, STILL = 40, 0.02      # of the solving, at most; and px: what moves by less in one has come to where it goes
 ROUND = 0.5523        # how far a quarter of a circle's handles reach, of its radius
 WAYS = np.array([1, 1j])      # a place as one number
 GEOMETRY = {"d", "id", "transform", "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "points"}
@@ -105,7 +105,7 @@ def outline(el: ET.Element) -> list[tuple[str, list]]:
 
 # ---------- lines of curves ----------
 
-class Line(NamedTuple):
+class Curves(NamedTuple):
     """One line of an outline, all in curves: of each, its start, its two handles and its end; whether the line is shut; and, of each curve,
     the joint under which it goes on past the cut, or 0."""
     curves: np.ndarray
@@ -113,7 +113,7 @@ class Line(NamedTuple):
     rim: np.ndarray
 
 
-def lines(said: list[tuple[str, list]], matrix: tuple) -> list[Line]:
+def lines(said: list[tuple[str, list]], matrix: tuple) -> list[Curves]:
     """An outline's lines as the matrix lays them, with no curve longer than RUN."""
     out, now, at, first = [], [], (0.0, 0.0), (0.0, 0.0)
     middle = lambda p, q: ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
@@ -129,7 +129,7 @@ def lines(said: list[tuple[str, list]], matrix: tuple) -> list[Line]:
 
     def end(shut: bool) -> None:
         if now:
-            out.append(Line(np.array(now, float), shut, np.zeros(len(now), int)))
+            out.append(Curves(np.array(now, float), shut, np.zeros(len(now), int)))
             now.clear()
     for k, points in said:
         points = [apply(matrix, p) for p in points]
@@ -243,12 +243,16 @@ class Give(NamedTuple):
         """Where the corners go when the joint takes its own there, turned so; and how each has turned."""
         now, turns, free, a, b = np.where(self.mine, to, self.at), np.where(self.mine, turn, 1), self.free, self.a, self.b
         rest, first, held = self.at[a] - self.at[b], now[free], np.where(free, 0, now)
-        fixed = self.pull(held[a] - held[b])[free]
+        fixed, known = self.pull(held[a] - held[b])[free], np.conj(rest)
+        ends = np.concatenate([a, b])
         for _ in range(ROUNDS):
-            z = np.conj(rest) * (now[a] - now[b])      # how each side has turned
-            seen = sum(np.bincount(e, z.real, len(now)) + 1j * np.bincount(e, z.imag, len(now)) for e in (a, b))[free]
+            z = np.tile(known * (now[a] - now[b]), 2)      # how each side has turned
+            seen = (np.bincount(ends, z.real, len(now)) + 1j * np.bincount(ends, z.imag, len(now)))[free]
             turns[free] = seen / (np.abs(seen) + 1e-9)
-            now[free] = self.back @ (self.pull((turns[a] + turns[b]) / 2 * rest)[free] - fixed + 1e-6 * first)
+            asks = self.pull((turns[a] + turns[b]) / 2 * rest)[free] - fixed + 1e-6 * first
+            was, now[free] = now[free], (self.back @ asks.view(float).reshape(-1, 2)).copy().view(complex)[:, 0]
+            if np.abs(now[free] - was).max(initial=0) < STILL:
+                break
         return now, turns
 
 
@@ -332,6 +336,15 @@ class Bent:
                     mine |= left == left[y, x]
         return mine & self.there, [at * PX + self.low, *(e * PX + self.low for e in ends)]
 
+    def off(self, j: Joint, mine: np.ndarray) -> float:
+        """How far what a joint moves lies off the way from it to its end, and off those of the joints it carries, but for its last twentieth."""
+        y, x = np.nonzero(mine)
+        p, far = np.stack([x, y], 1) * PX + self.low, np.inf
+        for o in (o for o in self.joints if f"{o.name}.".startswith(f"{j.name}.")):
+            at, way = np.array(o.at), np.subtract(o.to, o.at)
+            far = np.minimum(far, np.hypot(*(p - at - np.clip((p - at) @ way / (way @ way), 0, 1)[:, None] * way).T))
+        return float(np.percentile(far, 95))
+
     def narrowest(self, at: np.ndarray, to: np.ndarray) -> list[np.ndarray]:
         """Where a cut through a joint leaves the drawing on either side of the way to what it moves: the shortest that has more than a
         sliver before it and behind it."""
@@ -358,6 +371,9 @@ class Bent:
         self.whose, self.cuts, found = np.zeros(self.there.shape, int), [None], {}
         for i, j in enumerate(self.joints, 1):
             mine, cut = self.beyond(j)
+            if (off := self.off(j, mine)) > max(math.dist(j.at, j.to) / 2, sum(math.dist(cut[0], end) for end in cut[1:])):
+                raise Fail(f"joint {j.name}: {100 * mine.sum() / self.there.sum():.0f}% of the drawing would go with it, as far as {off:.0f} px off the way from its \"at\" to its \"to\": "
+                           f"what lies over the rest, or touches it beyond the joint, is a part of its own, {{\"part\": \"{j.name}\", …}}")
             for k, other in found.items():
                 carried, shared = f"{j.name}.".startswith(f"{k}."), (mine & other).sum()
                 if carried and shared < 0.9 * mine.sum():
@@ -512,7 +528,7 @@ class Bent:
             for way, whole in enumerate((half >= 0, half == 0, half == 1)):      # a rim goes with what lies on it, where the drawing is whole there
                 self.within[k][way][on[whole]] = under[whole]
 
-    def seen(self, k: int, held: list[list[Line]]) -> np.ndarray:
+    def seen(self, k: int, held: list[list[Curves]]) -> np.ndarray:
         """Which of the shapes shows at each place just before a joint's cut. held: what each of them has of what carries the joint."""
         cut = self.cuts[k]
         x, y = np.meshgrid(*(np.arange(a, b, PX) for a, b in zip(cut.at - cut.long.max() - CELL, cut.at + cut.long.max() + CELL)))
@@ -526,7 +542,7 @@ class Bent:
             top[on] = i
         return top[(cut.off(p).min(1) <= CELL) & (cut.beyond(p) < 0) & (top >= 0)]
 
-    def finer(self, line: Line) -> Line:
+    def finer(self, line: Curves) -> Curves:
         """The same line, in short curves where the drawing gives."""
         c = line.curves
         long, middle, many = np.hypot(*np.diff(c, axis=1).transpose(2, 0, 1)).sum(1), along(c, np.full(len(c), 0.5)), np.ones(len(c), int)
@@ -534,9 +550,9 @@ class Bent:
             on = cut.off(middle).min(1) <= reach + long / 2
             many[on] = np.maximum(np.ceil(long[on] / FINE), 1)
         c = np.concatenate([between(c, k + i / n, k + (i + 1) / n)[0] for k, n in enumerate(many.tolist()) for i in range(n)])
-        return Line(c, line.shut, np.zeros(len(c), int))
+        return Curves(c, line.shut, np.zeros(len(c), int))
 
-    def part(self, said: list[Line], k: int, line: float | None = None) -> dict[int, list[Line]]:
+    def part(self, said: list[Curves], k: int, line: float | None = None) -> dict[int, list[Curves]]:
         """A shape's lines as the joints move them: what lies beyond each cut, and the rest, with a rim that goes on under it. line: it is a
         line that is parted, whose ends reach so far on, and not what it holds."""
         out = {}
@@ -551,7 +567,7 @@ class Bent:
             said = rest
         return out | ({k: said} if said else {})
 
-    def split(self, one: Line, k: int, line: float | None) -> tuple[list[Line], list[Line]]:
+    def split(self, one: Curves, k: int, line: float | None) -> tuple[list[Curves], list[Curves]]:
         """What of a line lies beyond a joint's cut, and what does not."""
         c, cut, rim = one.curves, self.cuts[k], one.rim
         if not one.shut:
@@ -593,13 +609,13 @@ class Bent:
         after = lambda a, b: b if b >= a else b + len(c)
         spot = lambda a: along(c[int(a) % len(c)], np.array(a % 1))
 
-        def run(*stops) -> Line:      # from place to place: the rim, what is not, and the rim again
+        def run(*stops) -> Curves:      # from place to place: the rim, what is not, and the rim again
             got = [between(c, a, after(a, b)) for a, b in zip(stops, stops[1:])]
             marks = [rim[of] for _, of in got]
             if len(got) == 3:
                 marks[0][:], marks[2][:] = k, k
             of = np.concatenate([of for _, of in got])
-            return Line(np.concatenate([g for g, _ in got]), False, np.concatenate(marks)), of < len(one.curves)
+            return Curves(np.concatenate([g for g, _ in got]), False, np.concatenate(marks)), of < len(one.curves)
         inner, outer = [], []
         for m in range(0, len(found), 2):
             goes, back, again = found[m], found[m + 1], found[(m + 2) % len(found)]
@@ -611,10 +627,10 @@ class Bent:
                 parts = []
                 for (got, own), *_ in runs:
                     ends = np.flatnonzero(np.diff(own, prepend=False, append=False))
-                    parts += [Line(got.curves[a:b], False, got.rim[a:b]) for a, b in zip(ends[::2], ends[1::2])]
+                    parts += [Curves(got.curves[a:b], False, got.rim[a:b]) for a, b in zip(ends[::2], ends[1::2])]
                 out.append(parts)
             else:
-                out.append([Line(np.concatenate([q for (got, _), way, _ in runs for q in (got.curves, way)]), True,
+                out.append([Curves(np.concatenate([q for (got, _), way, _ in runs for q in (got.curves, way)]), True,
                                  np.concatenate([q for (got, _), way, mark in runs for q in (got.rim, np.full(len(way), mark))]))])
         return out[0], out[1]
 

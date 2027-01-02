@@ -279,9 +279,7 @@ MOVED = {
     "S02": [{"move": "N02.mill.blades", "at": "L02-02", "for": 3.0, "by": {"rotation": 400}, "ease": "SineInOut"}, {"move": "N02.mill", "at": "L02-03", "for": 3.8, "by": {"scale": 1.2}}],
     "S03": [{"move": "N04.stone.top", "at": "L03-01", "for": 2.6, "by": {"rotation": 110}, "ease": "SineIn"}, {"move": "N04.stone.top", "at": "L03-02+0.1", "for": 2.6, "by": {"rotation": 220}},
             {"move": "N04.sack-full", "at": "L03-03", "for": 3.0, "by": {"y": -150}, "ease": "SineInOut"}, {"move": "N04.sack-full", "at": "L03-04+0.5", "for": 2.8, "by": {"y": 130}}],
-    "S04": [{"cmd": "symbol.set_kind", "params": {"symbol": "@N04.stone#symbol", "kind": "movie_clip"}}, {"cmd": "timeline.goto", "params": {"frame": 0}}, {"cmd": "layer.select", "params": {"layer": "@N04.stone", "select": True}},
-            {"cmd": "element.set_filters", "params": {"filters": [{"type": "adjust_color", "saturation": 0}]}}, {"cmd": "timeline.insert_keyframe", "params": {"layer": "@N04.stone", "frame": 190}}, {"cmd": "timeline.goto", "params": {"frame": 190}},
-            {"cmd": "element.set_filters", "params": {"filters": [{"type": "adjust_color", "saturation": 70}]}}, {"move": "N02.man.arm", "at": "L04-03", "for": 3.0, "by": {"rotation": 65}, "ease": "SineOut"}],
+    "S04": [{"move": "N04.stone", "at": "L04-02", "for": 2.5, "by": {"saturation": 70}}, {"move": "N02.man.arm", "at": "L04-03", "for": 3.0, "by": {"rotation": 65}, "ease": "SineOut"}],
     "S05": [{"move": "N04.tower.blades", "at": 0.1, "for": 3.0, "by": {"rotation": 120}}, {"move": "N02.cart.wheel", "at": "L05-02", "for": 2.4, "by": {"rotation": 140}, "ease": "SineInOut"},
             {"move": "N04.tower.blades", "at": "L05-03", "for": 3.4, "by": {"rotation": 210}}, {"move": "N02.cart", "at": "L05-04", "for": 3.2, "by": {"x": 130}, "ease": "SineIn"}]}
 

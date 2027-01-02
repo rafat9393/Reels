@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LOG = os.environ.get("LAB_LOG")
+LOG, CUT = os.environ.get("LAB_LOG"), os.environ.get("LAB_CUT", "")      # CUT: a service that does not answer
 
 
 def noted(**said) -> None:
@@ -72,6 +72,8 @@ def services(module) -> None:
     def urlopen(request, *_, **__):
         url = request if isinstance(request, str) else request.full_url
         for part, answer in (("/decisions", judged), ("/sam3/", found)):
+            if CUT and CUT in url:
+                raise TimeoutError("the network is cut")
             if part in url:
                 return Answer(json.dumps(answer(json.loads(request.data))).encode())
         raise OSError(f"the lab reaches no network: {url}")
@@ -79,9 +81,9 @@ def services(module) -> None:
 
 
 def versions(module) -> None:
-    module.pinned = lambda package, found, name: f"{package} {found}"
+    module.re = type("re", (), {"M": 0, "findall": staticmethod(lambda *_, **__: [])})
 
 
 if importlib.util.find_spec("cairosvg") is None:
     sys.path.append(str(HERE / "no-cairosvg"))
-sys.meta_path.insert(0, After(urllib__request=services, tools_check=versions))
+sys.meta_path.insert(0, After(urllib__request=services, tools_check=versions, **({"lib__service": lambda module: setattr(module, "WAITS", (0, 0))} if CUT else {})))

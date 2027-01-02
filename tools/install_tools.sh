@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs what the reels are made with, at the versions of tools/pins.env, then checks it all with tools_check.py. What is there
+# Installs what the reels are made with, at the versions of tools/pins.env and tools/packages.txt, then checks it all with tools_check.py. What is there
 # already is not installed again.
 #
 #   bash tools/install_tools.sh
@@ -8,7 +8,8 @@
 # Never in a video's folder.
 # Needs: Linux x86_64 or aarch64, the network, curl, Python 3.11 or newer, ffmpeg.
 # From: VectorCraft, AniCraft and FilmCraft, the GitHub releases of storytold/<app>, checked against each release's SHA256SUMS.txt; Cairo
-# and Readex Pro, google/fonts at the pinned commit, checked against pins.env; Pillow, cairosvg and numpy, PyPI, in a venv.
+# and Readex Pro, google/fonts at the pinned commit, checked against pins.env; the packages, PyPI, each
+# checked against its hashes, in a venv.
 # Each line says ok or FAIL. Exit 1 when something is missing.
 set -u -o pipefail      # no -e: every part is tried and reported
 unset PYTHONPATH      # pip would take a package it finds there for installed, and leave it out of the venv
@@ -55,15 +56,14 @@ font() {  # path in google/fonts, sha256
 }
 
 python_packages() {
-  local want="Pillow==$PILLOW_VERSION cairosvg==$CAIROSVG_VERSION numpy==$NUMPY_VERSION" py="$T/venv/bin/python" p
-  if [ ! -x "$py" ]; then
+  local py="$T/venv/bin/python" p
+  if ! "$py" -m pip --version >/dev/null 2>&1; then      # none yet, or one that was stopped while it was made
     for p in python3 python3.14 python3.13 python3.12 python3.11; do
       "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && { "$p" -m venv "$T/venv" || true; break; }
     done
   fi
-  [ -x "$py" ] || { echo "FAIL no venv: it needs Python 3.11 or newer, with its venv module"; return; }
-  # shellcheck disable=SC2086
-  "$py" -m pip install -q --disable-pip-version-check $want && echo "ok $want" || echo "FAIL pip install $want"
+  "$py" -m pip --version >/dev/null 2>&1 || { echo "FAIL no venv: it needs Python 3.11 or newer, with its venv module"; return; }
+  "$py" -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r "$HERE/packages.txt" && echo "ok packages" || echo "FAIL pip install -r packages.txt"
 }
 
 echo "into $T ($ARCH)"

@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
-from lib import guides, shapes
+from lib import guides, paths, shapes
 from lib.frame import H, W
 from lib.paths import Fail
 
@@ -247,7 +247,7 @@ def cut(video: Path, name: str) -> Held:
             out.save(folder / f"{thing}.png")
             pieces.append({"part": thing, "file": f"{thing}.png", "centre": [(x0 + x1) / 2, (y0 + y1) / 2], "size": [x1 - x0, y1 - y0],
                            "pivot": [(x0 + x1) / 2, (y0 + y1) / 2], "corner": [left, top]})
-    (folder / "split.json").write_text(json.dumps({"said": now, "place": picture.place, "pieces": pieces}, ensure_ascii=False, indent=1), encoding="utf-8")
+    paths.whole(folder / "split.json", json.dumps({"said": now, "place": picture.place, "pieces": pieces}, ensure_ascii=False, indent=1))
     if not done():
         shutil.rmtree(whole, ignore_errors=True)
         with contextlib.suppress(OSError):

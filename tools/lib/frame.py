@@ -47,10 +47,10 @@ def contrasts(im, colour: str) -> tuple:
     import numpy as np
     from PIL import ImageFilter
 
-    def light(c):
-        c = np.asarray(c, np.float64) / 255
-        return np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ np.array([0.2126, 0.7152, 0.0722])
-    behind = np.asarray(im.convert("RGB").filter(ImageFilter.GaussianBlur(STROKE_BLUR)), np.float64)
+    of = np.arange(256) / 255
+    of = np.where(of <= 0.03928, of / 12.92, ((of + 0.055) / 1.055) ** 2.4)
+    light = lambda c: np.take(of, c) @ np.array([0.2126, 0.7152, 0.0722])
+    behind = np.asarray(im.convert("RGB").filter(ImageFilter.GaussianBlur(STROKE_BLUR)))
     back, ink = light(behind), light(rgb(colour))
     return (np.maximum(back, ink) + 0.05) / (np.minimum(back, ink) + 0.05), behind
 

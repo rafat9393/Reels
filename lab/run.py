@@ -80,11 +80,12 @@ class Walk:
         self.out, self.repo, self.root, self.stood, self.alone = out, repo, Root(out / "root", repo), stood or out / "stood", bool(stood)      # stood: how the video stands before each stage; alone: a walk of one stage, which leaves that as it is
         self.video, self.stage, self.steps, self.fails = self.root.folder / "videos" / NAME, "01", [], []
 
-    def run(self, *argv: str, code: int | None = 0, aside: bool = False) -> str:
-        """One command as the executor gives it. code: how it ends, None for either way. aside: it only tries the tool, and no executor gives it."""
+    def run(self, *argv: str, code: int | None = 0, aside: bool = False, cut: str = "") -> str:
+        """One command as the executor gives it. code: how it ends, None for either way. aside: it only tries the tool, and no executor gives it.
+        cut: the service that does not answer then."""
         self.root.log.write_text("", encoding="utf-8")
         argv, began = [str(self.video) if x == "VIDEO" else x for x in argv], time.time()
-        ran = subprocess.run(["python3", f"tools/{argv[0]}", *argv[1:]], cwd=self.repo, env=self.root.env, capture_output=True, text=True, encoding="utf-8")
+        ran = subprocess.run(["python3", f"tools/{argv[0]}", *argv[1:]], cwd=self.repo, env={**self.root.env, "LAB_CUT": cut}, capture_output=True, text=True, encoding="utf-8")
         took, said = time.time() - began, ran.stdout + ran.stderr
         asked = [json.loads(x) for x in self.root.log.read_text(encoding="utf-8").splitlines()]
         what = " ".join(Path(x).name if "/" in x else x for x in argv)
@@ -133,6 +134,9 @@ class Walk:
         made.voice(self.video / "voice", late=1)
         self.run("voice_check.py", "VIDEO", code=1, aside=True)
         made.voice(self.video / "voice")
+        shutil.copyfile(self.video / "voice" / "voice.wav", self.video / "voice" / "take-1.wav")      # two of them, and the one that is chosen stays so
+        self.run("voice_check.py", "VIDEO", "--audio", "voice.wav", aside=True)
+        os.utime(self.video / "script" / "script-v1.md")
         pictures_ = made.images()
 
         def put(names, folder: Path = self.video / "images") -> None:
@@ -140,7 +144,8 @@ class Walk:
             folder.mkdir(exist_ok=True)
             for n in names:
                 pictures_[n].save(folder / f"{n}.png", compress_level=1)
-        self.run("stage.py", "next", "VIDEO")
+        if "Result: PASS" not in self.run("stage.py", "next", "VIDEO"):
+            self.fails.append("02 stage.py next: the voice that was chosen is not the one that is read")
         self.state(stage_current="02", stage_status="in_progress", output_version="v1")
         self.write("script/scenes-v1.md", made.scenes(False))
         self.run("script_check.py", "VIDEO", "--scenes")
@@ -148,6 +153,8 @@ class Walk:
         self.run("images.py", "sheet", "VIDEO")
         put(made.SCENES)
         self.run("images.py", "sheet", "VIDEO")
+        self.write("script/scenes-v1.md", made.scenes(True).replace("| x -170 |", "| x -5 |"))      # a way that nobody sees
+        self.run("script_check.py", "VIDEO", "--scenes", code=1, aside=True)
         self.write("script/scenes-v1.md", made.scenes(True))
         self.run("script_check.py", "VIDEO", "--scenes")
         self.run("stage.py", "wait", "VIDEO")
@@ -160,20 +167,35 @@ class Walk:
         self.write("scenes/S02/scene.jsonl", made.scene("S02").replace('"y": 350, "ink"', '"y": 180, "ink"'))      # a line outside the safe area
         self.write("scenes/S05/scene.jsonl", made.scene("S05").replace('"y": 1312', '"y": 1100'))      # a sack over the cart that it is on
         self.run("board.py", "VIDEO", code=1)
+        self.write("script/scenes-v1.md", made.scenes(True).replace("| x 170 |", "| 3° |"))      # and a turn that is seen on a large thing alone
+        self.write("scenes/S05/scene.jsonl", made.scene("S05").replace('"by": {"x": 170}', '"by": {"rotation": 3}'))
+        if "a phone does not show it" not in self.run("board.py", "VIDEO", "S05", code=1, aside=True):
+            self.fails.append("02 board.py: a turn of 3° passed")
+        self.write("script/scenes-v1.md", made.scenes(True))
         self.write("scenes/S02/scene.jsonl", made.scene("S02"))
         self.write("scenes/S05/scene.jsonl", made.scene("S05"))
         self.run("board.py", "VIDEO", "S02", "S05")
+        said = (held := self.video / "judged.json").read_bytes()
+        held.unlink()
+        if "the same command asks about it again" not in self.run("board.py", "VIDEO", "S02", code=1, aside=True, cut="/decisions"):
+            self.fails.append("02 board.py: a cut network is not said")
+        held.write_bytes(said)
         self.run("stage.py", "close", "VIDEO", "02")
         self.state(stage_status="delivered")
 
     def stage_03(self) -> None:
         self.run("stage.py", "next", "VIDEO")
+        if "asks again and prints the lines" not in self.run("images.py", "shapes", "VIDEO", "N02", aside=True, cut="/sam3/"):
+            self.fails.append("03 images.py: a cut network is not said")
         script = lambda name: self.video / "vectors" / name / "edit" / f"{name}.jsonl"
         for name in ("N02", "N04"):
             script(name).write_text(made.drawing(name, script(name).read_text(encoding="utf-8")), encoding="utf-8")
         good = script("N02").read_text(encoding="utf-8")
         script("N02").write_text(re.sub(r'("part": "man.head".*"pivot": )\[.*?\]', r"\1[500, 100]", good), encoding="utf-8")      # an axis that is off its part
         self.run("vectors.py", "draw", "VIDEO", code=1)
+        script("N02").write_text(re.sub(r'("joint": "man.arm", "at": )\[.*?\]', r"\1[500, 560]", good), encoding="utf-8")      # an arm that would take the body with it
+        if "is a part of its own" not in self.run("vectors.py", "draw", "VIDEO", "N02", code=1, aside=True):
+            self.fails.append("03 vectors.py: an arm that takes the body with it passed")
         script("N02").write_text(good, encoding="utf-8")
         self.write("vectors/rounds.md", "N02، الجولة 1: محور الرأس خارج الجسد ← نُقل إلى العنق\n")
         self.run("vectors.py", "draw", "VIDEO")
@@ -220,6 +242,8 @@ class Walk:
         self.state(stage_status="delivered")
         self.run("stage.py", "next", "VIDEO")
         self.state(stage_status="approved")
+        self.run("stage.py", "open", "VIDEO", "06", aside=True)      # a note after all was approved
+        self.state(stage_status="changes_requested", output_version="v2")
 
     def whole(self, first: str, last: str) -> None:
         if first != "01":

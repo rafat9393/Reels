@@ -13,7 +13,7 @@
    ابدأ ريلًا جديدًا من الملف المرفق، بهذا الأمر الواحد، ثم اعمل بما يطبعه.
    وvideo-id اسم من عندك: السنة ثم كلمتان أو ثلاث بحروف لاتينية صغيرة وشرطات.
 
-   R=~/reels/tools/repo; git clone -q --depth 1 https://github.com/rafat9393/Reels $R || git -C $R pull -q; bash $R/tools/start.sh <video-id> "<مسار الملف المرفق>"
+   R=~/reels/tools/repo; git clone -q https://github.com/rafat9393/Reels $R || git -C $R pull -q; bash $R/tools/start.sh <video-id> "<مسار الملف المرفق>"
    ```
 
 3. المنفذ يثبّت أدواته في حاسوبه البعيد، ولا يُثبَّت شيء على جهازك. ثم يعمل مرحلة بعد مرحلة، ويقف في آخر كل منها حتى ترد بـ**تعديل** ومعه ملاحظاتك، أو **التالي**.
@@ -22,7 +22,7 @@
    ```
    أكمل الفيديو من ملفه المرفق، بهذا الأمر الواحد، ثم اعمل بما يطبعه.
 
-   R=~/reels/tools/repo; git clone -q --depth 1 https://github.com/rafat9393/Reels $R || git -C $R pull -q; bash $R/tools/start.sh "<مسار الملف المرفق>"
+   R=~/reels/tools/repo; git clone -q https://github.com/rafat9393/Reels $R || git -C $R pull -q; bash $R/tools/start.sh "<مسار الملف المرفق>"
    ```
 
 5. **ليصل كل جزء يتحرك وحده داخل شيء مفصولًا باسمه** في المرحلة 03: ضع مفتاحك من Roboflow في بيئة المنفذ باسم `ROBOFLOW_API_KEY`، فتُرسل إليهم صور ما فيه ذلك ويجده SAM 3 فيها. وبلا مفتاح يرسم المنفذ حوله محيطًا تقريبيًا، فتجمع الأداة أشكاله.

@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from lib import paths, record
+from lib import paths, programs, record
 
 LONGEST = 3 * 3600      # s: an export on a machine with no graphics card
 NAMED = re.compile(r"(S\d{2,3})-(\d+(?:\.\d+)?)")
@@ -34,21 +34,12 @@ TITLE = 100            # characters
 SETTINGS = {"effects": {"loudness": {"true_peak_dbtp": -2.0}}}
 
 
-class Refused(Exception):
-    """A step FilmCraft refused."""
-
-    def __init__(self, line: int, command: str, params: dict, message: str):
-        super().__init__(message)
-        self.line, self.command, self.params, self.message = line, command, params, message
-
-
 class FilmCraft:
     """One FilmCraft session, its steps, and what their names stand for."""
 
     def __init__(self):
-        from lib.mcp import Session
         self.names, self.items, self.steps = {}, {}, []
-        self.session = Session([paths.program("filmcraft"), "mcp"], LONGEST)
+        self.session = programs.Server([paths.program("filmcraft"), "mcp"], LONGEST)
 
     def __enter__(self) -> FilmCraft:
         return self
@@ -57,14 +48,13 @@ class FilmCraft:
         self.session.close()
 
     def run(self, command: str, params: dict, line: int = 0):
-        from lib.mcp import flagged
         got = self.session.call("command_run", {"id": command, "params": params})
         result = got["value"] if got["value"] is not None else got["text"]
         wrong = [got["text"]] if got["isError"] else [*(map(str, result.get("errors") or []) if isinstance(result, dict) else []), *got["partial"]]
         if wrong:
-            raise Refused(line, command, params, "; ".join(wrong))
+            raise programs.Refused("; ".join(wrong), line, command, params)
         self.steps.append((line, command, params))
-        if notes := flagged(result):
+        if notes := programs.flagged(result):
             print(f"line {line or '-'} {command} ({', '.join(notes)}): {json.dumps(result, ensure_ascii=False)}")
         return result
 
@@ -214,7 +204,7 @@ def perform(fc: FilmCraft, lines: list[tuple[int, dict]]) -> None:
             made += found if isinstance(found, list) else [found]
         if name := d.get("as"):
             if None in made:
-                raise Refused(n, d["id"], params, f'it answers with no id that "{name}" could name: {json.dumps(got, ensure_ascii=False)}')
+                raise programs.Refused(f'it answers with no id that "{name}" could name: {json.dumps(got, ensure_ascii=False)}', n, d["id"], params)
             fc.names.update(zip(name, made) if isinstance(name, list) else {name: made[0] if len(made) == 1 else made}.items())
 
 
@@ -242,13 +232,13 @@ def standing(fc: FilmCraft, timings: dict) -> list[str]:
 
 
 def make(video: Path, version: int | None, looks: list[float]) -> int:
-    from lib import craft, media, sheets, stage
+    from lib import craft, media, planned, sheets
     from lib.frame import H
     edit, script = video / "edit", video / "edit" / "reel.jsonl"
-    timings, scenes = stage.timings(video), stage.scenes(video, [])
+    timings, scenes = planned.timings(video), planned.scenes(video, [])
     heard = sounds(video, timings, script)
     firsts, lines = first_frames(scenes), read(script, video, {*timings["scenes"], "scenes", "voice", "sounds", *(s.name for s in heard)})
-    if version and (none := silent(stage.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
+    if version and (none := silent(planned.heard(video), {sc.sid: sc.start for sc in scenes}, edit / "sfx")):
         raise paths.Fail(f"moments to which a scene's script gives a sound, with none of their own in {edit / 'sfx'}\n" + "\n".join(none))
     out, seen = video / "renders" / f"reel-v{version}.mp4" if version else None, []
     with FilmCraft() as fc:
@@ -269,9 +259,9 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
                 got = fc.run("file.exportMedia", {"path": str(out), "preset": PRESET, "range": "entire", "wait": True, "settings": SETTINGS})
                 if not out.is_file():
                     raise paths.Fail(f"FilmCraft wrote no {out}: {json.dumps(got, ensure_ascii=False)}")
-        except Refused as e:
+        except programs.Refused as e:
             record.failed(video, "FilmCraft", e.command, e.params, e.message, "reel")
-            raise paths.Fail(f"{f'line {e.line} of {script.name}: ' if e.line else ''}{e.command} {json.dumps(e.params, ensure_ascii=False)}\n    {e.message}\n"
+            raise paths.Fail(f"{f'line {e.number} of {script.name}: ' if e.number else ''}{e.command} {json.dumps(e.params, ensure_ascii=False)}\n    {e.message}\n"
                              f"    takes {craft.catalogue('filmcraft').get(e.command)}") from e
     record.passed(video, "FilmCraft", "reel", [(c, p) for n, c, p in sorted(fc.steps, key=lambda s: not s[0])])      # the script's own first
     given = lambda kind: b"".join(f.name.encode() + f.read_bytes() for f in sorted((edit / kind).glob("*")) if f.is_file())

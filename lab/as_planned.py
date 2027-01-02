@@ -7,12 +7,12 @@ repo, video = map(Path, sys.argv[1:])
 sys.path.insert(0, str(repo / "tools"))
 from PIL import Image  # noqa: E402
 
-from lib import stage, view  # noqa: E402
+from lib import planned, view  # noqa: E402
 from lib.frame import unlike  # noqa: E402
 
 MOST = 0.004      # of the frame: what two ways to draw the same edges differ by
-for sc in stage.scenes(video, []):
-    plan, far = stage.Plan(sc), []
+for sc in planned.scenes(video, []):
+    plan, far = planned.Plan(sc), []
     between = [(t["start"] - 1, t["start"] + len(t["steps"]) * t["each"]) for t in plan.texts]
     for file in sorted((sc.dir / "renders").glob("f[0-9]*.png")):
         f = int(file.stem[1:])

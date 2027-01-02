@@ -7,12 +7,14 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 ROOM = 45_000      # bytes: of a longer answer the executor's environment may cut the head
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")      # the scenes and the drawings are worked out side by side already
+for threads in ("OPENBLAS_NUM_THREADS", "OPENCV_FOR_THREADS_NUM"):
+    os.environ.setdefault(threads, "1")      # the scenes and the drawings are worked out side by side already
 
 
 class Fail(Exception):
@@ -52,6 +54,18 @@ def program(name: str) -> str:
     if not found:
         raise Fail(f"{exe} is neither in {installed.parent} nor in PATH (tools/install_tools.sh)")
     return found
+
+
+def commit() -> str:
+    """The commit of this repository that its tools are at, or nothing where it is a copy without its history."""
+    said = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True) if (REPO / ".git").exists() else None
+    return said.stdout.strip() if said and not said.returncode else ""
+
+
+def whole(file: Path, text: str) -> None:
+    """Writes a file that the work goes on from, in one step: what stops the tool leaves the old one or the new one."""
+    (part := file.with_name(f"{file.name}.part")).write_text(text, encoding="utf-8")
+    part.replace(file)
 
 
 # ---------- a video's folder (WORKFLOW.md §2) ----------
